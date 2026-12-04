@@ -37,6 +37,17 @@ export interface RatedProfile extends Glicko2PlayerData {
   nickname: string;
   /** Лига для UI; null — идёт калибровка. */
   league: League | null;
+  /** Награда за прошлый сезон (после сезонного сброса). */
+  lastSeasonReward?: SeasonRewardSnapshot | null;
+}
+
+/** Награда за прошлый сезон — то, что пишется в User.seasonReward. */
+export interface SeasonRewardSnapshot {
+  seasonId: string;
+  league: League;
+  title: string;
+  banner: string;
+  rating: number;
 }
 
 export type GameResult = "white" | "black" | "draw";
@@ -144,7 +155,10 @@ export function scoreForColor(result: GameResult, color: Color): 0 | 0.5 | 1 {
 }
 
 export class RatingService {
-  private readonly players = new Map<string, Glicko2PlayerData & { nickname: string }>();
+  private readonly players = new Map<
+    string,
+    Glicko2PlayerData & { nickname: string; lastSeasonReward?: SeasonRewardSnapshot | null }
+  >();
   private readonly seasons = new Map<string, SeasonInfo>();
   private readonly games: StoredRatedGame[] = [];
   private season: SeasonInfo;
@@ -188,6 +202,7 @@ export class RatingService {
       lastRatingPeriod: p.lastRatingPeriod,
       ratedGamesCount: p.ratedGamesCount,
       league,
+      lastSeasonReward: p.lastSeasonReward ?? null,
     };
   }
 
@@ -484,9 +499,21 @@ export class RatingService {
       durationDays: next?.durationDays ?? 60,
       start,
     });
+    const rewardByPlayer = new Map(rewards.map((r) => [r.playerId, r]));
     for (const [playerId, p] of this.players) {
       const reset = softResetRating(p, this.seasonPeriod());
-      this.players.set(playerId, { ...reset, nickname: p.nickname });
+      const reward = rewardByPlayer.get(playerId);
+      // Награда запоминается до следующего сезона и попадает в профиль/БД.
+      const lastSeasonReward: SeasonRewardSnapshot | null = reward
+        ? {
+            seasonId: reward.seasonId,
+            league: reward.league,
+            title: reward.title,
+            banner: reward.banner,
+            rating: reward.rating,
+          }
+        : p.lastSeasonReward ?? null;
+      this.players.set(playerId, { ...reset, nickname: p.nickname, lastSeasonReward });
     }
     this.onSeasonReset?.(this.allProfiles(), rewards);
     return { season: closedSeason, next: created, rewards };

@@ -294,6 +294,14 @@ export interface ProfileMsg {
     replay: unknown;
   }>;
   season: { id: string; name: string; endDate: string };
+  /** Награда за прошлый сезон (если игрок был отмечен). */
+  lastSeasonReward?: {
+    seasonId: string;
+    league: string;
+    title: string;
+    banner: string;
+    rating: number;
+  } | null;
 }
 
 /** Строка лидерборда. */

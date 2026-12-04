@@ -29,6 +29,8 @@ export interface ProfileMsgLike {
   ratingHistory: Array<[number, number]>;
   history: RatedHistoryEntry[];
   season: { id: string; name: string; endDate: string };
+  /** Награда за прошлый сезон (если есть): лига, титул, баннер. */
+  lastSeasonReward?: { seasonId: string; league: string; title: string; banner: string; rating: number } | null;
 }
 
 interface Props {
@@ -253,6 +255,15 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
               <span className="player-season small-note">
                 {profile.season.name} · до {formatDate(profile.season.endDate)}
               </span>
+              {profile.lastSeasonReward ? (
+                <div className="season-reward-note">
+                  <span className="eyebrow muted">НАГРАДА ПРОШЛОГО СЕЗОНА</span>
+                  <span>
+                    {profile.lastSeasonReward.banner} {profile.lastSeasonReward.title} ·{" "}
+                    {Math.round(profile.lastSeasonReward.rating)}
+                  </span>
+                </div>
+              ) : null}
             </section>
 
             <section className="chart-card">

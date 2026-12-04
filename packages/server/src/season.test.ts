@@ -119,3 +119,49 @@ describe("сезон: идентификаторы и награды", () => {
     expect(reward.banner.length).toBeGreaterThan(0);
   });
 });
+
+describe("сезон: награда в профиле", () => {
+  it("после endSeason профиль показывает награду прошлого сезона", () => {
+    const service = new RatingService({ now: () => Date.UTC(2026, 2, 1) });
+    for (let i = 0; i < 10; i++) {
+      service.applyRatedGame({
+        roomId: `r${i}`,
+        whiteId: "alice",
+        blackId: "bob",
+        names: { white: "Алиса", black: "Боб" },
+        result: "white",
+        reason: "checkmate",
+        catalogVersion: "2.0-mvp",
+        replay: [],
+        finalStateJson: null,
+      });
+    }
+    expect(service.profile("alice").lastSeasonReward ?? null).toBeNull();
+    const closed = service.endSeason(service.currentSeason().id, { durationDays: 60 });
+    const reward = closed.rewards.find((r) => r.playerId === "alice")!;
+    const alice = service.profile("alice");
+    expect(alice.lastSeasonReward?.seasonId).toBe(closed.season.id);
+    expect(alice.lastSeasonReward?.league).toBe(reward.league);
+    expect(alice.lastSeasonReward?.title).toBe(reward.title);
+    // Награда переживает и следующий сезон, пока не будет вручена новая.
+    const third = service.endSeason(service.currentSeason().id, { durationDays: 60 });
+    expect(third.rewards.length).toBeGreaterThan(0);
+  });
+
+  it("игрок без калибровки награду не получает и остаётся без неё", () => {
+    const service = new RatingService({ now: () => Date.UTC(2026, 2, 1) });
+    service.applyRatedGame({
+      roomId: "r0",
+      whiteId: "newbie",
+      blackId: "other",
+      names: { white: "Новичок", black: "Другой" },
+      result: "draw",
+      reason: "draw_agreement",
+      catalogVersion: "2.0-mvp",
+      replay: [],
+      finalStateJson: null,
+    });
+    service.endSeason(service.currentSeason().id, { durationDays: 60 });
+    expect(service.profile("newbie").lastSeasonReward).toBeNull();
+  });
+});

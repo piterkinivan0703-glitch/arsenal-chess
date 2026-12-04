@@ -171,6 +171,13 @@ export type ServerMessage =
       ratingHistory: Array<[number, number]>;
       history: RatedHistoryEntry[];
       season: { id: string; name: string; endDate: string };
+      lastSeasonReward?: {
+        seasonId: string;
+        league: string;
+        title: string;
+        banner: string;
+        rating: number;
+      } | null;
     }
   | {
       type: "leaderboard";

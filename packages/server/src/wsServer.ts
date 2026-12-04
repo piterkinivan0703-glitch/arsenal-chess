@@ -608,6 +608,7 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
         replay: h.replay,
       })),
       season: { id: season.id, name: season.name, endDate: season.endDate },
+      lastSeasonReward: profile.lastSeasonReward ?? null,
     };
   }
 
