@@ -87,7 +87,7 @@ const CASES: Case[] = [
   ["shieldbearer", "white", "e2", [], ["d2", "e3", "f2"]],
   ["shieldbearer", "white", "a1", [], ["a2", "b1"]],
   ["shieldbearer", "white", "h1", [], ["g1", "h2"]],
-  ["shieldbearer", "white", "a8", [], ["a7", "b8"]],
+  ["shieldbearer", "white", "a8", [], ["b8"]],
   ["shieldbearer", "white", "e4", [{ type: "pawn", color: "white", square: "e5" }], ["d4", "f4"]],
   ["shieldbearer", "black", "e5", [], ["d5", "e4", "f5"]],
   ["shieldbearer", "black", "e7", [], ["d7", "e6", "f7"]],
@@ -133,7 +133,7 @@ const CASES: Case[] = [
   ["iceMage", "white", "d5", [], ["a2", "a8", "b3", "b7", "c4", "c6", "e4", "e6", "f3", "f7", "g2", "g8"]],
   ["iceMage", "black", "a8", [], ["b7", "c6", "d5"]],
   ["iceMage", "white", "h1", [], ["e4", "f3", "g2"]],
-  ["iceMage", "white", "e4", [{ type: "pawn", color: "black", square: "c6" }], ["b1", "c6", "d3", "d5", "f3", "f5", "g2", "g6", "h1", "h7"]],
+  ["iceMage", "white", "e4", [{ type: "pawn", color: "black", square: "c6" }], ["b1", "c2", "c6", "d3", "d5", "f3", "f5", "g2", "g6", "h1", "h7"]],
   // --- Дракон (ферзь до 3) ---
   [
     "dragon",
