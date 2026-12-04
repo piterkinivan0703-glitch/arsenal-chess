@@ -1,7 +1,14 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/catalog" },
-    { "path": "packages/rules-engine" }
+    {
+      "path": "packages/catalog"
+    },
+    {
+      "path": "packages/rules-engine"
+    },
+    {
+      "path": "packages/app"
+    }
   ]
 }

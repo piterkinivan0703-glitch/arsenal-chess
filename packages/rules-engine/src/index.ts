@@ -27,6 +27,7 @@ export {
   legalTurnExists,
   listCasts,
   listMoves,
+  previewCasts,
   resign,
   validateArmy,
 } from "./game";

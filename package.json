@@ -10,7 +10,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "build": "tsc -b"
+    "build": "tsc -b && npm run build -w @arsenal/app",
+    "dev": "npm run dev -w @arsenal/app"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
