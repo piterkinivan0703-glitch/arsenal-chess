@@ -61,3 +61,61 @@ describe("сезон: автоматический переход", () => {
     expect(third.name).toContain("Сезон 3");
   });
 });
+
+describe("сезон: идентификаторы и награды", () => {
+  it("новый сезон после endSeason получает следующий номер, а не прежний", () => {
+    const service = new RatingService({ now: () => Date.UTC(2026, 0, 1) });
+    expect(service.currentSeason().id.startsWith("season-1")).toBe(true);
+    const ended = service.endSeason(service.currentSeason().id, { durationDays: 60 });
+    expect(ended.next.id.startsWith("season-2")).toBe(true);
+    const third = service.createSeason({ durationDays: 60 });
+    expect(third.id.startsWith("season-3")).toBe(true);
+    expect(new Set([ended.season.id, ended.next.id, third.id]).size).toBe(3);
+  });
+
+  it("награды выдаются только после калибровки (10 партий)", () => {
+    const service = new RatingService({ now: () => Date.UTC(2026, 2, 1) });
+    // 4 партии = 4 у alice, 4 у bob — калибровка не пройдена
+    for (let i = 0; i < 4; i++) {
+      service.applyRatedGame({
+        roomId: `r${i}`,
+        whiteId: "alice",
+        blackId: "bob",
+        names: { white: "Алиса", black: "Боб" },
+        result: "white",
+        reason: "checkmate",
+        catalogVersion: "2.0-mvp",
+        replay: [],
+        finalStateJson: null,
+      });
+    }
+    const closed = service.endSeason(service.currentSeason().id, { durationDays: 60 });
+    expect(closed.rewards).toHaveLength(0);
+  });
+
+  it("после 10 партий награда соответствует лиге победителя", () => {
+    const service = new RatingService({ now: () => Date.UTC(2026, 2, 1) });
+    // Сильный бьёт слабого: у alice рейтинг растёт, у bob падает.
+    for (let i = 0; i < 10; i++) {
+      service.applyRatedGame({
+        roomId: `r${i}`,
+        whiteId: "alice",
+        blackId: "bob",
+        names: { white: "Алиса", black: "Боб" },
+        result: "white",
+        reason: "checkmate",
+        catalogVersion: "2.0-mvp",
+        replay: [],
+        finalStateJson: null,
+      });
+    }
+    const alice = service.profile("alice");
+    expect(alice.ratedGamesCount).toBe(10);
+    const closed = service.endSeason(service.currentSeason().id, { durationDays: 60 });
+    expect(closed.rewards).toHaveLength(2);
+    const reward = closed.rewards.find((r) => r.playerId === "alice")!;
+    expect(reward.league).toBe(alice.league);
+    expect(reward.title.length).toBeGreaterThan(0);
+    expect(reward.banner.length).toBeGreaterThan(0);
+  });
+});

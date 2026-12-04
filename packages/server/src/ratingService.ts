@@ -399,13 +399,28 @@ export class RatingService {
   createSeason(opts: SeasonCreateOptions): SeasonInfo {
     const now = this.options.now ? this.options.now() : Date.now();
     const start = opts.startDate ?? new Date(now);
-    const id = `season-${this.seasons.size + 1}-${start.getTime()}`;
+    const index = this.nextSeasonIndex();
+    const id = `season-${index}-${start.getTime()}`;
     return this.openSeason({
       id,
-      name: opts.name?.trim() || defaultSeasonName(this.seasons.size + 1, start),
+      name: opts.name?.trim() || defaultSeasonName(index, start),
       durationDays: opts.durationDays,
       start,
     });
+  }
+
+  /**
+   * Следующий номер сезона. Считаем по уже выданным номерам, а не по
+   * `seasons.size`: id посезонно уникальны, но размер карты зависит от
+   * того, сколько сезонов успело побывать активными.
+   */
+  private nextSeasonIndex(): number {
+    let max = 0;
+    for (const s of this.seasons.values()) {
+      const match = /^season-(\d+)(?:-|$)/.exec(s.id);
+      if (match) max = Math.max(max, Number(match[1]));
+    }
+    return Math.max(max, this.seasons.size) + 1;
   }
 
   private openSeason(opts: {
@@ -462,7 +477,7 @@ export class RatingService {
     this.onSeasonChanged?.(closedSeason);
     const now = this.options.now ? this.options.now() : Date.now();
     const start = next?.startDate ?? new Date(now);
-    const index = this.seasons.size + 1;
+    const index = this.nextSeasonIndex();
     const created = this.openSeason({
       id: `season-${index}-${start.getTime()}`,
       name: next?.name?.trim() || defaultSeasonName(index, start),
