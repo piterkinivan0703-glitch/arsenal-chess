@@ -8,10 +8,11 @@ type Props = {
   title: string;
   onBotGame: (level: BotLevel) => void;
   onHotseat: () => void;
+  onOnline: () => void;
   onSettings: () => void;
 };
 
-export default function Menu({ title, onBotGame, onHotseat, onSettings }: Props) {
+export default function Menu({ title, onBotGame, onHotseat, onOnline, onSettings }: Props) {
   const [picking, setPicking] = useState(false);
 
   return (
@@ -54,6 +55,19 @@ export default function Menu({ title, onBotGame, onHotseat, onSettings }: Props)
           <span className="menu-copy">
             <strong>Хотсит</strong>
             <small>Два игрока за одним устройством</small>
+          </span>
+          <span className="menu-arrow" aria-hidden="true">
+            ↗
+          </span>
+        </button>
+
+        <button className="menu-card" onClick={onOnline}>
+          <span className="menu-icon" aria-hidden="true">
+            ⚡
+          </span>
+          <span className="menu-copy">
+            <strong>Игра с друзьями</strong>
+            <small>Комната по коду или быстрый матч</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗

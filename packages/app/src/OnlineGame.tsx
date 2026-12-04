@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Cast, Color, GameEvent, GameState, Move } from "@arsenal/rules-engine";
+import { previewCasts } from "@arsenal/rules-engine";
+import Game from "./Game";
+import type { OnlineView } from "./Game";
+import { ArsenalClient } from "./network";
+import type { ConnStatus, PlayersView, ServerMessage } from "./network";
+import type { OnlineGameMeta } from "./RoomLobby";
+import { clearOnlineSession } from "./storage";
+
+/**
+ * Экран онлайн-партии (часть 2 этапа 4).
+ *
+ * - единственное состояние — снимки state_snapshot от сервера;
+ * - ход/способность/сдача/ничья/реванш — только намерениями через WebSocket;
+ * - индикатор связи (зелёный/жёлтый/красный) и оверлей «Переподключение…»
+ *   рисует Game (online-prop);
+ * - часы: серверный снимок + локальный тик между clock_sync (каждые 5 с);
+ * - мгновенный ответ на «двойной клик»: оптимистичная подсветка выбранного
+ *   хода снимается первым же снимком/ответом сервера, а дубль move отфильтрует
+ *   серверный dedupe по seq.
+ */
+
+interface Props {
+  client: ArsenalClient;
+  meta: OnlineGameMeta;
+  onExit: () => void;
+  onToast: (message: string) => void;
+}
+
+export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
+  const [state, setState] = useState<GameState | null>(null);
+  const [events, setEvents] = useState<GameEvent[]>([]);
+  const [previous, setPrevious] = useState<GameState | null>(null);
+  const [pending, setPending] = useState<Record<Color, Cast[]>>({
+    white: [],
+    black: [],
+  });
+  const [clock, setClock] = useState<{ white: number; black: number }>({ white: 0, black: 0 });
+  const [clockAt, setClockAt] = useState<number>(Date.now());
+  const [players, setPlayers] = useState<PlayersView>(meta.players);
+  const [status, setStatus] = useState<ConnStatus>(client.getStatus());
+  const [drawIncoming, setDrawIncoming] = useState(false);
+  const [drawOutgoing, setDrawOutgoing] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [targeting, setTargeting] = useState(false);
+  const [move, setMove] = useState<Move | null>(null);
+  const [casts, setCasts] = useState<Cast[]>([]);
+  const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
+  const [rematchAsked, setRematchAsked] = useState(false);
+
+  const myColor = meta.color;
+  const opponent = players[myColor === "white" ? "black" : "white"];
+  const myName = players[myColor]?.name ?? "Вы";
+
+  // ——— Подписка ———
+
+  useEffect(() => {
+    const offStatus = client.onStatus(setStatus);
+    const offMsg = client.onMessage((msg: ServerMessage) => {
+      switch (msg.type) {
+        case "state_snapshot": {
+          setPrevious(state);
+          setState(msg.state);
+          setEvents(msg.events);
+          setPending(msg.pending);
+          setClock(msg.clock);
+          setClockAt(Date.now());
+          setPlayers(msg.players);
+          // Снимок отвечает на действие — сбрасываем локальную сборку хода.
+          setSelected(null);
+          setTargeting(false);
+          setMove(null);
+          setCasts([]);
+          break;
+        }
+        case "reconnected": {
+          if (msg.state) {
+            setState(msg.state);
+            setEvents(msg.events);
+            setPending(msg.pending);
+            setClock(msg.clock);
+            setClockAt(Date.now());
+          }
+          setPlayers(msg.players);
+          client.syncMoveSeq(msg.players[myColor]?.lastSeq ?? 0);
+          if (msg.gameOver) setEnded(msg.gameOver);
+          setSelected(null);
+          setTargeting(false);
+          setMove(null);
+          setCasts([]);
+          break;
+        }
+        case "clock_sync": {
+          setClock({ white: msg.white, black: msg.black });
+          setClockAt(Date.now());
+          break;
+        }
+        case "game_over": {
+          setEnded({ reason: msg.reason, winner: msg.winner });
+          break;
+        }
+        case "draw_offer": {
+          setDrawIncoming(true);
+          break;
+        }
+        case "draw_declined": {
+          setDrawOutgoing(false);
+          onToast("Соперник отклонил ничью");
+          break;
+        }
+        case "error": {
+          onToast(msg.message);
+          break;
+        }
+        default:
+          break;
+      }
+    });
+    return () => {
+      offStatus();
+      offMsg();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+
+  // ——— Локальный тик часов между clock_sync ———
+
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, []);
+  const displayedClock = useMemo(() => {
+    const elapsed = state && state.status === "ongoing" ? Math.max(0, now - clockAt) : 0;
+    const turn = state?.turn ?? myColor;
+    return {
+      white: Math.max(0, clock.white - (turn === "white" ? elapsed : 0)),
+      black: Math.max(0, clock.black - (turn === "black" ? elapsed : 0)),
+    };
+  }, [clock, clockAt, now, state?.status, state?.turn, myColor]);
+
+  // ——— Действия ———
+
+  const workingState = useMemo(() => {
+    if (!state) return null;
+    const preview = previewCasts(state, casts);
+    return "state" in preview ? preview.state : state;
+  }, [state, casts]);
+
+  function sendMove(from: string, to: string): void {
+    client.sendMove(from, to);
+  }
+
+  function toggleCast(cast: Cast): void {
+    const existing = casts.find(
+      (c) => c.pieceId === cast.pieceId && c.abilityId === cast.abilityId && c.target === cast.target && c.direction === cast.direction,
+    );
+    if (existing) {
+      const index = casts.indexOf(existing);
+      client.cancelAbility(index);
+      setCasts(casts.filter((_, i) => i !== index));
+      return;
+    }
+    client.sendAbility(cast.pieceId, cast.target, cast.direction);
+    setCasts([...casts, cast]);
+  }
+
+  const onlineView: OnlineView = useMemo(
+    () => ({
+      myColor,
+      connection: status === "open" ? "green" : status === "closed" ? "red" : "yellow",
+      opponentName: opponent?.name ?? "Ожидание…",
+      opponentConnected: opponent?.connected ?? false,
+      drawIncoming,
+      drawOutgoing,
+      onDrawOffer: () => {
+        client.drawAccept();
+        setDrawIncoming(false);
+      },
+      onDrawDecline: () => {
+        client.drawDecline();
+        setDrawIncoming(false);
+      },
+    }),
+    [client, myColor, opponent, status, drawIncoming, drawOutgoing],
+  );
+
+  if (!state) {
+    return (
+      <main className="lobby page">
+        <div className="screen-bar">
+          <span className={`conn-dot ${status === "open" ? "green" : status === "closed" ? "red" : "yellow"}`} />
+        </div>
+        <section className="lobby-wait">
+          <span className="spinner big" aria-hidden="true" />
+          <p>Синхронизация с сервером…</p>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <>
+      <Game
+        game={workingState ?? state}
+        pending={pending[myColor]}
+        move={move}
+        selected={selected}
+        targeting={targeting}
+        lastEvents={events}
+        previous={previous}
+        captures={0}
+        castCount={0}
+        handoff={false}
+        passEnabled={false}
+        online={onlineView}
+        select={(id) => {
+          setSelected(id);
+          setTargeting(false);
+        }}
+        setTargeting={(v) => setTargeting(v)}
+        addCast={(cast) => toggleCast(cast)}
+        removeCast={(index) => {
+          const cast = casts[index];
+          if (cast) client.cancelAbility(index);
+          setCasts(casts.filter((_, i) => i !== index));
+        }}
+        chooseMove={(m) => setMove(m)}
+        clear={() => {
+          setMove(null);
+          setSelected(null);
+          setTargeting(false);
+        }}
+        commit={() => {
+          if (move) {
+            // from берём из выбранной фигуры: Move в движке = {pieceId, to}.
+            const piece = workingState?.pieces.find((x) => x.id === move.pieceId);
+            if (piece) sendMove(piece.square, move.to);
+          }
+        }}
+        continueTurn={() => {}}
+        togglePass={() => {}}
+        exit={() => {
+          if (state.status === "ongoing") client.resign();
+          onExit();
+        }}
+        rematch={() => {
+          if (rematchAsked) return;
+          setRematchAsked(true);
+          client.rematch();
+          onToast("Ждём согласия соперника на реванш…");
+        }}
+        bot={null}
+        exitLabel="← Выйти"
+      />
+      {/* Часы сервера: живые, между clock_sync тикают локально. */}
+      <div className="online-clock-bar" aria-label="Время на обдумывание">
+        {(["white", "black"] as const).map((color) => (
+          <span
+            key={color}
+            className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
+          >
+            {color === myColor ? "ВЫ" : (opponent?.name ?? "—").toUpperCase()} ·{" "}
+            {formatClock(displayedClock[color])}
+          </span>
+        ))}
+        <span className="lobby-note small-note">
+          Комната {meta.code} · {myName} vs {opponent?.name ?? "—"}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function formatClock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** Выход из онлайн-партии в меню: закрываем сессию. */
+export function closeOnlineSession(client: ArsenalClient): void {
+  client.close();
+  clearOnlineSession();
+}
