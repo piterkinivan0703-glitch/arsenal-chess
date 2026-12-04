@@ -101,6 +101,18 @@ export function opponent(color: Color): Color {
   return color === "white" ? "black" : "white";
 }
 
+/**
+ * Глубокая копия состояния. Объекты фигур, кулдауны, мана, номера ходов и
+ * списки копируются; строки истории иммутабельны, поэтому массив копируется
+ * поверхностно. Старое состояние никогда не мутируется движком.
+ */
 export function cloneState(state: GameState): GameState {
-  return JSON.parse(JSON.stringify(state)) as GameState;
+  return {
+    ...state,
+    pieces: state.pieces.map((p) => ({ ...p, cooldowns: { ...p.cooldowns } })),
+    mana: { ...state.mana },
+    turnNumber: { ...state.turnNumber },
+    frozenThisTurn: [...state.frozenThisTurn],
+    history: [...state.history],
+  };
 }
