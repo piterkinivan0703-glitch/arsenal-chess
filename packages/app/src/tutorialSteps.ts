@@ -171,7 +171,7 @@ export const tutorialSteps: TutorialStep[] = [
   {
     id: 1,
     title: "Мат",
-    hint: "Поставь мат командиру. Дракон бьёт по горизонтали — найди решающий ход.",
+    hint: "Поставь мат командиру за один ход. Присмотрись к дракону — он бьёт далеко по прямой.",
     target: "board",
     highlights: ["f7", "h8"],
     state: mateInOne,
