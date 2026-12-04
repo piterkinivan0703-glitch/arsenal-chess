@@ -1,0 +1,35 @@
+services:
+  server:
+    build:
+      context: .
+      target: run
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: "8787"
+      HOST: "0.0.0.0"
+      DATABASE_URL: postgresql://arsenal:arsenal@db:5432/arsenal
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: arsenal
+      POSTGRES_PASSWORD: arsenal
+      POSTGRES_DB: arsenal
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arsenal -d arsenal"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:

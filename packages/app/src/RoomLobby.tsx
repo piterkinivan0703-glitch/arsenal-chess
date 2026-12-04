@@ -89,6 +89,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   const [armySubmitted, setArmySubmitted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [queueSeconds, setQueueSeconds] = useState(0);
+  const [queueTc, setQueueTc] = useState<TimeControlView>(LOBBY_TIME_CONTROLS[1]!);
   const [revealed, setRevealed] = useState<{ white: ArmyUnit[]; black: ArmyUnit[] } | null>(null);
   const [copied, setCopied] = useState(false);
   const armyDeadlineRef = useRef<number | null>(null);
@@ -182,8 +183,14 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           if (msg.status === "queued") {
             setQueueSeconds(0);
             setView("queue");
-          } else if (msg.status === "bot_game") {
-            toastRef.current(`Соперник не найден — играем с ботом (${msg.botLevel ?? "casual"})`);
+          } else if (msg.status === "matched" || msg.status === "bot_game") {
+            // Матч/бот-игра: сервер уже создал комнату и шлёт room_ready —
+            // его обработает обычный ветка room_ready; здесь только тост.
+            if (msg.status === "bot_game") {
+              toastRef.current(
+                `Соперник не найден за 45 секунд — партия с ботом (${msg.botLevel ?? "casual"})`,
+              );
+            }
           } else if (msg.status === "cancelled") {
             setView("entry");
           }
@@ -284,6 +291,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   function handleQueue(): void {
     const tc = LOBBY_TIME_CONTROLS[tcIndex] ?? LOBBY_TIME_CONTROLS[1]!;
     setQueueSeconds(0);
+    setQueueTc(tc);
     client.queueJoin(tc, limit);
   }
 
@@ -457,8 +465,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             {queueSeconds} сек <small>/ 45</small>
           </h2>
             <p>
-              Ищем игрока с временем{" "}
-              <b>{formatTimeControl(LOBBY_TIME_CONTROLS[tcIndex] ?? LOBBY_TIME_CONTROLS[1]!)}</b>. Через 45 секунд
+              Ищем игрока с временем <b>{formatTimeControl(queueTc)}</b>. Через 45 секунд
               предложим партию с ботом.
             </p>
           <button className="cancel-turn" onClick={handleQueueCancel}>
