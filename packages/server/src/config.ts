@@ -88,9 +88,10 @@ function parseIntEnv(value: string | undefined, fallback: number, min: number, m
 }
 
 /**
- * Разбор переменных окружения: PORT, DATABASE_URL, JWT_SECRET, ALLOWED_ORIGINS.
- * Остальные параметры имеют разумные значения по умолчанию и переопределяются
- * программно (ServerConfig) — в тестах и embed-сценариях.
+ * Разбор переменных окружения: PORT, HOST, DATABASE_URL, JWT_SECRET,
+ * ALLOWED_ORIGINS, ADMIN_KEY, RATED_MATCH_TIMEOUT_MS, SEASON_AUTO_ROLLOVER,
+ * RECONNECT_GRACE_MS. Остальные параметры имеют разумные значения по
+ * умолчанию и переопределяются программно (ServerConfig) — в тестах.
  */
 export function parseEnv(
   env: NodeJS.ProcessEnv,
@@ -115,6 +116,7 @@ export function parseEnv(
       env.DATABASE_URL && env.DATABASE_URL.trim() !== "" ? env.DATABASE_URL.trim() : null,
     adminKey: env.ADMIN_KEY && env.ADMIN_KEY.trim() !== "" ? env.ADMIN_KEY.trim() : null,
     ratedMatchTimeoutMs: parseIntEnv(env.RATED_MATCH_TIMEOUT_MS, base.ratedMatchTimeoutMs, 100, 600_000),
+    graceMs: parseIntEnv(env.RECONNECT_GRACE_MS, base.graceMs, 0, 3_600_000),
     seasonAutoRollover:
       env.SEASON_AUTO_ROLLOVER === undefined
         ? base.seasonAutoRollover
