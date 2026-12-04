@@ -4,3 +4,14 @@
 .piece-moving{display:flex;animation:movePiece 150ms ease-out}.piece-cast{animation:castFlash 450ms ease-out}.shield-flash,.particles{position:absolute;pointer-events:none;z-index:3;font-size:38px;color:#c2f3ff;animation:shieldFlash 550ms ease-out forwards}.particles{color:#f4c480;animation:particles 600ms ease-out forwards}.pips .filled{animation:manaShimmer 600ms ease-out}@keyframes movePiece{from{transform:translate(calc(var(--dx)*100%),calc(var(--dy)*100%))}to{transform:translate(0,0)}}@keyframes castFlash{50%{filter:drop-shadow(0 0 12px #bf8aff);transform:scale(1.18)}}@keyframes shieldFlash{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.8)}}@keyframes particles{from{opacity:1;transform:scale(.5) rotate(0)}to{opacity:0;transform:scale(2) rotate(65deg)}}@keyframes manaShimmer{0%{filter:brightness(2)}100%{filter:brightness(1)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}@media(max-width:480px){.page{padding-left:12px;padding-right:12px}}
 .piece-moving{width:100%;height:100%;align-items:center;justify-content:center}
 .undo-toast{position:fixed;bottom:20px;left:20px;background:#31372f;border:1px solid #66735f;color:#e5e9df;padding:13px 16px;font-size:11px;z-index:8;box-shadow:0 8px 20px #0008}.undo-toast button{background:none;border:0;color:#e9bc79;margin-left:15px;font-weight:700}.piece-cast:after{content:'✦  ◇';position:absolute;color:#be8fff;animation:crystalFlight 500ms ease-out forwards;pointer-events:none}.cd-badge{animation:badgeFlip 300ms ease-out}@keyframes crystalFlight{from{transform:translate(-15px,45px);opacity:0}35%{opacity:1}to{transform:translate(0,-25px);opacity:0}}@keyframes badgeFlip{from{transform:rotateX(90deg)}to{transform:rotateX(0)}}
+
+/* ── Бот: индикатор размышления, блокировка доски, сдача ─────────────────── */
+.game-heading-actions{display:flex;align-items:center;gap:18px}
+.text-button.danger{color:#e59a84}
+.text-button.danger:hover{color:#ffb59f}
+.bot-thinking{position:fixed;top:86px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#242a25;border:1px solid #4f5a4c;color:#eef1e6;padding:10px 20px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:.02em;z-index:12;box-shadow:0 10px 26px #00000088}
+.spinner{width:16px;height:16px;border:2px solid #6d7a67;border-top-color:#e5ad55;border-radius:50%;animation:spin 800ms linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.board-locked .board{pointer-events:none;filter:saturate(.92)}
+.board-locked .square{cursor:default}
+@media(max-width:480px){.bot-thinking{top:66px;font-size:11px;padding:8px 14px}}
