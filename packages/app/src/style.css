@@ -4,3 +4,101 @@
 .piece-moving{display:flex;animation:movePiece 150ms ease-out}.piece-cast{animation:castFlash 450ms ease-out}.shield-flash,.particles{position:absolute;pointer-events:none;z-index:3;font-size:38px;color:#c2f3ff;animation:shieldFlash 550ms ease-out forwards}.particles{color:#f4c480;animation:particles 600ms ease-out forwards}.pips .filled{animation:manaShimmer 600ms ease-out}@keyframes movePiece{from{transform:translate(calc(var(--dx)*100%),calc(var(--dy)*100%))}to{transform:translate(0,0)}}@keyframes castFlash{50%{filter:drop-shadow(0 0 12px #bf8aff);transform:scale(1.18)}}@keyframes shieldFlash{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.8)}}@keyframes particles{from{opacity:1;transform:scale(.5) rotate(0)}to{opacity:0;transform:scale(2) rotate(65deg)}}@keyframes manaShimmer{0%{filter:brightness(2)}100%{filter:brightness(1)}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}@media(max-width:480px){.page{padding-left:12px;padding-right:12px}}
 .piece-moving{width:100%;height:100%;align-items:center;justify-content:center}
 .undo-toast{position:fixed;bottom:20px;left:20px;background:#31372f;border:1px solid #66735f;color:#e5e9df;padding:13px 16px;font-size:11px;z-index:8;box-shadow:0 8px 20px #0008}.undo-toast button{background:none;border:0;color:#e9bc79;margin-left:15px;font-weight:700}.piece-cast:after{content:'✦  ◇';position:absolute;color:#be8fff;animation:crystalFlight 500ms ease-out forwards;pointer-events:none}.cd-badge{animation:badgeFlip 300ms ease-out}@keyframes crystalFlight{from{transform:translate(-15px,45px);opacity:0}35%{opacity:1}to{transform:translate(0,-25px);opacity:0}}@keyframes badgeFlip{from{transform:rotateX(90deg)}to{transform:rotateX(0)}}
+
+/* ── Бот: индикатор размышления, блокировка доски, сдача ─────────────────── */
+.game-heading-actions{display:flex;align-items:center;gap:18px}
+.text-button.danger{color:#e59a84}
+.text-button.danger:hover{color:#ffb59f}
+.bot-thinking{position:fixed;top:86px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#242a25;border:1px solid #4f5a4c;color:#eef1e6;padding:10px 20px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:.02em;z-index:12;box-shadow:0 10px 26px #00000088}
+.spinner{width:16px;height:16px;border:2px solid #6d7a67;border-top-color:#e5ad55;border-radius:50%;animation:spin 800ms linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.board-locked .board{pointer-events:none;filter:saturate(.92)}
+.board-locked .square{cursor:default}
+@media(max-width:480px){.bot-thinking{top:66px;font-size:11px;padding:8px 14px}}
+
+/* ── Интерактивное обучение ─────────────────────────────────────────────── */
+.tutorial-root{position:relative;min-height:100vh}
+.tutorial-overlay{position:fixed;inset:0;z-index:30;pointer-events:none}
+.tutorial-dim{position:absolute;inset:0;background:#080a0ae0}
+.tutorial-spotlight{position:absolute;border-radius:12px;border:1px solid #e5ad55cc;box-shadow:0 0 0 100vmax #080a0ae0,0 0 18px #e5ad5566;transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease}
+.tutorial-mark{position:absolute;border:2px solid #f0c37e;border-radius:8px;box-shadow:0 0 14px #f0c37e88;animation:tutorialMark 1.6s ease-in-out infinite}
+.tutorial-top{position:absolute;top:12px;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px}
+.tutorial-progress{display:flex;gap:6px;align-items:center;background:#151817e6;border:1px solid #3a3f37;border-radius:999px;padding:9px 13px}
+.tutorial-progress i{display:block;width:8px;height:8px;border-radius:50%;background:#4a4f46;transition:.25s}
+.tutorial-progress i.done{background:#93a184}
+.tutorial-progress i.active{width:11px;height:11px;background:#e5ad55;box-shadow:0 0 10px #e5ad55}
+.tutorial-skip{pointer-events:auto;background:#1d211df2;border:1px solid #4a4f46;color:#e7e9e0;padding:9px 16px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.02em}
+.tutorial-skip:hover{border-color:#e5ad55;color:#fff}
+.tutorial-hint{position:absolute;left:0;right:0;bottom:0;padding:26px 18px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#080a0a 26%,#080a0a);animation:tutorialHint .3s ease-out}
+.tutorial-hint-step{text-align:center;font-size:10px;letter-spacing:.18em;color:#e5ad55;font-weight:800}
+.tutorial-hint p{max-width:660px;margin:8px auto 0;text-align:center;font-size:clamp(16px,2.3vw,20px);line-height:1.45;font-weight:600;color:#f5f5ee}
+.tutorial-hand{position:absolute;display:flex;align-items:flex-end;filter:drop-shadow(0 8px 14px #000a);animation:tutorialTap 1.9s ease-in-out infinite;transition:top .25s ease,left .25s ease}
+.tutorial-hand.still{animation:none}
+.tutorial-arrow{position:absolute;right:-38px;top:-44px;animation:tutorialArrow 1.9s ease-in-out infinite}
+.tutorial-hand.still .tutorial-arrow{animation:none}
+.tutorial-shake{animation:tutorialShake .45s ease-in-out}
+.tutorial-flash{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:32;background:#693c34;color:#fff;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 10px 26px #000a;animation:tutorialFlash .25s ease-out}
+.tutorial-flash.ok{background:#3d5a3a}
+.tutorial-builder-status{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:31;background:#1d211df2;border:1px solid #4a4f46;color:#dfe3d6;padding:10px 16px;border-radius:999px;font-size:12px;max-width:min(92vw,560px);text-align:center}
+@keyframes tutorialMark{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes tutorialTap{0%,100%{transform:translateY(0)}45%{transform:translateY(-10px)}70%{transform:translateY(-2px)}}
+@keyframes tutorialArrow{0%,100%{transform:translate(0,0)}50%{transform:translate(-6px,6px)}}
+@keyframes tutorialShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes tutorialHint{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes tutorialFlash{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){
+  .tutorial-hand,.tutorial-arrow,.tutorial-mark,.tutorial-hint,.tutorial-flash{animation:none!important}
+  .tutorial-spotlight{transition:none}
+  .tutorial-shake{animation:none!important}
+}
+@media(max-width:480px){
+  .tutorial-progress{padding:8px 10px;gap:5px}
+  .tutorial-progress i{width:7px;height:7px}
+  .tutorial-skip{padding:8px 13px;font-size:11px}
+  .tutorial-hint p{font-size:16px}
+  .tutorial-arrow{display:none}
+}
+
+/* ── Главное меню, выбор бота, настройки ────────────────────────────────── */
+.screen-bar{max-width:1350px;margin:0 auto;padding:18px 5% 0}
+.main-menu{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:52px;align-items:center;align-content:center;min-height:calc(100vh - 70px)}
+.menu-hero h1{font-size:clamp(34px,5vw,56px);margin:18px 0 0}
+.menu-hero p{color:#98a094;font-size:14px;line-height:1.8;max-width:430px;margin-top:18px}
+.menu-title{margin-top:28px;display:flex;flex-direction:column;gap:6px}
+.menu-title b{font:600 20px Unbounded;color:#e8bd7a}
+.menu-actions{display:flex;flex-direction:column;gap:12px}
+.menu-card{display:flex;align-items:center;gap:16px;text-align:left;background:#1b1f1d;border:1px solid #363b35;color:#eceee5;padding:20px 22px;transition:border-color .15s,background .15s}
+.menu-card:hover{border-color:#cfa76d;background:#242821}
+.menu-card.featured{background:#23251d;border-color:#6d5c3e}
+.menu-icon{width:46px;height:46px;display:grid;place-items:center;background:#2c2f26;color:#e5ad55;font-size:24px;flex-shrink:0}
+.menu-copy{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.menu-copy strong{font:600 16px Unbounded}
+.menu-copy small{color:#98a094;font-size:11px;line-height:1.5}
+.menu-arrow{color:#c8a26a;font-size:16px}
+.bot-modal{max-width:560px;text-align:left;padding:32px 26px}
+.bot-modal h2{font-size:23px;margin:12px 0 20px}
+.bot-levels{display:flex;flex-direction:column;gap:9px;max-height:min(58vh,430px);overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#666d5f #202320}
+.bot-level-card{display:flex;gap:14px;align-items:center;text-align:left;background:#20241f;border:1px solid #383d35;color:#e9ebe1;padding:14px}
+.bot-level-card:hover{border-color:#cfa76d;background:#282c23}
+.bot-level-icon{width:44px;height:44px;display:grid;place-items:center;font-size:22px;border-radius:8px;background:#2b2f26;color:#e5ad55;flex-shrink:0}
+.bot-level-icon.difficulty-5{color:#7ad2d2;background:#23322f}
+.bot-level-icon.difficulty-4{color:#cfd7a4}
+.bot-level-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bot-level-copy strong{font:600 14px Unbounded}
+.bot-level-copy small{color:#98a094;font-size:11px;line-height:1.45}
+.bot-difficulty{display:flex;gap:4px;margin-top:2px}
+.bot-difficulty i{display:block;width:14px;height:4px;background:#3c4139}
+.bot-difficulty i.on{background:#e5ad55}
+.bot-modal .cancel-turn{margin-top:16px}
+.settings-list{max-width:760px;display:flex;flex-direction:column;gap:12px}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:20px;background:#1b1f1d;border:1px solid #363b35;padding:20px 22px;flex-wrap:wrap}
+.settings-row strong{display:block;font:600 14px Unbounded;margin-bottom:6px}
+.settings-row small{color:#98a094;font-size:11px}
+.settings-toggle{display:flex;align-items:center;gap:12px;padding:0;margin:0}
+.settings-toggle span{font-size:11px;color:#c3c8bd}
+.settings-action{min-width:auto;padding:12px 18px;font-size:11px}
+.settings-title{color:#e8bd7a;font:600 18px Unbounded}
+.toast.info{background:#2f4034;border:1px solid #5c7a5f;cursor:pointer}
+.toast{cursor:pointer}
+@media(max-width:850px){.main-menu{grid-template-columns:1fr;gap:30px;align-content:start;padding-top:30px}.menu-hero h1{font-size:clamp(30px,7vw,44px)}.menu-hero p{max-width:none}}
+@media(max-width:480px){.menu-card{padding:16px}.menu-icon{width:40px;height:40px;font-size:20px}.bot-modal{padding:26px 18px}.settings-row{padding:16px}}
