@@ -1,0 +1,22 @@
+{
+  "name": "arsenal-chess",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Шахматы-конструктор «Арсенал»: игровой движок + каталог фигур (MVP, чистая логика)",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "build": "tsc -b"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
