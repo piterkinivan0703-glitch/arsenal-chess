@@ -20,14 +20,29 @@ interface Props {
   onToast: (message: string) => void;
 }
 
-type Tab = "season" | "friends";
+export type Tab = "season" | "friends";
 
-interface LeaderboardData {
+export interface LeaderboardData {
   season: { id: string; name: string; endDate: string };
   top: LeaderboardEntryView[];
   friends: LeaderboardEntryView[];
   me: LeaderboardEntryView | null;
   meRank: number | null;
+}
+
+/** Строки активной вкладки: сезон (топ-100) или друзья (заглушка). */
+export function leaderboardRows(data: LeaderboardData | null, tab: Tab): LeaderboardEntryView[] {
+  if (!data) return [];
+  return tab === "season" ? data.top : data.friends;
+}
+
+/** Видна ли уже строка текущего игрока (иначе рисуем залипающую). */
+export function isMeVisible(
+  data: LeaderboardData | null,
+  rows: LeaderboardEntryView[],
+): boolean {
+  if (!data?.me) return false;
+  return rows.some((r) => r.playerId === data.me!.playerId);
 }
 
 function LeagueTag({ league }: { league: string | null }) {
@@ -100,15 +115,8 @@ export default function Leaderboard({ client, playerId, onExit, onProfile, onToa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
-  const rows = useMemo(() => {
-    if (!data) return [];
-    return tab === "season" ? data.top : data.friends;
-  }, [data, tab]);
-
-  const meVisible = useMemo(() => {
-    if (!data?.me) return false;
-    return rows.some((r) => r.playerId === data.me!.playerId);
-  }, [data, rows]);
+  const rows = useMemo(() => leaderboardRows(data, tab), [data, tab]);
+  const meVisible = useMemo(() => isMeVisible(data, rows), [data, rows]);
 
   return (
     <main className="leaderboard page">
