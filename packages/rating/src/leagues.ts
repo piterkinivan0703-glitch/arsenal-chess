@@ -14,7 +14,7 @@
 
 import type { League, LeagueInfo } from "./types";
 import { CALIBRATION_GAMES } from "./types";
-import type { Glicko2Player } from "./types";
+import type { Glicko2PlayerData } from "./types";
 
 /** Порядок лиг от младшей к старшей. */
 export const LEAGUE_ORDER: League[] = ["bronze", "silver", "gold", "platinum", "diamond", "master"];
@@ -54,17 +54,17 @@ export function leagueLabel(league: League | null): string {
 }
 
 /** Калибруется ли игрок (< 10 рейтинговых партий). */
-export function isCalibrating(player: Pick<Glicko2Player, "ratedGamesCount">): boolean {
+export function isCalibrating(player: Pick<Glicko2PlayerData, "ratedGamesCount">): boolean {
   return player.ratedGamesCount < CALIBRATION_GAMES;
 }
 
 /** Сколько калибровочных партий осталось (0 — калибровка пройдена). */
-export function calibrationGamesLeft(player: Pick<Glicko2Player, "ratedGamesCount">): number {
+export function calibrationGamesLeft(player: Pick<Glicko2PlayerData, "ratedGamesCount">): number {
   return Math.max(0, CALIBRATION_GAMES - player.ratedGamesCount);
 }
 
 /** Лига игрока для UI: null во время калибровки. */
-export function playerLeague(player: Pick<Glicko2Player, "rating" | "ratedGamesCount">): League | null {
+export function playerLeague(player: Pick<Glicko2PlayerData, "rating" | "ratedGamesCount">): League | null {
   return isCalibrating(player) ? null : ratingToLeague(player.rating);
 }
 

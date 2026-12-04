@@ -8,10 +8,9 @@
 
 export type {
   Glicko2Config,
-  Glicko2Player,
+  Glicko2PlayerData,
   League,
   LeagueInfo,
-  LeagueProgress,
   RatedEndReason,
   RatedOutcome,
   RatingUpdate,
@@ -45,6 +44,7 @@ export {
   ratingToLeague,
   seasonRewardFor,
 } from "./leagues";
+export type { LeagueProgress } from "./leagues";
 
 export {
   SEASON_LENGTH_DAYS,
@@ -56,5 +56,5 @@ export {
 } from "./seasons";
 export type { RatingPeriodResult } from "./seasons";
 
-export { Glicko2PlayerClass as Glicko2Player } from "./player";
+export { Glicko2Player } from "./player";
 export type { Glicko2PlayerInit } from "./player";

@@ -10,7 +10,7 @@ import {
   softResetRating,
   startRatingPeriod,
 } from "./index";
-import type { Glicko2Player } from "./index";
+import type { Glicko2PlayerData as Glicko2Player } from "./index";
 
 /**
  * Рейтинговые периоды (массовый пересчёт RD) и сезонный мягкий сброс.

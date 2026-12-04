@@ -21,7 +21,7 @@
  * экземпляры Glicko2Player.
  */
 
-import type { Glicko2Player, Glicko2Config, RatingUpdate } from "./types";
+import type { Glicko2PlayerData as Glicko2Player, Glicko2Config, RatingUpdate } from "./types";
 import { CALIBRATION_GAMES, Glicko2RatingError } from "./types";
 
 export const DEFAULT_GLICKO2_CONFIG: Glicko2Config = Object.freeze({

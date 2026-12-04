@@ -10,7 +10,7 @@
  * ничего не меняет (игрок помечается как «догнавший» последний период).
  */
 
-import type { Glicko2Config, Glicko2Player } from "./types";
+import type { Glicko2Config, Glicko2PlayerData } from "./types";
 import { DEFAULT_GLICKO2_CONFIG } from "./glicko2";
 
 const SCALE = 400 / Math.LN10;
@@ -20,7 +20,7 @@ export const SEASON_LENGTH_DAYS = 60;
 
 export interface RatingPeriodResult {
   /** Новые игроки (входной массив не мутируется), в том же порядке. */
-  players: Glicko2Player[];
+  players: Glicko2PlayerData[];
   /** Номер начатого периода. */
   period: number;
   /** Сколько игроков получили прирост RD (не играли в прошлом периоде). */
@@ -37,7 +37,7 @@ export interface RatingPeriodResult {
  * период». Повторный вызов с тем же period изменений не даст.
  */
 export function startRatingPeriod(
-  players: readonly Glicko2Player[],
+  players: readonly Glicko2PlayerData[],
   period?: number,
   config: Glicko2Config = DEFAULT_GLICKO2_CONFIG,
 ): RatingPeriodResult {
@@ -71,7 +71,7 @@ export const SOFT_RESET_VOLATILITY = 0.06;
  * Волатильность возвращается к базовой, счётчик партий сохраняется (калибровка
  * не повторяется), lastRatingPeriod переезжает на новый период.
  */
-export function softResetRating(player: Glicko2Player, newPeriod: number): Glicko2Player {
+export function softResetRating(player: Glicko2PlayerData, newPeriod: number): Glicko2PlayerData {
   const rating = Number.isFinite(player.rating) ? player.rating : 1500;
   return {
     ...player,
@@ -84,9 +84,9 @@ export function softResetRating(player: Glicko2Player, newPeriod: number): Glick
 
 /** Мягкий сброс всей таблицы (админ-команда завершения сезона). */
 export function softResetAll(
-  players: readonly Glicko2Player[],
+  players: readonly Glicko2PlayerData[],
   newPeriod: number,
-): Glicko2Player[] {
+): Glicko2PlayerData[] {
   return players.map((p) => softResetRating(p, newPeriod));
 }
 

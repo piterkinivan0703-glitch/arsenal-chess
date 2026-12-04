@@ -14,7 +14,7 @@ import {
   updateRatings,
   updateRatingsPair,
 } from "./index";
-import type { Glicko2Player as PlayerData } from "./index";
+import type { Glicko2PlayerData as PlayerData } from "./index";
 
 /**
  * Glicko-2: канонические свойства (сильный бьёт слабого — мало, слабый

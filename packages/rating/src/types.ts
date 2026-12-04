@@ -19,7 +19,7 @@ export const CALIBRATION_GAMES = 10;
  *   раз играл (для массового пересчёта RD у «молчунов»);
  * - ratedGamesCount — сколько рейтинговых партий сыграно (калибровка).
  */
-export interface Glicko2Player {
+export interface Glicko2PlayerData {
   rating: number;
   ratingDeviation: number;
   volatility: number;
