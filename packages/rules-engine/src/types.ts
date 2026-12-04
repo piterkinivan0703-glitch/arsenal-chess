@@ -1,0 +1,106 @@
+import type { Catalog } from "@arsenal/catalog";
+
+export type Color = "white" | "black";
+export type Square = string; // "a1".."h8"
+export type PieceType = string; // тип каталога или встроенный "queen"
+export type Direction = "N" | "E" | "S" | "W";
+
+export interface Piece {
+  id: string;
+  type: PieceType;
+  color: Color;
+  square: Square;
+  shield: boolean;
+  /** Остаток заморозки в ходах владельца (декремент в начале его хода). */
+  frozen: number;
+  /** Кулдауны по id способностей. */
+  cooldowns: Record<string, number>;
+}
+
+export type GameStatus =
+  | "ongoing"
+  | "checkmate"
+  | "stalemate"
+  | "draw_repetition"
+  | "draw_sixty"
+  | "draw_agreement"
+  | "resignation";
+
+export interface GameState {
+  pieces: Piece[];
+  turn: Color;
+  mana: Record<Color, number>;
+  /** Полуходов без взятий и кастов (для правила 60). */
+  halfmoveClock: number;
+  turnNumber: Record<Color, number>;
+  /** Id фигур, пропускающих текущий ход из-за заморозки. */
+  frozenThisTurn: string[];
+  /** Хеши позиций после начала хода каждого игрока (для повторов). */
+  history: string[];
+  status: GameStatus;
+  winner: Color | null;
+  catalogVersion: string;
+}
+
+export interface Cast {
+  pieceId: string;
+  abilityId: string;
+  target?: Square;
+  direction?: Direction;
+}
+
+export interface Move {
+  pieceId: string;
+  to: Square;
+}
+
+export interface Turn {
+  casts: Cast[];
+  move: Move;
+}
+
+export type GameEvent =
+  | { type: "manaGain"; color: Color; amount: number }
+  | { type: "cast"; pieceId: string; abilityId: string; target?: Square; direction?: Direction }
+  | { type: "capture"; pieceId: string; byPieceId: string; shielded: boolean }
+  | { type: "shieldBreak"; pieceId: string }
+  | { type: "shieldGain"; pieceId: string }
+  | { type: "freeze"; pieceId: string; turns: number }
+  | { type: "promotion"; pieceId: string; from: string; to: string }
+  | { type: "move"; pieceId: string; from: string; to: string }
+  | { type: "check"; color: Color }
+  | { type: "gameEnd"; status: GameStatus; winner: Color | null };
+
+export type TurnErrorCode =
+  | "GAME_OVER"
+  | "TOO_MANY_CASTS"
+  | "UNKNOWN_PIECE"
+  | "WRONG_COLOR"
+  | "FROZEN_PIECE"
+  | "UNKNOWN_ABILITY"
+  | "COOLDOWN_ACTIVE"
+  | "INSUFFICIENT_MANA"
+  | "INVALID_TARGET"
+  | "INVALID_MOVE"
+  | "COMMANDER_IN_CHECK";
+
+export interface TurnError {
+  code: TurnErrorCode;
+  message: string;
+}
+
+export type ApplyTurnResult =
+  | { ok: true; state: GameState; events: GameEvent[] }
+  | { ok: false; error: TurnError };
+
+export interface EngineOptions {
+  catalog?: Catalog;
+}
+
+export function opponent(color: Color): Color {
+  return color === "white" ? "black" : "white";
+}
+
+export function cloneState(state: GameState): GameState {
+  return JSON.parse(JSON.stringify(state)) as GameState;
+}
