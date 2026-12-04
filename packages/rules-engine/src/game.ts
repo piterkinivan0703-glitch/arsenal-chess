@@ -5,7 +5,7 @@ import { applyCast, listCastsForState } from "./casts";
 import { getPieceDef, pseudoMoves } from "./moves";
 import { hashState } from "./serialize";
 import { isFrozenThisTurn, isInCheck } from "./threats";
-import { cloneState, opponent } from "./types";
+import { cloneState, DEFAULT_MAX_HALFMOVES, opponent } from "./types";
 import type {
   ApplyTurnResult,
   Cast,
@@ -41,10 +41,9 @@ export interface Armies {
 export interface CreateGameOptions {
   weightLimit: number;
   catalog?: Catalog;
+  /** Жёсткий лимит партии в полуходах (пишется в состояние, по умолчанию 180, D22). */
+  maxHalfmoves?: number;
 }
-
-/** Жёсткий лимит партии в полуходах по умолчанию (DECISIONS D22). */
-export const DEFAULT_MAX_HALFMOVES = 180;
 
 function colorName(color: Color): string {
   return color === "white" ? "белых" : "чёрных";
@@ -198,6 +197,7 @@ export function createGame(armies: Armies, options: CreateGameOptions): GameStat
     mana: { white: 0, black: 0 },
     halfmoveClock: 0,
     totalHalfmoves: 0,
+    maxHalfmoves: options.maxHalfmoves ?? DEFAULT_MAX_HALFMOVES,
     turnNumber: { white: 0, black: 0 },
     frozenThisTurn: [],
     history: [],
@@ -225,6 +225,7 @@ export interface TestStateOptions {
   mana?: Partial<Record<Color, number>>;
   halfmoveClock?: number;
   totalHalfmoves?: number;
+  maxHalfmoves?: number;
   turnNumber?: Partial<Record<Color, number>>;
   frozenThisTurn?: string[];
   catalog?: Catalog;
@@ -248,6 +249,7 @@ export function createTestState(specs: TestPieceSpec[], options: TestStateOption
     mana: { white: options.mana?.white ?? 0, black: options.mana?.black ?? 0 },
     halfmoveClock: options.halfmoveClock ?? 0,
     totalHalfmoves: options.totalHalfmoves ?? 0,
+    maxHalfmoves: options.maxHalfmoves ?? DEFAULT_MAX_HALFMOVES,
     turnNumber: { white: options.turnNumber?.white ?? 1, black: options.turnNumber?.black ?? 1 },
     frozenThisTurn: [...(options.frozenThisTurn ?? [])],
     history: [],
@@ -379,7 +381,9 @@ export function applyTurn(state: GameState, turn: Turn, options: EngineOptions =
     events.push({ type: "gameEnd", status: next.status, winner: null });
     return { ok: true, state: next, events };
   }
-  if (next.totalHalfmoves >= (options.maxHalfmoves ?? DEFAULT_MAX_HALFMOVES)) {
+  // Лимит читается из состояния (реплей детерминирован без внешних
+  // параметров); per-call опция — только явное переопределение для тестов.
+  if (next.totalHalfmoves >= (options.maxHalfmoves ?? next.maxHalfmoves)) {
     next.status = "draw_limit";
     events.push({ type: "gameEnd", status: next.status, winner: null });
     return { ok: true, state: next, events };

@@ -275,6 +275,39 @@ describe("снятие шаха кастом", () => {
     expect(isInCheck(s2, "white", defaultCatalog)).toBe(true);
   });
 
+  it("мат не объявляется, пока шах можно снять заморозкой атакующего", () => {
+    // Командир a1 под шахом от лучника c3; все клетки отхода под боем,
+    // обычных ходов нет. Единственное спасение — заморозка лучника магом f4.
+    const position = (whiteMana: number) =>
+      createTestState(
+        [
+          { id: "wc", type: "commander", color: "white", square: "a1" },
+          { id: "wm", type: "iceMage", color: "white", square: "f4" },
+          { id: "wp", type: "pawn", color: "white", square: "h2" },
+          { id: "bc", type: "commander", color: "black", square: "h8" },
+          { id: "ba", type: "archer", color: "black", square: "c3" },
+          { id: "bb", type: "pawn", color: "black", square: "b3" },
+          { id: "b0", type: "pawn", color: "black", square: "a2" },
+        ],
+        { turn: "white", mana: { white: whiteMana, black: 0 } },
+      );
+    const saved = position(10);
+    expect(isInCheck(saved, "white", defaultCatalog)).toBe(true);
+    expect(listMoves(saved)).toEqual([]); // без кастов спасения нет
+    expect(legalTurnExists(saved)).toBe(true); // заморозка спасает
+    expect(getStatus(saved)).toEqual({ status: "ongoing", winner: null });
+    const s2 = mustApply(saved, {
+      casts: [{ pieceId: "wm", abilityId: "freeze", target: "c3" }],
+      move: { pieceId: "wp", to: "h3" },
+    });
+    expect(s2.status).toBe("ongoing");
+    expect(s2.frozenThisTurn).toContain("ba");
+    // Та же позиция без маны на заморозку — настоящий мат.
+    const doomed = position(0);
+    expect(legalTurnExists(doomed)).toBe(false);
+    expect(getStatus(doomed)).toEqual({ status: "checkmate", winner: "black" });
+  });
+
   it("мат только без учёта спасительных кастов НЕ объявляется", () => {
     // Командир a1 под шахом от лучника c3; все клетки отхода под боем,
     // обычных ходов нет, но стрелок c5 убивает лучника выстрелом.

@@ -15,10 +15,9 @@ export type {
   TurnError,
   TurnErrorCode,
 } from "./types";
-export { cloneState, opponent } from "./types";
+export { cloneState, DEFAULT_MAX_HALFMOVES, opponent } from "./types";
 export {
   ArmyValidationError,
-  DEFAULT_MAX_HALFMOVES,
   agreeDraw,
   applyTurn,
   createGame,

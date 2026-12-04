@@ -70,6 +70,22 @@ describe("сериализация и детерминизм", () => {
     expect(restored.pieces).toEqual(s.pieces);
   });
 
+  it("лимит партии живёт в состоянии и переживает сериализацию (D22)", () => {
+    const custom = createGame(armies(), { weightLimit: 20, maxHalfmoves: 40 });
+    expect(custom.maxHalfmoves).toBe(40);
+    expect(deserialize(serialize(custom)).maxHalfmoves).toBe(40);
+    const standard = createGame(armies(), { weightLimit: 20 });
+    expect(standard.maxHalfmoves).toBe(180);
+    expect(deserialize(serialize(standard)).maxHalfmoves).toBe(180);
+  });
+
+  it("старое сохранение без maxHalfmoves получает лимит 180", () => {
+    const s = createGame(armies(), { weightLimit: 20, maxHalfmoves: 40 });
+    const raw = JSON.parse(serialize(s)) as Record<string, unknown>;
+    delete raw["maxHalfmoves"];
+    expect(deserialize(JSON.stringify(raw)).maxHalfmoves).toBe(180);
+  });
+
   it("totalHalfmoves не входит в hashState (D22): разный счётчик — один хеш", () => {
     const specs = [
       { id: "wc", type: "commander", color: "white" as const, square: "e1" },

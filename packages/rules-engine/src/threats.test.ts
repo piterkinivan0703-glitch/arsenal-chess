@@ -32,6 +32,7 @@ function stateWith(
     mana,
     halfmoveClock: 0,
     totalHalfmoves: 0,
+    maxHalfmoves: 180,
     turnNumber: { white: 1, black: 1 },
     frozenThisTurn,
     history: [],
@@ -115,20 +116,33 @@ describe("шах и угрозы", () => {
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
 
-  it("замороженная фигура не создаёт угроз", () => {
-    const frozen = stateWith(
+  it("замороженный конь (frozen > 0) не создаёт угроз: шах снят", () => {
+    const s = stateWith([
+      { id: "k", type: "commander", color: "white", square: "e1" },
+      { id: "n", type: "knight", color: "black", square: "d3", frozen: 1 },
+    ]);
+    expect(isInCheck(s, "white", defaultCatalog)).toBe(false);
+  });
+
+  it("замороженный ферзь (после превращения) не создаёт угроз: шах снят", () => {
+    const mk = (frozen: number): GameState =>
+      stateWith([
+        { type: "commander", color: "white", square: "e1" },
+        { type: "queen", color: "black", square: "e5", frozen },
+      ]);
+    expect(isInCheck(mk(0), "white", defaultCatalog)).toBe(true); // контроль: шах есть
+    expect(isInCheck(mk(1), "white", defaultCatalog)).toBe(false); // заморозка глушит и обычную атаку
+  });
+
+  it("фигура из frozenThisTurn уже пропустила ход: на следующем действует и снова угрожает", () => {
+    const s = stateWith(
       [
         { id: "k", type: "commander", color: "white", square: "e1" },
         { id: "n", type: "knight", color: "black", square: "d3" },
       ],
       ["n"],
     );
-    expect(isInCheck(frozen, "white", defaultCatalog)).toBe(false);
-    const counter = stateWith([
-      { id: "k", type: "commander", color: "white", square: "e1" },
-      { id: "n", type: "knight", color: "black", square: "d3", frozen: 1 },
-    ]);
-    expect(isInCheck(counter, "white", defaultCatalog)).toBe(false);
+    expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
 
   it("щит на командире шах не снимает", () => {

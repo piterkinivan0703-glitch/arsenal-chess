@@ -9,6 +9,7 @@ import {
   hashState,
   isInCheck,
   resign,
+  serialize,
 } from "./index";
 import { mustApply, piece } from "./testUtils";
 
@@ -320,5 +321,39 @@ describe("жёсткий лимит партии (D22)", () => {
   it("приоритет: ничья по 60 раньше лимита при одновременном достижении", () => {
     const s2 = mustApply(knightsAt(179, 59), { casts: [], move: { pieceId: "wn", to: "c3" } });
     expect(s2.status).toBe("draw_sixty");
+  });
+
+  it("лимит берётся из состояния: реплей без передачи опций детерминирован", () => {
+    const start = () =>
+      createTestState(
+        [
+          { id: "wc", type: "commander", color: "white", square: "e1" },
+          { id: "wn", type: "knight", color: "white", square: "b1" },
+          { id: "bc", type: "commander", color: "black", square: "e8" },
+          { id: "bn", type: "knight", color: "black", square: "g8" },
+        ],
+        { turn: "white", mana: { white: 0, black: 0 }, maxHalfmoves: 4 },
+      );
+    const sequence = [
+      { pieceId: "wn", to: "c3" },
+      { pieceId: "bn", to: "f6" },
+      { pieceId: "wn", to: "b1" },
+      { pieceId: "bn", to: "g8" },
+    ] as const;
+    const play = () => {
+      let s = start();
+      expect(s.maxHalfmoves).toBe(4);
+      for (const move of sequence) {
+        // Никаких опций: лимит читается из состояния.
+        s = mustApply(s, { casts: [], move: { ...move } });
+      }
+      return s;
+    };
+    const a = play();
+    const b = play();
+    expect(a.totalHalfmoves).toBe(4);
+    expect(getStatus(a)).toEqual({ status: "draw_limit", winner: null });
+    expect(serialize(a)).toBe(serialize(b));
+    expect(hashState(a)).toBe(hashState(b));
   });
 });

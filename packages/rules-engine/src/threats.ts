@@ -13,15 +13,6 @@ export function isFrozenThisTurn(state: GameState, piece: Piece): boolean {
   return state.frozenThisTurn.includes(piece.id);
 }
 
-/**
- * Фигура заморожена (счётчик > 0 или пропускает текущий ход).
- * Для обычных атак такая фигура угроз не создаёт; для угроз способностей
- * решает только счётчик frozen > 0 (пропустит ли следующий свой ход, D9).
- */
-export function isFrozen(state: GameState, piece: Piece): boolean {
-  return piece.frozen > 0 || isFrozenThisTurn(state, piece);
-}
-
 type Dir = readonly [number, number];
 const ORTHO_DIRS: readonly Dir[] = [
   [1, 0],
@@ -103,11 +94,13 @@ export function isSquareAttacked(
 ): boolean {
   for (const piece of state.pieces) {
     if (piece.color !== byColor) continue;
-    // Обычные взятия — без изменений: замороженная фигура не атакует.
-    if (!isFrozen(state, piece) && attackSquares(state, piece, catalog).includes(square)) {
-      return true;
-    }
-    // Угрозы способностей — честная проекция ресурсов (внутри abilityThreatSquares).
+    // Единое правило заморозки (D9): фигура с frozen > 0 пропустит следующий
+    // свой ход и не создаёт НИКАКИХ угроз — ни обычных взятий, ни способностей.
+    // Фигура из frozenThisTurn уже пропустила текущий ход: на следующем ходу
+    // она действует, и её угрозы считаются как обычно (способности — с
+    // честной проекцией ресурсов внутри abilityThreatSquares).
+    if (piece.frozen > 0) continue;
+    if (attackSquares(state, piece, catalog).includes(square)) return true;
     if (abilityThreatSquares(state, piece, catalog).includes(square)) return true;
   }
   return false;

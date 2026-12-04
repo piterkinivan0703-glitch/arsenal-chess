@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_HALFMOVES } from "./types";
 import type { GameState } from "./types";
 
 export function serialize(state: GameState): string {
@@ -19,8 +20,9 @@ export function deserialize(json: string): GameState {
   ) {
     throw new Error("Некорректная сериализация состояния.");
   }
-  // Совместимость с сохранениями до D22: счётчика могло не быть.
+  // Совместимость с сохранениями до D22: счётчика и лимита могло не быть.
   if (typeof s.totalHalfmoves !== "number") s.totalHalfmoves = 0;
+  if (typeof s.maxHalfmoves !== "number") s.maxHalfmoves = DEFAULT_MAX_HALFMOVES;
   return s;
 }
 

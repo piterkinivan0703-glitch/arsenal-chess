@@ -35,6 +35,8 @@ export interface GameState {
   halfmoveClock: number;
   /** Всего сыграно полуходов (жёсткий лимит партии, DECISIONS D22; в hashState НЕ входит). */
   totalHalfmoves: number;
+  /** Жёсткий лимит партии в полуходах: задаётся при создании, хранится в состоянии и сериализуется (D22). */
+  maxHalfmoves: number;
   turnNumber: Record<Color, number>;
   /** Id фигур, пропускающих текущий ход из-за заморозки. */
   frozenThisTurn: string[];
@@ -98,9 +100,15 @@ export type ApplyTurnResult =
 
 export interface EngineOptions {
   catalog?: Catalog;
-  /** Жёсткий лимит партии в полуходах (по умолчанию 180, DECISIONS D22). */
+  /**
+   * Явное переопределение лимита партии для тестов. Обычный путь: лимит
+   * хранится в самом состоянии (GameState.maxHalfmoves, DECISIONS D22).
+   */
   maxHalfmoves?: number;
 }
+
+/** Жёсткий лимит партии в полуходах по умолчанию (DECISIONS D22). */
+export const DEFAULT_MAX_HALFMOVES = 180;
 
 export function opponent(color: Color): Color {
   return color === "white" ? "black" : "white";
