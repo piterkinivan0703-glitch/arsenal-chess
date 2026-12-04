@@ -314,7 +314,7 @@ export default function App() {
     try {
       worker = new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = (event: MessageEvent<BotWorkerResponse>) => {
-        const turn = event.data?.turn ?? null;
+        const turn = event.data ?? null;
         worker?.terminate();
         worker = null;
         finish(turn);

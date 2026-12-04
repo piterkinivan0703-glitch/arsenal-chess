@@ -9,12 +9,8 @@ export interface BotWorkerRequest {
   timeLimitMs: number;
 }
 
-/** Ответ воркера: ход бота (или null, если ходов нет) и потраченное время. */
-export interface BotWorkerResponse {
-  turn: BotMove | null;
-  level: BotLevel;
-  elapsedMs: number;
-}
+/** Ответ воркера: выбранный ход `{ casts, move }` или null, если ходов нет. */
+export type BotWorkerResponse = BotMove | null;
 
 /**
  * Воркер не дёргает DOM: только движок и поиск. Поэтому UI не фризит даже
@@ -27,12 +23,11 @@ const workerScope = self as unknown as {
 
 workerScope.onmessage = (event: MessageEvent<BotWorkerRequest>) => {
   const { state, level, timeLimitMs } = event.data;
-  const started = Date.now();
   let turn: BotMove | null = null;
   try {
     turn = getBotMove(state, level, timeLimitMs);
   } catch {
     turn = null;
   }
-  workerScope.postMessage({ turn, level, elapsedMs: Date.now() - started });
+  workerScope.postMessage(turn);
 };
