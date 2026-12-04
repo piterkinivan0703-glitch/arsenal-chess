@@ -8,6 +8,9 @@
       "path": "packages/rules-engine"
     },
     {
+      "path": "packages/bot"
+    },
+    {
       "path": "packages/app"
     }
   ]
