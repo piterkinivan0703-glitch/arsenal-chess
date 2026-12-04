@@ -8,6 +8,7 @@ import type {
   GameState,
 } from "@arsenal/rules-engine";
 import type { BotLevel } from "@arsenal/bot";
+import type { League } from "@arsenal/rating";
 import type { TimeControl } from "./config";
 
 /**
@@ -33,6 +34,11 @@ export interface PlayerView {
   bot: boolean;
   /** Последний принятый seq его ходов — для идемпотентности после реконнекта. */
   lastSeq: number;
+  /** Этап 5: рейтинг/лига игрока в рейтинговой партии (в casual — нет). */
+  rating?: number;
+  league?: League | null;
+  ratingDeviation?: number;
+  ratedGamesCount?: number;
 }
 
 export type PlayersView = Record<Color, PlayerView | null>;
@@ -106,6 +112,17 @@ export interface QueueJoinMsg {
   nickname?: string;
 }
 
+/**
+ * Рейтинговая очередь (этап 5). Только часы и лимит рейтинга задаёт сервер:
+ * вес 36, 5+3. Клиент присылает лишь идентичность.
+ */
+export interface RatedQueueJoinMsg {
+  type: "rated_queue_join";
+  /** Стабильный id рейтинга (localStorage клиента); фолбэк — по нику. */
+  playerId?: string;
+  nickname?: string;
+}
+
 export type ClientMessage =
   | RoomCreateMsg
   | RoomJoinMsg
@@ -120,7 +137,11 @@ export type ClientMessage =
   | ReconnectMsg
   | { type: "rematch_request" }
   | QueueJoinMsg
+  | RatedQueueJoinMsg
   | { type: "queue_cancel" }
+  | { type: "profile_request"; playerId: string }
+  | { type: "leaderboard_request"; seasonId?: string }
+  | { type: "rating_history_request"; playerId: string }
   | { type: "ping" };
 
 // ————————————————————————————————————————————————
@@ -145,6 +166,8 @@ export interface RoomReadyMsg {
   limit: number;
   /** Сколько мс даётся на army_submit (клиент показывает отсчёт). */
   armyPhaseMs: number;
+  /** casual (этап 4) или rated (этап 5). */
+  mode?: "casual" | "rated";
 }
 
 export interface RoomUpdateMsg {
@@ -180,12 +203,26 @@ export interface ClockSyncMsg {
   black: number;
 }
 
+/** Изменение рейтинга игрока в финальном оверлее (этап 5). */
+export interface RatingDeltaView {
+  before: number;
+  after: number;
+  delta: number;
+  /** Лига после партии; null — калибровка. */
+  newLeague: League | null;
+}
+
 export interface GameOverMsg {
   type: "game_over";
   reason: string;
   winner: Color | null;
-  /** Рейтинг (Glicko-2) — этап 5; сейчас не передаётся. */
+  /** Рейтинг (Glicko-2) — только в rated-партии; дельта с точки зрения получателя. */
   ratingDelta?: number;
+  rating?: RatingDeltaView;
+  /** Изменения обоих игроков (для оверлея «Соперник: 1540 (+12)»). */
+  ratings?: Partial<Record<Color, RatingDeltaView>>;
+  /** Штраф поиска после выхода из rated-партии, мс от момента (для UI). */
+  searchPenaltyMs?: number;
 }
 
 export interface ErrorMsg {
@@ -196,11 +233,16 @@ export interface ErrorMsg {
 
 export interface QueueUpdateMsg {
   type: "queue_update";
-  status: "queued" | "matched" | "bot_game" | "cancelled";
+  status: "queued" | "matched" | "bot_game" | "cancelled" | "blocked";
   position?: number;
   waitedMs?: number;
   botLevel?: BotLevel;
   code?: string;
+  /** Текущее окно поиска по рейтингу (±200 → ±400 → ±600). */
+  window?: number;
+  /** Для status=blocked: момент окончания штрафа поиска (epoch ms). */
+  blockedUntil?: number;
+  message?: string;
 }
 
 export interface ReconnectedMsg {
@@ -221,6 +263,68 @@ export interface ReconnectedMsg {
   gameOver: { reason: string; winner: Color | null } | null;
 }
 
+/** Профиль игрока (экран Profile). */
+export interface ProfileMsg {
+  type: "profile";
+  playerId: string;
+  nickname: string;
+  rating: number;
+  ratingDeviation: number;
+  volatility: number;
+  ratedGamesCount: number;
+  /** Лига; null — калибровка. */
+  league: League | null;
+  /** Прогресс калибровки 0..1 (10 партий). */
+  calibrationProgress: number;
+  winrate: number;
+  games: number;
+  /** Точки графика рейтинга: [epoch ms, rating]. */
+  ratingHistory: Array<[number, number]>;
+  /** Последние 20 партий. */
+  history: Array<{
+    id: string;
+    createdAt: string;
+    outcome: "win" | "loss" | "draw";
+    reason: string;
+    opponent: { id: string; nickname: string; rating: number };
+    ratingBefore: number;
+    ratingAfter: number;
+    ratingDelta: number;
+    /** Дамп реплея ({turns, finalState, catalogVersion}) для ReplayViewer. */
+    replay: unknown;
+  }>;
+  season: { id: string; name: string; endDate: string };
+}
+
+/** Строка лидерборда. */
+export interface LeaderboardEntryView {
+  rank: number;
+  playerId: string;
+  nickname: string;
+  rating: number;
+  ratingDeviation: number;
+  league: League | null;
+  ratedGamesCount: number;
+}
+
+export interface LeaderboardMsg {
+  type: "leaderboard";
+  season: { id: string; name: string; endDate: string };
+  top: LeaderboardEntryView[];
+  /** Друзья — заглушка: соперники из последних партий. */
+  friends: LeaderboardEntryView[];
+  /** Строка текущего игрока (если передан playerId). */
+  me: LeaderboardEntryView | null;
+  meRank: number | null;
+}
+
+export interface SeasonStateMsg {
+  type: "season_state";
+  season: { id: string; name: string; startDate: string; endDate: string; active: boolean };
+  /** Награда за прошлый сезон (если есть). */
+  reward: { seasonId: string; league: League; title: string; banner: string } | null;
+}
+
 export type ServerMessage =
   | RoomReadyMsg
   | RoomUpdateMsg
@@ -236,7 +340,10 @@ export type ServerMessage =
   | { type: "player_reconnected"; color: Color }
   | { type: "draw_offer"; color: Color }
   | { type: "draw_declined"; color: Color }
-  | { type: "rematch_offer"; color: Color };
+  | { type: "rematch_offer"; color: Color }
+  | ProfileMsg
+  | LeaderboardMsg
+  | SeasonStateMsg;
 
 // ————————————————————————————————————————————————
 // Парсинг и валидация формы входящих сообщений
@@ -304,6 +411,16 @@ function parseLimit(v: unknown): number | undefined {
     return null as unknown as undefined;
   }
   return v;
+}
+
+/** playerId: 1..64 символов [A-Za-z0-9_.:-]; null — невалидный, "" — не задан. */
+function normalizeWirePlayerId(v: unknown): string | null {
+  if (v === undefined) return "";
+  if (typeof v !== "string") return null;
+  const trimmed = v.trim();
+  if (trimmed.length === 0) return "";
+  if (trimmed.length > MAX_ID || !/^[A-Za-z0-9_.:-]+$/.test(trimmed)) return null;
+  return trimmed;
 }
 
 /**
@@ -477,6 +594,38 @@ export function parseClientMessage(input: unknown): ParseResult {
           ...(limit !== undefined ? { limit } : {}),
           ...(nickname ? { nickname } : {}),
         },
+      };
+    }
+    case "rated_queue_join": {
+      const nickname = parseNickname(input.nickname);
+      if (nickname === undefined && input.nickname !== undefined) {
+        return fail("BAD_REQUEST", "Некорректный nickname.");
+      }
+      const playerId = normalizeWirePlayerId(input.playerId);
+      if (playerId === null) return fail("BAD_REQUEST", "Некорректный playerId.");
+      return {
+        ok: true,
+        msg: {
+          type: "rated_queue_join",
+          ...(playerId ? { playerId } : {}),
+          ...(nickname ? { nickname } : {}),
+        },
+      };
+    }
+    case "profile_request":
+    case "rating_history_request": {
+      const playerId = normalizeWirePlayerId(input.playerId);
+      if (!playerId) return fail("BAD_REQUEST", "Нужен playerId.");
+      return { ok: true, msg: { type, playerId } };
+    }
+    case "leaderboard_request": {
+      const seasonId = input.seasonId;
+      if (seasonId !== undefined && (typeof seasonId !== "string" || seasonId.length === 0 || seasonId.length > MAX_ID)) {
+        return fail("BAD_REQUEST", "Некорректный seasonId.");
+      }
+      return {
+        ok: true,
+        msg: { type: "leaderboard_request", ...(seasonId ? { seasonId } : {}) },
       };
     }
     default:

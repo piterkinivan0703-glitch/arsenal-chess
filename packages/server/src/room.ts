@@ -22,8 +22,11 @@ import type {
   GameState,
   Turn,
 } from "@arsenal/rules-engine";
+import type { League } from "@arsenal/rating";
 import type { ServerConfig, TimeControl } from "./config";
 import { GameClock } from "./clock";
+import { RATED_SEARCH_PENALTY_MS } from "./ratingQueue";
+import type { RatedGameInput, RatedGameOutcome } from "./ratingService";
 import { defaultArmy } from "./defaultArmies";
 import type { FinishedGameInfo } from "./persistence";
 import type {
@@ -65,6 +68,8 @@ export interface RoomSlot {
   drawRequested: boolean;
   disconnectedAt: number | null;
   graceTimer: ReturnType<typeof setTimeout> | null;
+  /** Этап 5: идентичность рейтинга (только в rated-комнате). */
+  playerId?: string | null;
 }
 
 /** Транспорт комнаты: отправка сообщений и события жизненного цикла. */
@@ -73,6 +78,11 @@ export interface RoomTransport {
   broadcastRoom(roomId: string, msg: ServerMessage): void;
   onRoomClosed(roomId: string): void;
   onGameOver(info: FinishedGameInfo): void;
+  /**
+   * Этап 5: рейтинговая партия завершена — сервер считает Glicko-2,
+   * обновляет User и пишет RatedGame. Без хука rated-партия не ставится.
+   */
+  onRatedGame?: (input: RatedGameInput) => RatedGameOutcome | null;
   /** Закрыть устаревшее соединение (токен занят новым подключением). */
   closeSocket(socketId: string): void;
 }
@@ -90,6 +100,8 @@ export interface AddPlayerOptions {
   name: string;
   socketId: string;
   token: string;
+  /** Этап 5: рейтинговая идентичность. */
+  playerId?: string | null;
 }
 
 export interface ReconnectResult {
@@ -111,12 +123,23 @@ export class Room {
   readonly slots: { white: RoomSlot | null; black: RoomSlot | null };
   lastGameOver: { reason: string; winner: Color | null } | null = null;
   closed = false;
+  /** Этап 5: режим комнаты. casual — как в этапе 4, rated — рейтинговая. */
+  mode: "casual" | "rated" = "casual";
+  /** Завершённая рейтинговая партия: рейтинг до/после для game_over. */
+  lastRatedOutcome: RatedGameOutcome | null = null;
+  /** Штраф поиска, назначенный при выходе из rated-партии (мс). */
+  searchPenaltyMs = 0;
+  /** Цвет, которому назначен штраф (проигравший сдачей/дисконнектом). */
+  searchPenaltyColor: Color | null = null;
 
   private armyDeadline: number | null = null;
   private lastClockSync = 0;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private ttlTimer: ReturnType<typeof setTimeout> | null = null;
   private botSeqCounter = 0;
+
+  /** Резолвер рейтинга (этап 5): playerId → профиль/лига. */
+  ratingLookup: ((playerId: string) => { rating: number; ratingDeviation: number; league: League | null; ratedGamesCount: number } | undefined) | null = null;
 
   constructor(
     readonly id: string,
@@ -148,6 +171,7 @@ export class Room {
       drawRequested: false,
       disconnectedAt: null,
       graceTimer: null,
+      playerId: opts.playerId ?? null,
     };
     this.slots[color] = slot;
     return slot;
@@ -179,6 +203,24 @@ export class Room {
     this.limit = opts.limit;
   }
 
+  /** Рейтинг/лига слота — берётся из резолвера, если комната рейтинговая. */
+  private ratingView(s: RoomSlot | null): {
+    rating?: number;
+    league?: League | null;
+    ratingDeviation?: number;
+    ratedGamesCount?: number;
+  } {
+    if (!s || !this.ratingLookup || this.mode !== "rated" || !s.playerId) return {};
+    const profile = this.ratingLookup(s.playerId);
+    if (!profile) return {};
+    return {
+      rating: profile.rating,
+      league: profile.league,
+      ratingDeviation: profile.ratingDeviation,
+      ratedGamesCount: profile.ratedGamesCount,
+    };
+  }
+
   playersView(): PlayersView {
     const view = (s: RoomSlot | null) =>
       s
@@ -188,6 +230,7 @@ export class Room {
             connected: s.connected,
             bot: s.bot,
             lastSeq: s.lastSeq,
+            ...this.ratingView(s),
           }
         : null;
     return { white: view(this.slots.white), black: view(this.slots.black) };
@@ -255,6 +298,23 @@ export class Room {
         // здесь — серверный фолбэк «Классика» (сценарий 2).
       }
     }
+    this.beginGame(now);
+  }
+
+  /**
+   * Этап 5: старт рейтинговой партии сразу (без фазы выбора армий).
+   * Армии уже проставлены серверным пресетом; единая честная среда.
+   */
+  beginRatedGame(now: number): void {
+    if (this.mode !== "rated") return;
+    const phase: RoomPhase = this.phase;
+    if (phase === "waiting") this.startArmyPhase(now);
+    if (this.phase !== "army") return;
+    const white = this.slots.white;
+    const black = this.slots.black;
+    if (!white || !black) return;
+    if (!white.army) white.army = defaultArmy("white");
+    if (!black.army) black.army = defaultArmy("black");
     this.beginGame(now);
   }
 
@@ -464,6 +524,11 @@ export class Room {
     }
     const next = resign(this.state, slot.color);
     this.state = next;
+    // Этап 5: явная сдача в rated = поражение + штраф поиска (2 минуты).
+    if (this.mode === "rated") {
+      this.searchPenaltyMs = RATED_SEARCH_PENALTY_MS;
+      this.searchPenaltyColor = slot.color;
+    }
     this.finish("resignation", next.winner);
     return { ok: true };
   }
@@ -525,6 +590,11 @@ export class Room {
       if (slot.connected) return;
       if (this.phase === "playing" && this.state?.status === "ongoing") {
         // Грейс истёк — техническое поражение (сценарий 5).
+        // Этап 5: в rated это также поражение + штраф поиска вышедшему.
+        if (this.mode === "rated") {
+          this.searchPenaltyMs = RATED_SEARCH_PENALTY_MS;
+          this.searchPenaltyColor = slot.color;
+        }
         this.finish("disconnect", other);
       } else if (this.phase !== "over") {
         this.closeRoom();
@@ -608,6 +678,15 @@ export class Room {
     this.state = null;
     this.clock = null;
     this.replay = [];
+    // Этап 5: реванш из рейтинговой партии — НОВАЯ рейтинговая партия:
+    // прошлый результат сбрасывается (иначе он посчитался бы дважды).
+    this.lastRatedOutcome = null;
+    this.searchPenaltyMs = 0;
+    this.searchPenaltyColor = null;
+    if (this.ttlTimer) {
+      clearTimeout(this.ttlTimer);
+      this.ttlTimer = null;
+    }
     this.lastGameOver = null;
     this.beginGame(now);
   }
@@ -662,7 +741,47 @@ export class Room {
     this.phase = "over";
     this.lastGameOver = { reason, winner };
     this.clearTimers();
-    this.transport.broadcastRoom(this.id, { type: "game_over", reason, winner });
+    // Рейтинговая партия: сервер уже посчитал новые рейтинги (onRatedGame),
+    // каждому игроку — его собственная дельта и дельта соперника.
+    if (this.mode === "rated" && this.transport.onRatedGame) {
+      const result: "white" | "black" | "draw" =
+        winner === null ? "draw" : winner;
+      const outcome = this.transport.onRatedGame({
+        roomId: this.id,
+        whiteId: this.slots.white?.playerId ?? "white",
+        blackId: this.slots.black?.playerId ?? "black",
+        names: {
+          white: this.slots.white?.name ?? "—",
+          black: this.slots.black?.name ?? "—",
+        },
+        result,
+        reason,
+        catalogVersion: this.state?.catalogVersion ?? null,
+        replay: this.replay,
+        finalStateJson: this.state ? JSON.stringify(this.state) : null,
+      });
+      this.lastRatedOutcome = outcome ?? null;
+    }
+    for (const color of ["white", "black"] as const) {
+      const outcome = this.lastRatedOutcome;
+      const message: ServerMessage = outcome
+        ? {
+            type: "game_over",
+            reason,
+            winner,
+            rating: outcome[color].update,
+            ratingDelta: outcome[color].update.delta,
+            ratings: {
+              white: outcome.white.update,
+              black: outcome.black.update,
+            },
+            ...(this.searchPenaltyMs > 0 && this.searchPenaltyColor === color
+              ? { searchPenaltyMs: this.searchPenaltyMs }
+              : {}),
+          }
+        : { type: "game_over", reason, winner };
+      this.transport.sendToSlot(this.id, color, message);
+    }
     this.transport.onGameOver({
       roomId: this.id,
       result: winner === null ? "draw" : winner,
@@ -735,5 +854,6 @@ export function roomReadyMsg(room: Room, slot: RoomSlot, armyPhaseMs: number): R
     timeControl: room.timeControl,
     limit: room.limit,
     armyPhaseMs,
+    mode: room.mode,
   };
 }

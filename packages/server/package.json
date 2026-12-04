@@ -1,18 +1,21 @@
 {
   "name": "@arsenal/server",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Онлайн-сервер «Арсенала»: комнаты по коду, сервер-авторитет на @arsenal/rules-engine, матчмейкинг casual",
+  "description": "Онлайн-сервер «Арсенала»: комнаты по коду, сервер-авторитет на @arsenal/rules-engine, casual-матчмейкинг и рейтинговый режим (Glicko-2)",
   "main": "./dist/index.js",
   "scripts": {
     "start": "node --import ./runtime/register.mjs dist/index.js",
     "dev": "node --import ./runtime/register.mjs --watch src/index.ts",
-    "prisma:generate": "prisma generate --schema prisma/schema.prisma"
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate dev --schema prisma/schema.prisma",
+    "prisma:deploy": "prisma migrate deploy --schema prisma/schema.prisma"
   },
   "dependencies": {
     "@arsenal/bot": "*",
     "@arsenal/catalog": "*",
+    "@arsenal/rating": "*",
     "@arsenal/rules-engine": "*",
     "ws": "^8.18.0"
   },

@@ -43,6 +43,13 @@ export interface ServerConfig {
   defaultWeightLimit: number;
   /** Строка подключения Postgres; null — хранение только в памяти. */
   databaseUrl: string | null;
+  /**
+   * Этап 5: ключ админ-API (ADMIN_KEY). null/пусто — админка отключена
+   * (404), чтобы её нельзя было случайно открыть на проде.
+   */
+  adminKey: string | null;
+  /** Таймаут поиска рейтинговой партии до фолбэка на бота, мс (45 с). */
+  ratedMatchTimeoutMs: number;
 }
 
 export function defaultConfig(): ServerConfig {
@@ -62,6 +69,8 @@ export function defaultConfig(): ServerConfig {
     roomTtlMs: 10 * 60_000,
     defaultWeightLimit: 24,
     databaseUrl: null,
+    adminKey: null,
+    ratedMatchTimeoutMs: 45_000,
   };
 }
 
@@ -98,6 +107,8 @@ export function parseEnv(
     allowedOrigins,
     databaseUrl:
       env.DATABASE_URL && env.DATABASE_URL.trim() !== "" ? env.DATABASE_URL.trim() : null,
+    adminKey: env.ADMIN_KEY && env.ADMIN_KEY.trim() !== "" ? env.ADMIN_KEY.trim() : null,
+    ratedMatchTimeoutMs: parseIntEnv(env.RATED_MATCH_TIMEOUT_MS, base.ratedMatchTimeoutMs, 100, 600_000),
   };
 }
 

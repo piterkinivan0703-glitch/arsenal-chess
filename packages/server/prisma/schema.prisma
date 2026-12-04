@@ -1,9 +1,11 @@
-// Схема Postgres для «Арсенала» (этап 4).
+// Схема Postgres для «Арсенала» (этап 5: рейтинг Glicko-2, лиги, сезоны).
 // Хранятся ТОЛЬКО пользователи и завершённые партии (реплеи).
-// Игровой цикл в БД не ходит: запись — асинхронная, при game_over.
+// Игровой цикл в БД не ходит: запись — асинхронная (write-behind).
 //
 // Генерация клиента: npm run prisma:generate -w @arsenal/server
 // (нужен DATABASE_URL; без сгенерированного клиента сервер работает in-memory).
+//
+// Миграция этапа 5: prisma/migrations/20261204090000_stage5_rating/migration.sql
 
 generator client {
   provider = "prisma-client-js"
@@ -20,8 +22,27 @@ model User {
   nickname  String
   createdAt DateTime @default(now())
 
-  gamesWhite Game[] @relation("WhiteGames")
-  gamesBlack Game[] @relation("BlackGames")
+  /// Glicko-2: видимый рейтинг (1500 — старт).
+  glickoRating     Float @default(1500)
+  /// Отклонение рейтинга (RD): 350 — «ничего не знаем об игроке».
+  glickoRD         Float @default(350)
+  /// Волатильность Glicko-2.
+  glickoVolatility Float @default(0.06)
+  /// Сколько рейтинговых партий сыграно (первые 10 — калибровка).
+  ratedGamesCount  Int   @default(0)
+  /// Лига (bronze | silver | gold | platinum | diamond | master); null — калибровка.
+  currentLeague    String?
+  /// Активный сезон игрока.
+  seasonId         String @default("")
+  /// Номер рейтингового периода (массовый пересчёт RD у «молчунов»).
+  lastRatingPeriod Int    @default(0)
+  /// Косметическая награда за прошлый сезон: { league, title, banner, seasonId }.
+  seasonReward     Json?
+
+  gamesWhite      Game[]      @relation("WhiteGames")
+  gamesBlack      Game[]      @relation("BlackGames")
+  ratedWhite      RatedGame[] @relation("RatedWhite")
+  ratedBlack      RatedGame[] @relation("RatedBlack")
 }
 
 model Game {
@@ -38,4 +59,42 @@ model Game {
   replay         Json
   catalogVersion String
   createdAt      DateTime @default(now())
+}
+
+/// Сезон: раз в 2 месяца. На старте управляется админ-командами.
+model Season {
+  id        String   @id
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  active    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([active])
+}
+
+/// Завершённая рейтинговая партия: рейтинги до/после + реплей для ReplayViewer.
+model RatedGame {
+  id                String   @id
+  whiteId           String
+  white             User     @relation("RatedWhite", fields: [whiteId], references: [id])
+  blackId           String
+  black             User     @relation("RatedBlack", fields: [blackId], references: [id])
+  /// "white" | "black" | "draw"
+  result            String
+  /// checkmate | resignation | timeout | disconnect | draw_* | stalemate
+  reason            String
+  whiteRatingBefore Float
+  blackRatingBefore Float
+  whiteRatingAfter  Float
+  blackRatingAfter  Float
+  /// { turns: Turn[], finalState: string | null } — детерминированный реплей.
+  replay            Json
+  catalogVersion    String
+  seasonId          String   @default("")
+  createdAt         DateTime @default(now())
+
+  @@index([seasonId, createdAt])
+  @@index([whiteId, createdAt])
+  @@index([blackId, createdAt])
 }

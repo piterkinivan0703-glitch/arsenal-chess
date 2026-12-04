@@ -17,9 +17,21 @@ import { parseClientMessageJson } from "./protocol";
 import type { ClientMessage, ServerMessage } from "./protocol";
 import { RoomManager } from "./roomManager";
 import { roomReadyMsg } from "./room";
+import { defaultArmy } from "./defaultArmies";
 import type { Room, RoomSlot, RoomTransport } from "./room";
 import { Matchmaker, fallbackBotLevel } from "./matchmaking";
 import type { QueuedPlayer } from "./matchmaking";
+import { handleAdminRequest } from "./admin";
+import { anonPlayerId } from "./playerId";
+import {
+  RATED_BOT_LEVEL,
+  RATED_MATCH_TIMEOUT_MS,
+  RATED_TIME_CONTROL,
+  RATED_WEIGHT_LIMIT,
+  RatedQueue,
+} from "./ratingQueue";
+import type { RatedQueueEntry } from "./ratingQueue";
+import { RatingService, scoreForColor } from "./ratingService";
 
 /**
  * WebSocket-сервер «Арсенала»: один процесс, один сервер, комнаты в памяти.
@@ -39,6 +51,8 @@ interface Conn {
   roomCode: string | null;
   color: Color | null;
   dead: boolean;
+  /** Этап 5: стабильный рейтинговый id соединения. */
+  playerId: string | null;
 }
 
 export interface StartedServer {
@@ -46,6 +60,9 @@ export interface StartedServer {
   port: number;
   manager: RoomManager;
   matchmaker: Matchmaker;
+  /** Этап 5: рейтинги, сезоны, история (в памяти + write-behind). */
+  ratings: RatingService;
+  ratedQueue: RatedQueue;
   persistence: Persistence;
   close(): Promise<void>;
 }
@@ -122,7 +139,122 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
     },
   };
 
+  // —————————————————————————————————----------------
+  // Этап 5: рейтинги (Glicko-2), сезоны, отдельная очередь rated
+  // —————————————————————————————————----------------
+
+  const ratings = new RatingService({ now: () => Date.now() });
+  ratings.onSeasonChanged = (season) => persistence.saveSeason(season);
+
   manager = new RoomManager(config, transport);
+  manager.setRatingLookup((playerId) => {
+    const profile = ratings.profile(playerId);
+    return {
+      rating: profile.rating,
+      ratingDeviation: profile.ratingDeviation,
+      league: profile.league,
+      ratedGamesCount: profile.ratedGamesCount,
+    };
+  });
+
+  /**
+   * Очередь rated (отдельная от casual). Комнаты создаются так же, как в
+   * casual, но с mode=rated, едиными часами 5+3 и лимитом веса 36.
+   */
+  const ratedQueue = new RatedQueue({
+    now: () => Date.now(),
+    notify(connId, msg) {
+      send(conns.get(connId), msg);
+    },
+    createRatedRoom(a: RatedQueueEntry, b: RatedQueueEntry): string | null {
+      const created = manager.createRoom(
+        {
+          timeControl: { ...RATED_TIME_CONTROL },
+          limit: RATED_WEIGHT_LIMIT,
+          side: "white",
+          mode: "rated",
+        },
+        { name: a.name, socketId: a.connId, playerId: a.playerId },
+      );
+      if (!created.ok) {
+        sendError(conns.get(b.connId), created.code, created.message);
+        return null;
+      }
+      const { room, slot: whiteSlot } = created.value;
+      const joined = manager.joinByCode(room.id, {
+        socketId: b.connId,
+        name: b.name,
+        playerId: b.playerId,
+      });
+      if (!joined.ok) {
+        room.closeRoom();
+        sendError(conns.get(b.connId), joined.code, joined.message);
+        return null;
+      }
+      // Рейтинговые комнаты стартуют сразу: армии — пресет, без 60-секундного
+      // выбора (единая честная среда; конструктор доступен в casual).
+      const white = room.slots.white;
+      const black = room.slots.black;
+      if (white) white.army = defaultArmy("white");
+      if (black) black.army = defaultArmy("black");
+      bindConn(conns.get(a.connId), room.id, "white");
+      bindConn(conns.get(b.connId), room.id, "black");
+      send(conns.get(a.connId), roomReadyMsg(room, whiteSlot, config.armyPhaseMs));
+      send(conns.get(b.connId), roomReadyMsg(room, joined.value.slot, config.armyPhaseMs));
+      room.startArmyPhase(Date.now());
+      room.beginRatedGame(Date.now());
+      return room.id;
+    },
+    createRatedBotRoom(entry: RatedQueueEntry): { code: string; botLevel: BotLevel } | null {
+      const created = manager.createRoom(
+        {
+          timeControl: { ...RATED_TIME_CONTROL },
+          limit: RATED_WEIGHT_LIMIT,
+          side: "white",
+          mode: "rated",
+        },
+        { name: entry.name, socketId: entry.connId, playerId: entry.playerId },
+      );
+      if (!created.ok) return null;
+      const { room, slot } = created.value;
+      room.addBot("black", `Бот · ${BOT_LEVELS[RATED_BOT_LEVEL].name} (калибровка)`, RATED_BOT_LEVEL);
+      const white = room.slots.white;
+      if (white) white.army = defaultArmy("white");
+      bindConn(conns.get(entry.connId), room.id, "white");
+      send(conns.get(entry.connId), roomReadyMsg(room, slot, config.armyPhaseMs));
+      room.startArmyPhase(Date.now());
+      room.beginRatedGame(Date.now());
+      return { code: room.id, botLevel: RATED_BOT_LEVEL };
+    },
+  });
+
+  // Завершённая рейтинговая партия: Glicko-2 → User/RatedGame (write-behind).
+  // Вызывается Room.finish() в rated-комнате ДО рассылки game_over.
+  transport.onRatedGame = (input) => {
+    const outcome = ratings.applyRatedGame(input);
+    for (const [color, playerId, nickname] of [
+      ["white", input.whiteId, input.names.white],
+      ["black", input.blackId, input.names.black],
+    ] as const) {
+      const profile = ratings.profile(playerId, nickname);
+      persistence.savePlayerRating({
+        playerId,
+        nickname: profile.nickname,
+        rating: profile.rating,
+        ratingDeviation: profile.ratingDeviation,
+        volatility: profile.volatility,
+        ratedGamesCount: profile.ratedGamesCount,
+        currentLeague: profile.league,
+        seasonId: outcome.seasonId,
+        lastRatingPeriod: profile.lastRatingPeriod,
+      });
+      // Штраф поиска за выход из партии сдачей/дисконнектом (2 минуты).
+      if (input.reason === "resignation" || input.reason === "disconnect") {
+        if (outcome[color].update.delta < 0) ratedQueue.applyPenalty(playerId);
+      }
+    }
+    return outcome;
+  };
 
   // —————————————————————————————————----------------
   // Матчмейкинг: создание спаренных комнат и комнат с ботом
@@ -188,6 +320,23 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       res.end("arsenal-server ok");
       return;
     }
+    if ((req.url ?? "").startsWith("/admin")) {
+      void handleAdminRequest(req, res, {
+        adminKey: config.adminKey,
+        ratings,
+        allowedOrigins: config.allowedOrigins,
+        logger: log,
+      }).catch((e: unknown) => {
+        log(`[admin] ошибка: ${e instanceof Error ? e.message : String(e)}`);
+        try {
+          res.writeHead(500, { "content-type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Внутренняя ошибка админки." }));
+        } catch {
+          // заголовки уже отправлены
+        }
+      });
+      return;
+    }
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     res.end("not found");
   });
@@ -223,8 +372,11 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       roomCode: null,
       color: null,
       dead: false,
+      playerId: null,
     };
     conns.set(conn.id, conn);
+    // Плашка сезона в меню: сразу рассказываем клиенту про текущий сезон.
+    send(conn, seasonStateMsg());
     ws.on("message", (data: Buffer) => {
       conn.alive = Date.now();
       handleMessage(conn, data.toString("utf8"));
@@ -265,8 +417,19 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       case "queue_join":
         handleQueueJoin(conn, msg);
         return;
+      case "rated_queue_join":
+        handleRatedQueueJoin(conn, msg);
+        return;
       case "queue_cancel":
         matchmaker.removeEntry(conn.id, true);
+        ratedQueue.remove(conn.id, true);
+        return;
+      case "profile_request":
+      case "rating_history_request":
+        send(conn, profileMsg(msg.playerId));
+        return;
+      case "leaderboard_request":
+        send(conn, leaderboardMsg(msg.seasonId, conn.playerId ?? null));
         return;
       default:
         handleGameMessage(conn, msg);
@@ -279,6 +442,7 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       return;
     }
     matchmaker.removeEntry(conn.id, false);
+    ratedQueue.remove(conn.id, false);
     const timeControl = normalizeTimeControl(msg.timeControl);
     const limit = clampWeightLimit(msg.limit, config.defaultWeightLimit);
     const side = msg.side;
@@ -305,6 +469,7 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       return;
     }
     matchmaker.removeEntry(conn.id, false);
+    ratedQueue.remove(conn.id, false);
     const joined = manager.joinByCode(msg.code, {
       socketId: conn.id,
       name: msg.nickname ?? "Игрок",
@@ -337,6 +502,115 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       limit,
       name: msg.nickname ?? defaultName("white"),
     });
+  }
+
+  /** Рейтинговая очередь: только сервер задаёт часы/лимит, клиент — идентичность. */
+  function handleRatedQueueJoin(
+    conn: Conn,
+    msg: Extract<ClientMessage, { type: "rated_queue_join" }>,
+  ): void {
+    if (conn.roomCode) {
+      sendError(conn, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
+      return;
+    }
+    const nickname = msg.nickname ?? defaultName("white");
+    // ВАЖНО: каждый способ подключения даёт свою («анонимную») идентичность,
+    // если клиент не прислал persistent playerId. Иначе все клиенты «без id»
+    // оказались бы одним игроком и никогда не спарились бы между собой.
+    const playerId = msg.playerId ?? anonPlayerId(nickname);
+    conn.playerId = playerId;
+    const profile = ratings.profile(playerId, nickname);
+    matchmaker.removeEntry(conn.id, false);
+    const result = ratedQueue.join(conn.id, {
+      playerId,
+      name: nickname,
+      rating: profile.rating,
+      ratingDeviation: profile.ratingDeviation,
+      seasonId: ratings.currentSeason().id,
+    });
+    if (result.status === "blocked") {
+      send(conn, {
+        type: "queue_update",
+        status: "blocked",
+        blockedUntil: result.until,
+        message: result.message,
+      });
+    }
+  }
+
+  /** Профиль игрока (Profile.tsx): карточка, график, история. */
+  function profileMsg(playerId: string): ServerMessage {
+    const profile = ratings.profile(playerId);
+    const history = ratings.history(playerId, 20);
+    const all = ratings.history(playerId, 500);
+    const wins = all.filter((h) => h.outcome === "win").length;
+    const winrate = all.length > 0 ? wins / all.length : 0;
+    // График рейтинга: по точкам «до первой партии» + «после каждой».
+    const ratingHistory: Array<[number, number]> = [];
+    for (const row of [...all].reverse()) {
+      ratingHistory.push([new Date(row.createdAt).getTime(), row.ratingAfter]);
+    }
+    if (ratingHistory.length === 0) {
+      ratingHistory.push([Date.now(), profile.rating]);
+    }
+    const season = ratings.currentSeason();
+    return {
+      type: "profile",
+      playerId,
+      nickname: profile.nickname,
+      rating: profile.rating,
+      ratingDeviation: profile.ratingDeviation,
+      volatility: profile.volatility,
+      ratedGamesCount: profile.ratedGamesCount,
+      league: profile.league,
+      calibrationProgress: Math.min(1, profile.ratedGamesCount / 10),
+      winrate,
+      games: all.length,
+      ratingHistory,
+      history: history.map((h) => ({
+        id: h.id,
+        createdAt: h.createdAt,
+        outcome: h.outcome,
+        reason: h.reason,
+        opponent: h.opponent,
+        ratingBefore: h.ratingBefore,
+        ratingAfter: h.ratingAfter,
+        ratingDelta: h.ratingDelta,
+        replay: h.replay,
+      })),
+      season: { id: season.id, name: season.name, endDate: season.endDate },
+    };
+  }
+
+  /** Лидерборд сезона + друзья (заглушка) + строка «вы». */
+  function leaderboardMsg(seasonId: string | undefined, playerId: string | null): ServerMessage {
+    const top = ratings.leaderboard(seasonId, 100);
+    const me = playerId
+      ? (() => {
+          const rank = ratings.leaderboardRank(playerId);
+          if (rank === null) return null;
+          const row = ratings.leaderboard(undefined, Number.MAX_SAFE_INTEGER)[rank - 1];
+          return row ?? null;
+        })()
+      : null;
+    const season = ratings.currentSeason();
+    return {
+      type: "leaderboard",
+      season: { id: season.id, name: season.name, endDate: season.endDate },
+      top,
+      friends: playerId ? ratings.friendsFromRecentGames(playerId) : [],
+      me,
+      meRank: me?.rank ?? null,
+    };
+  }
+
+  function seasonStateMsg(): ServerMessage {
+    const season = ratings.currentSeason();
+    return {
+      type: "season_state",
+      season: { ...season },
+      reward: null,
+    };
   }
 
   function requireSlot(conn: Conn): { room: Room; slot: RoomSlot } | null {
@@ -439,6 +713,7 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
     conn.dead = true;
     conns.delete(conn.id);
     matchmaker.removeEntry(conn.id, false);
+    ratedQueue.remove(conn.id, false);
     if (conn.roomCode && conn.color) {
       const room = manager.getRoom(conn.roomCode);
       const slot = room?.slots[conn.color];
@@ -457,6 +732,7 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
     try {
       manager.tickAll(now);
       matchmaker.tick();
+      ratedQueue.tick();
       for (const conn of conns.values()) {
         if (now - conn.alive > config.heartbeatTimeoutMs) {
           conn.dead = true;
@@ -514,5 +790,5 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
     log("[arsenal-server] остановлен");
   };
 
-  return { url, port, manager, matchmaker, persistence, close };
+  return { url, port, manager, matchmaker, ratings, ratedQueue, persistence, close };
 }
