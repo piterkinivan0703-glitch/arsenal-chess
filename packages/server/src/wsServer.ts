@@ -145,6 +145,35 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
 
   const ratings = new RatingService({ now: () => Date.now() });
   ratings.onSeasonChanged = (season) => persistence.saveSeason(season);
+  // После сезонного сброса сохраняем рейтинги/награды всех игроков.
+  ratings.onSeasonReset = (players, rewards) => {
+    const rewardById = new Map(rewards.map((r) => [r.playerId, r]));
+    for (const profile of players) {
+      const reward = rewardById.get(profile.playerId);
+      persistence.savePlayerRating({
+        playerId: profile.playerId,
+        nickname: profile.nickname,
+        rating: profile.rating,
+        ratingDeviation: profile.ratingDeviation,
+        volatility: profile.volatility,
+        ratedGamesCount: profile.ratedGamesCount,
+        currentLeague: profile.league,
+        seasonId: ratings.currentSeason().id,
+        lastRatingPeriod: profile.lastRatingPeriod,
+        ...(reward
+          ? {
+              seasonReward: {
+                seasonId: reward.seasonId,
+                league: reward.league,
+                title: reward.title,
+                banner: reward.banner,
+                rating: reward.rating,
+              },
+            }
+          : {}),
+      });
+    }
+  };
 
   manager = new RoomManager(config, transport);
   manager.setRatingLookup((playerId) => {
@@ -727,12 +756,29 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
   // Таймеры сервера: тик комнат, матчмейкинг, heartbeat
   // —————————————————————————————————----------------
 
+  let lastSeasonCheck = 0;
+  /** Раз в 2 месяца: сезон стартует/закрывается автоматически (или вручную). */
+  const checkSeasonRollover = (now: number): void => {
+    if (!config.seasonAutoRollover) return;
+    if (now - lastSeasonCheck < 60_000) return;
+    lastSeasonCheck = now;
+    const season = ratings.currentSeason();
+    if (new Date(season.endDate).getTime() > now) return;
+    try {
+      const rolled = ratings.endSeason(season.id, { durationDays: 60 });
+      log(`[season] «${rolled.season.name}» завершён, открыт «${rolled.next.name}» (наград: ${rolled.rewards.length})`);
+    } catch (e) {
+      log(`[season] ошибка автоматического перехода: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   const timer = setInterval(() => {
     const now = Date.now();
     try {
       manager.tickAll(now);
       matchmaker.tick();
       ratedQueue.tick();
+      checkSeasonRollover(now);
       for (const conn of conns.values()) {
         if (now - conn.alive > config.heartbeatTimeoutMs) {
           conn.dead = true;

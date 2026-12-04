@@ -289,6 +289,9 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         }}
         bot={null}
         exitLabel="← Выйти"
+        // В rated выходить можно только подтверждённой сдачей: кнопка
+        // «Выйти» скрыта, чтобы случайный клик не стоил рейтинга.
+        hideExit={ratedMode}
       />
       {ratingOutcome?.searchPenaltyMs ? (
         <p className="lobby-note small-note rated-penalty-note">

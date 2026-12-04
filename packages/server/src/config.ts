@@ -50,6 +50,11 @@ export interface ServerConfig {
   adminKey: string | null;
   /** Таймаут поиска рейтинговой партии до фолбэка на бота, мс (45 с). */
   ratedMatchTimeoutMs: number;
+  /**
+   * Автоматический переход сезона, когда истёк endDate (раз в 2 месяца).
+   * По умолчанию включён; на старте сезон можно также закрыть админ-командой.
+   */
+  seasonAutoRollover: boolean;
 }
 
 export function defaultConfig(): ServerConfig {
@@ -71,6 +76,7 @@ export function defaultConfig(): ServerConfig {
     databaseUrl: null,
     adminKey: null,
     ratedMatchTimeoutMs: 45_000,
+    seasonAutoRollover: true,
   };
 }
 
@@ -109,6 +115,10 @@ export function parseEnv(
       env.DATABASE_URL && env.DATABASE_URL.trim() !== "" ? env.DATABASE_URL.trim() : null,
     adminKey: env.ADMIN_KEY && env.ADMIN_KEY.trim() !== "" ? env.ADMIN_KEY.trim() : null,
     ratedMatchTimeoutMs: parseIntEnv(env.RATED_MATCH_TIMEOUT_MS, base.ratedMatchTimeoutMs, 100, 600_000),
+    seasonAutoRollover:
+      env.SEASON_AUTO_ROLLOVER === undefined
+        ? base.seasonAutoRollover
+        : !["0", "false", "no", "off"].includes(env.SEASON_AUTO_ROLLOVER.trim().toLowerCase()),
   };
 }
 

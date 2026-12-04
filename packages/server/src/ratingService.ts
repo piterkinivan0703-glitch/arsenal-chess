@@ -151,6 +151,11 @@ export class RatingService {
   onRatedGame?: (snapshot: RatedGameSnapshot) => void;
   /** Write-behind: создание/закрытие сезона → Postgres. */
   onSeasonChanged?: (season: SeasonInfo) => void;
+  /** Write-behind: сезон завершён — рейтинги/награды игроков → Postgres. */
+  onSeasonReset?: (
+    players: RatedProfile[],
+    rewards: Array<SeasonReward & { playerId: string }>,
+  ) => void;
 
   constructor(private readonly options: RatingServiceOptions = {}) {
     this.season = options.initialSeason ?? defaultSeason(1, options.now?.() ?? Date.now(), 60);
@@ -461,6 +466,7 @@ export class RatingService {
       const reset = softResetRating(p, this.seasonPeriod());
       this.players.set(playerId, { ...reset, nickname: p.nickname });
     }
+    this.onSeasonReset?.(this.allProfiles(), rewards);
     return { season: closedSeason, next: created, rewards };
   }
 }
