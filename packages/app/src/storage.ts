@@ -70,6 +70,16 @@ export function ensurePlayerId(): string {
   return created;
 }
 
+/**
+ * Есть ли у игрока сохранённый ник. `readNickname()` возвращает "Игрок"
+ * и когда ника нет, и когда игрок выбрал именно этот ник — по одному
+ * значению их не различить, поэтому спрашиваем мембранно.
+ */
+export function hasNickname(): boolean {
+  const nick = readFlag(NICKNAME_KEY);
+  return nick !== null && nick.trim().length > 0;
+}
+
 export function readNickname(): string {
   const nick = readFlag(NICKNAME_KEY);
   return nick && nick.trim().length > 0 ? nick.trim().slice(0, 32) : "Игрок";

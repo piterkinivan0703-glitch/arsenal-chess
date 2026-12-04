@@ -18,7 +18,13 @@ import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
 import { makePreset } from './data';
 import { ArsenalClient } from './network';
-import { ensurePlayerId, readNickname, readOnlineSession, writeNickname } from './storage';
+import {
+  ensurePlayerId,
+  hasNickname,
+  readNickname,
+  readOnlineSession,
+  writeNickname,
+} from './storage';
 import type { ProfileMsgLike } from './Profile';
 import type { LeaderboardEntryView } from './network';
 import type { SeasonBannerData } from './SeasonBanner';
@@ -327,9 +333,6 @@ export default function App() {
   if (!playerIdRef.current) playerIdRef.current = ensurePlayerId();
   const playerId = playerIdRef.current;
   const nicknameRef = useRef<string>(readNickname());
-  if (nicknameRef.current === 'Игрок') {
-    nicknameRef.current = readNickname();
-  }
 
   // Deep link: ?code=XXXXXX и /join/XXXXXX — авто-вход в комнату.
   const deepLinkCode = useMemo(() => {
@@ -339,14 +342,19 @@ export default function App() {
     return m ? m[1]! : null;
   }, []);
 
+  // Свежее состояние для подписчиков (эффект подписки живёт один раз).
+  const stateRef = useRef(s);
+  stateRef.current = s;
+
   // Этап 5: подписка на сезон/профиль — сводка в меню и плашка сезона.
   useEffect(() => {
     const off = client.onMessage((msg) => {
       if (msg.type === 'season_state') {
+        const prev = stateRef.current.season;
         dispatch({
           type: 'season',
-          value: s.season
-            ? { ...s.season, name: msg.season.name, endDate: msg.season.endDate }
+          value: prev
+            ? { ...prev, name: msg.season.name, endDate: msg.season.endDate }
             : {
                 name: msg.season.name,
                 endDate: msg.season.endDate,
@@ -375,6 +383,20 @@ export default function App() {
     return off;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
+
+  // Этап 5: ник нужен для рейтинга; спрашиваем один раз и запоминаем.
+  useEffect(() => {
+    if (hasNickname()) {
+      nicknameRef.current = readNickname();
+      return;
+    }
+    const input = window.prompt('Как вас зовут в рейтинге?', 'Игрок');
+    const nick = (input ?? '').trim().slice(0, 24) || 'Игрок';
+    writeNickname(nick);
+    nicknameRef.current = nick;
+    client.requestProfile(playerId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (s.screen !== 'menu') return;
