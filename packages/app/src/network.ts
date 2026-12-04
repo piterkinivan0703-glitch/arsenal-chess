@@ -28,12 +28,50 @@ import type { BotLevel } from "@arsenal/bot";
 
 export type RoomPhase = "waiting" | "army" | "reveal" | "playing" | "over";
 
+/** Лига — зеркало @arsenal/rating (строковый литерал на проводе). */
+export type League = "bronze" | "silver" | "gold" | "platinum" | "diamond" | "master";
+
+/** Дельта рейтинга в финальном оверлее (этап 5). */
+export interface RatingDeltaView {
+  before: number;
+  after: number;
+  delta: number;
+  newLeague: League | null;
+}
+
+export interface RatedHistoryEntry {
+  id: string;
+  createdAt: string;
+  outcome: "win" | "loss" | "draw";
+  reason: string;
+  opponent: { id: string; nickname: string; rating: number };
+  ratingBefore: number;
+  ratingAfter: number;
+  ratingDelta: number;
+  replay: unknown;
+}
+
+export interface LeaderboardEntryView {
+  rank: number;
+  playerId: string;
+  nickname: string;
+  rating: number;
+  ratingDeviation: number;
+  league: League | null;
+  ratedGamesCount: number;
+}
+
 export interface PlayerView {
   name: string;
   color: Color;
   connected: boolean;
   bot: boolean;
   lastSeq: number;
+  /** Этап 5: рейтинг/лига (только в rated-партии). */
+  rating?: number;
+  league?: League | null;
+  ratingDeviation?: number;
+  ratedGamesCount?: number;
 }
 
 export type PlayersView = Record<Color, PlayerView | null>;
@@ -57,6 +95,8 @@ export type ServerMessage =
       timeControl: TimeControlView;
       limit: number;
       armyPhaseMs: number;
+      /** casual | rated (этап 5). */
+      mode?: "casual" | "rated";
     }
   | { type: "room_update"; phase: RoomPhase; players: PlayersView }
   | { type: "army_reveal"; armies: { white: ArmyUnit[]; black: ArmyUnit[] }; catalogVersion: string }
@@ -72,15 +112,26 @@ export type ServerMessage =
       players: PlayersView;
     }
   | { type: "clock_sync"; white: number; black: number }
-  | { type: "game_over"; reason: string; winner: Color | null; ratingDelta?: number }
+  | {
+      type: "game_over";
+      reason: string;
+      winner: Color | null;
+      ratingDelta?: number;
+      rating?: RatingDeltaView;
+      ratings?: Partial<Record<Color, RatingDeltaView>>;
+      searchPenaltyMs?: number;
+    }
   | { type: "error"; code: string; message: string }
   | {
       type: "queue_update";
-      status: "queued" | "matched" | "bot_game" | "cancelled";
+      status: "queued" | "matched" | "bot_game" | "cancelled" | "blocked";
       position?: number;
       waitedMs?: number;
       botLevel?: BotLevel;
       code?: string;
+      window?: number;
+      blockedUntil?: number;
+      message?: string;
     }
   | {
       type: "reconnected";
@@ -104,7 +155,36 @@ export type ServerMessage =
   | { type: "player_reconnected"; color: Color }
   | { type: "draw_offer"; color: Color }
   | { type: "draw_declined"; color: Color }
-  | { type: "rematch_offer"; color: Color };
+  | { type: "rematch_offer"; color: Color }
+  | {
+      type: "profile";
+      playerId: string;
+      nickname: string;
+      rating: number;
+      ratingDeviation: number;
+      volatility: number;
+      ratedGamesCount: number;
+      league: League | null;
+      calibrationProgress: number;
+      winrate: number;
+      games: number;
+      ratingHistory: Array<[number, number]>;
+      history: RatedHistoryEntry[];
+      season: { id: string; name: string; endDate: string };
+    }
+  | {
+      type: "leaderboard";
+      season: { id: string; name: string; endDate: string };
+      top: LeaderboardEntryView[];
+      friends: LeaderboardEntryView[];
+      me: LeaderboardEntryView | null;
+      meRank: number | null;
+    }
+  | {
+      type: "season_state";
+      season: { id: string; name: string; startDate: string; endDate: string; active: boolean };
+      reward: { seasonId: string; league: League; title: string; banner: string } | null;
+    };
 
 export type ConnStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
@@ -411,6 +491,28 @@ export class ArsenalClient {
 
   queueCancel(): void {
     this.rawSend({ type: "queue_cancel" });
+  }
+
+  // ——— этап 5: рейтинг ———
+
+  ratedQueueJoin(playerId: string, nickname?: string): void {
+    this.rawSend({
+      type: "rated_queue_join",
+      playerId,
+      ...(nickname ? { nickname } : {}),
+    });
+  }
+
+  requestProfile(playerId: string): void {
+    this.rawSend({ type: "profile_request", playerId });
+  }
+
+  requestLeaderboard(seasonId?: string): void {
+    this.rawSend({ type: "leaderboard_request", ...(seasonId ? { seasonId } : {}) });
+  }
+
+  requestRatingHistory(playerId: string): void {
+    this.rawSend({ type: "rating_history_request", playerId });
   }
 
   ping(): void {

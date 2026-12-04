@@ -51,6 +51,8 @@ export interface OnlineGameMeta {
   players: PlayersView;
   timeControl: TimeControlView;
   limit: number;
+  /** Этап 5: casual (по умолчанию) или rated — влияет на Game-оверлей. */
+  mode?: "casual" | "rated";
 }
 
 interface RoomState {
@@ -64,6 +66,7 @@ interface RoomState {
   timeControl: TimeControlView;
   limit: number;
   armyPhaseMs: number;
+  mode: "casual" | "rated";
 }
 
 type View = "entry" | "waiting" | "queue" | "army" | "reveal-wait" | "reveal";
@@ -131,6 +134,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         players: players ?? r.players,
         timeControl: r.timeControl,
         limit: r.limit,
+        mode: r.mode ?? "casual",
       });
     },
     [],
@@ -154,6 +158,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             timeControl: msg.timeControl,
             limit: msg.limit,
             armyPhaseMs: msg.armyPhaseMs,
+            mode: msg.mode ?? "casual",
           };
           roomRef.current = next;
           setRoom(next);
@@ -211,6 +216,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
               timeControl: msg.timeControl,
               limit: msg.limit,
               armyPhaseMs: 0,
+              mode: "casual",
             });
           }
           break;

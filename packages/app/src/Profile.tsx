@@ -1,0 +1,302 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LEAGUES, calibrationGamesLeft, ratingToLeague } from "@arsenal/rating";
+import type { ArenaClientLike } from "./ratedTypes";
+import type { LeaderboardEntryView, RatedHistoryEntry, ServerMessage } from "./network";
+import ReplayViewer from "./ReplayViewer";
+
+/**
+ * Profile — профиль игрока с историей и реплеями (этап 5).
+ *
+ * - карточка: ник, лига (иконка + цвет), рейтинг, RD, винрейт, партии;
+ * - график рейтинга по времени — SVG-полилиния (без библиотек);
+ * - история последних 20 партий: результат, соперник, ±рейтинг, дата,
+ *   кнопка «Смотреть реплей» → ReplayViewer;
+ * - калибровка: вместо лиги «Калибровка» и прогресс 10 партий.
+ */
+
+export interface ProfileMsgLike {
+  type: "profile";
+  playerId: string;
+  nickname: string;
+  rating: number;
+  ratingDeviation: number;
+  volatility: number;
+  ratedGamesCount: number;
+  league: string | null;
+  calibrationProgress: number;
+  winrate: number;
+  games: number;
+  ratingHistory: Array<[number, number]>;
+  history: RatedHistoryEntry[];
+  season: { id: string; name: string; endDate: string };
+}
+
+interface Props {
+  client: ArenaClientLike;
+  playerId: string;
+  onExit: () => void;
+  onLeaderboard: () => void;
+  onToast: (message: string) => void;
+}
+
+/** Точки для SVG-графика: 640×180 viewBox, равномерные отступы. */
+export function buildChartPoints(
+  history: Array<[number, number]>,
+  width = 640,
+  height = 180,
+  padding = 14,
+): { points: string; min: number; max: number; coords: Array<{ x: number; y: number; rating: number; at: number }> } {
+  const ratings = history.map(([, r]) => r);
+  const min = ratings.length ? Math.min(...ratings) : 1500;
+  const max = ratings.length ? Math.max(...ratings) : 1500;
+  const span = Math.max(1, max - min);
+  const innerW = width - padding * 2;
+  const innerH = height - padding * 2;
+  const n = history.length;
+  const coords = history.map(([at, rating], i) => {
+    const x = padding + (n <= 1 ? innerW / 2 : (innerW * i) / (n - 1));
+    const y = padding + innerH - ((rating - min) / span) * innerH;
+    return { x, y, rating, at };
+  });
+  return { points: coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" "), min, max, coords };
+}
+
+/** SVG line chart без внешних библиотек (~50 строк). */
+export function RatingChart({ history }: { history: Array<[number, number]> }) {
+  const { points, min, max, coords } = buildChartPoints(history);
+  const last = coords[coords.length - 1];
+  return (
+    <svg className="rating-chart" viewBox="0 0 640 180" role="img" aria-label="График рейтинга по времени">
+      <defs>
+        <linearGradient id="ratingFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#e5ad55" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#e5ad55" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {[0, 1, 2, 3].map((i) => {
+        const y = 14 + ((180 - 28) * i) / 3;
+        return <line key={i} x1={14} x2={626} y1={y} y2={y} className="rating-chart-grid" />;
+      })}
+      {coords.length > 1 && (
+        <polygon
+          points={`14,166 ${points} 626,166`}
+          fill="url(#ratingFill)"
+          stroke="none"
+        />
+      )}
+      {coords.length > 1 && <polyline points={points} className="rating-chart-line" />}
+      {last && <circle cx={last.x} cy={last.y} r={4} className="rating-chart-dot" />}
+      <text x={16} y={26} className="rating-chart-label">
+        {Math.round(max)}
+      </text>
+      <text x={16} y={158} className="rating-chart-label">
+        {Math.round(min)}
+      </text>
+    </svg>
+  );
+}
+
+function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
+  } catch {
+    return "—";
+  }
+}
+
+const OUTCOME_LABEL: Record<RatedHistoryEntry["outcome"], string> = {
+  win: "Победа",
+  loss: "Поражение",
+  draw: "Ничья",
+};
+
+const REASON_LABEL: Record<string, string> = {
+  checkmate: "мат",
+  resignation: "сдача",
+  timeout: "время",
+  disconnect: "отключение",
+  stalemate: "пат",
+  draw_agreement: "ничья по соглашению",
+  draw_repetition: "троекратное повторение",
+  draw_sixty: "60 полуходов",
+  draw_limit: "лимит партии",
+};
+
+export default function Profile({ client, playerId, onExit, onLeaderboard, onToast }: Props) {
+  const [profile, setProfile] = useState<ProfileMsgLike | null>(null);
+  const [rank, setRank] = useState<number | null>(null);
+  const [replay, setReplay] = useState<RatedHistoryEntry | null>(null);
+  const [loading, setLoading] = useState(true);
+  const askedRef = useRef(false);
+  const toastRef = useRef(onToast);
+  toastRef.current = onToast;
+
+  useEffect(() => {
+    client.connect();
+    const off = client.onMessage((msg: ServerMessage) => {
+      if (msg.type === "profile") {
+        setProfile(msg as ProfileMsgLike);
+        setLoading(false);
+      } else if (msg.type === "leaderboard" && msg.me && msg.me.playerId === playerId) {
+        setRank(msg.meRank);
+      } else if (msg.type === "error") {
+        toastRef.current(msg.message);
+        setLoading(false);
+      }
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, playerId]);
+
+  useEffect(() => {
+    if (askedRef.current) return;
+    askedRef.current = true;
+    const request = () => {
+      client.requestProfile(playerId);
+      client.requestLeaderboard();
+    };
+    // Если сокет уже открыт — спрашиваем сразу, иначе после open.
+    if (client.getStatus() === "open") request();
+    const off = client.onStatus((status) => {
+      if (status === "open") request();
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, playerId]);
+
+  const stats = useMemo(() => {
+    if (!profile) return null;
+    const league = profile.league ? LEAGUES[profile.league as keyof typeof LEAGUES] : null;
+    const leagueNow = profile.ratedGamesCount >= 10 ? ratingToLeague(profile.rating) : null;
+    return { league, leagueNow };
+  }, [profile]);
+
+  if (replay) {
+    return (
+      <ReplayViewer
+        title="Реплей рейтинговой партии"
+        data={replay.replay}
+        onExit={() => setReplay(null)}
+        onToast={onToast}
+      />
+    );
+  }
+
+  return (
+    <main className="profile page">
+      <div className="screen-bar">
+        <button className="text-button" onClick={onExit}>
+          ← В меню
+        </button>
+        <button className="text-button" onClick={onLeaderboard}>
+          Лидерборд →
+        </button>
+      </div>
+
+      <section className="profile-heading">
+        <div className="eyebrow">ПРОФИЛЬ ИГРОКА</div>
+        <h1>
+          {profile?.nickname ?? "Загрузка"} <em>{stats?.league ? stats.league.icon : "◌"}</em>
+        </h1>
+      </section>
+
+      {loading && (
+        <section className="lobby-wait">
+          <span className="spinner big" aria-hidden="true" />
+          <p>Загружаем профиль…</p>
+        </section>
+      )}
+
+      {profile && (
+        <>
+          <div className="profile-grid">
+            <section className="player-card" style={stats?.league ? { borderColor: stats.league.color } : undefined}>
+              <div className="player-card-top">
+                <span className="player-avatar" style={stats?.league ? { color: stats.league.color } : undefined}>
+                  {stats?.league ? stats.league.icon : "◌"}
+                </span>
+                <div>
+                  <strong className="player-nick">{profile.nickname}</strong>
+                  <span className="player-league" style={stats?.league ? { color: stats.league.color } : undefined}>
+                    {stats?.league ? stats.league.name : "Калибровка"}
+                    {rank !== null && <small> · #{rank} в сезоне</small>}
+                  </span>
+                </div>
+              </div>
+              <div className="player-stats">
+                <div>
+                  <small>РЕЙТИНГ</small>
+                  <b>{Math.round(profile.rating)}</b>
+                </div>
+                <div>
+                  <small>RD</small>
+                  <b>{Math.round(profile.ratingDeviation)}</b>
+                </div>
+                <div>
+                  <small>ВИНРЕЙТ</small>
+                  <b>{Math.round(profile.winrate * 100)}%</b>
+                </div>
+                <div>
+                  <small>ПАРТИЙ</small>
+                  <b>{profile.games}</b>
+                </div>
+              </div>
+              {profile.ratedGamesCount < 10 && (
+                <div className="calibration-note">
+                  Калибровка: {calibrationGamesLeft({ ratedGamesCount: profile.ratedGamesCount })} из 10 партий — лига
+                  появится после калибровки.
+                  <div className="league-bar">
+                    <i style={{ width: `${Math.round(profile.calibrationProgress * 100)}%` }} />
+                  </div>
+                </div>
+              )}
+              <span className="player-season small-note">
+                {profile.season.name} · до {formatDate(profile.season.endDate)}
+              </span>
+            </section>
+
+            <section className="chart-card">
+              <div className="card-title">
+                <div className="eyebrow muted">ГРАФИК РЕЙТИНГА</div>
+                <span className="small-note tiny">последние {profile.ratingHistory.length} точек</span>
+              </div>
+              <RatingChart history={profile.ratingHistory} />
+            </section>
+          </div>
+
+          <section className="history-section">
+            <div className="card-title">
+              <h2>Последние партии</h2>
+              <span className="small-note tiny">до 20 партий</span>
+            </div>
+            {profile.history.length === 0 && (
+              <p className="lobby-note">Пока нет рейтинговых партий. Начните с кнопки «Рейтинг» в меню.</p>
+            )}
+            <div className="history-list">
+              {profile.history.map((entry) => (
+                <div key={entry.id} className={`history-row ${entry.outcome}`}>
+                  <span className={`history-outcome ${entry.outcome}`}>{OUTCOME_LABEL[entry.outcome]}</span>
+                  <span className="history-opp">
+                    <b>{entry.opponent.nickname}</b>
+                    <small>{Math.round(entry.opponent.rating)} · {REASON_LABEL[entry.reason] ?? entry.reason}</small>
+                  </span>
+                  <span className={`history-delta ${entry.ratingDelta >= 0 ? "plus" : "minus"}`}>
+                    {entry.ratingDelta >= 0 ? "+" : ""}
+                    {entry.ratingDelta.toFixed(1)}
+                  </span>
+                  <span className="history-rating">
+                    {Math.round(entry.ratingBefore)} → <b>{Math.round(entry.ratingAfter)}</b>
+                  </span>
+                  <span className="history-date">{formatDate(entry.createdAt)}</span>
+                  <button className="text-button" onClick={() => setReplay(entry)}>
+                    ▶ Смотреть реплей
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}
