@@ -75,7 +75,7 @@ const presetArmies = (): Armies => ({
   black: makePreset('Классика', 'black'),
 });
 
-const initial: State = {
+export const initialAppState: State = {
   screen: isTutorialCompleted() ? 'menu' : 'tutorial',
   mode: 'hotseat',
   botLevel: null,
@@ -118,7 +118,7 @@ function countEvents(events: GameEvent[], type: GameEvent['type']): number {
   return events.filter((event) => event.type === type).length;
 }
 
-function reducer(s: State, a: Action): State {
+export function appReducer(s: State, a: Action): State {
   if (s.handoffPending && !['handoff', 'pass', 'mute', 'exit', 'screen'].includes(a.type)) return s;
   switch (a.type) {
     case 'screen':
@@ -166,7 +166,7 @@ function reducer(s: State, a: Action): State {
       }
     }
     case 'rematch': {
-      if (s.mode === 'bot' && s.botLevel) return reducer(s, { type: 'botStart', level: s.botLevel });
+      if (s.mode === 'bot' && s.botLevel) return appReducer(s, { type: 'botStart', level: s.botLevel });
       try {
         return { ...s, game: createGame(s.armies, { weightLimit: s.limit }), ...freshGameFields };
       } catch (error) {
@@ -255,7 +255,7 @@ function reducer(s: State, a: Action): State {
 }
 
 export default function App() {
-  const [s, dispatch] = useReducer(reducer, initial);
+  const [s, dispatch] = useReducer(appReducer, initialAppState);
 
   useEffect(() => {
     const unlock = () => unlockAudio();

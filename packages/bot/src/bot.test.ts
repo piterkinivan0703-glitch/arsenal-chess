@@ -255,6 +255,26 @@ describe("уровни бота", () => {
     expect(JSON.stringify(position)).toBe(snapshot);
   });
 
+  it("играет полную партию без нелегальных ходов (бот против бота)", () => {
+    let state = createGame(
+      { white: presetArmy("white"), black: presetArmy("black") },
+      { weightLimit: 24 },
+    );
+    const levels: BotLevel[] = ["casual", "tactician"];
+    for (let ply = 0; ply < 24 && state.status === "ongoing"; ply++) {
+      const level = levels[ply % levels.length]!;
+      const move = getBotMove(state, level, 250);
+      expect(move, `полуход ${ply}`).not.toBeNull();
+      const result = applyTurn(state, move!);
+      expect(result.ok, `полуход ${ply}`).toBe(true);
+      if (!result.ok) break;
+      state = result.state;
+    }
+    expect(state.totalHalfmoves).toBeGreaterThan(0);
+    expect(state.mana.white).toBeLessThanOrEqual(10);
+    expect(state.mana.black).toBeLessThanOrEqual(10);
+  });
+
   it("возвращает null на завершённой партии или без легальных ходов", () => {
     const finished = createTestState([
       { type: "commander", color: "white", square: "a1" },
