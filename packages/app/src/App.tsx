@@ -1,19 +1,496 @@
 import { useEffect, useReducer } from 'react';
-import { applyTurn, createGame } from '@arsenal/rules-engine';
-import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move } from '@arsenal/rules-engine';
+import { applyTurn, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
+import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } from '@arsenal/rules-engine';
+import { BOT_LEVELS } from '@arsenal/bot';
+import type { BotLevel, BotMove } from '@arsenal/bot';
 import Builder from './Builder';
 import Game from './Game';
+import Menu from './Menu';
+import Settings from './Settings';
+import Tutorial from './Tutorial';
+import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
 import { makePreset } from './data';
+import { DEFAULT_TITLE, TACTICIAN_TITLE, TITLE_KEY, TUTORIAL_KEY, isTutorialCompleted, readTitle, writeFlag } from './storage';
 
-type State={armies:Armies;limit:number;side:Color;game:GameState|null;pending:Cast[];move:Move|null;selected:string|null;targeting:boolean;events:GameEvent[];handoff:boolean;handoffPending:boolean;passEnabled:boolean;mute:boolean;error:string|null;captures:number;casts:number;previous:GameState|null};
-type Action={type:'side';value:Color}|{type:'limit';value:number}|{type:'army';color:Color;value:ArmyUnit[]}|{type:'start'}|{type:'exit'}|{type:'select';value:string|null}|{type:'target';value:boolean}|{type:'cast';value:Cast}|{type:'remove';index:number}|{type:'move';value:Move}|{type:'clear'}|{type:'commit'}|{type:'continue'}|{type:'handoff'}|{type:'pass'}|{type:'mute'}|{type:'escape'};
-const initial:State={armies:{white:makePreset('Классика','white'),black:makePreset('Классика','black')},limit:24,side:'white',game:null,pending:[],move:null,selected:null,targeting:false,events:[],handoff:false,handoffPending:false,passEnabled:true,mute:false,error:null,captures:0,casts:0,previous:null};
-function reducer(s:State,a:Action):State {if(s.handoffPending&&!['handoff','pass','mute','exit'].includes(a.type))return s;switch(a.type){case 'side':return {...s,side:a.value};case 'limit':return {...s,limit:a.value};case 'army':return {...s,armies:{...s.armies,[a.color]:a.value}};case 'start':try{return {...s,game:createGame(s.armies,{weightLimit:s.limit}),pending:[],move:null,selected:null,targeting:false,events:[],handoff:false,handoffPending:false,error:null,captures:0,casts:0,previous:null}}catch(e){return {...s,error:e instanceof Error?e.message:'Не удалось начать партию'}};case 'exit':return {...s,game:null,handoff:false,handoffPending:false,error:null};case 'select':return {...s,selected:a.value,targeting:false};case 'target':return {...s,targeting:a.value};case 'cast':return {...s,pending:[...s.pending,a.value],targeting:false,move:null,error:null};case 'remove':return {...s,pending:s.pending.slice(0,a.index),move:null,targeting:false,error:null};case 'move':return {...s,move:a.value,targeting:false,error:null};case 'clear':return {...s,pending:[],move:null,selected:null,targeting:false,error:null};case 'commit':{if(!s.game||!s.move||s.handoff)return s;const r=applyTurn(s.game,{casts:s.pending,move:s.move});if(!r.ok)return {...s,error:r.error.message};return {...s,game:r.state,previous:s.game,events:r.events,pending:[],move:null,selected:null,targeting:false,handoff:false,handoffPending:s.passEnabled&&r.state.status==='ongoing',error:null,captures:s.captures+r.events.filter(e=>e.type==='capture').length,casts:s.casts+r.events.filter(e=>e.type==='cast').length}}case 'continue':return {...s,handoff:false};case 'handoff':return {...s,handoff:true,handoffPending:false};case 'pass':return {...s,passEnabled:!s.passEnabled,handoff:false,handoffPending:false};case 'mute':return {...s,mute:!s.mute};case 'escape':return {...s,selected:null,targeting:false};}}
-export default function App(){const [s,dispatch]=useReducer(reducer,initial);
- useEffect(()=>{const unlock=()=>unlockAudio();window.addEventListener('pointerdown',unlock);window.addEventListener('keydown',unlock);return()=>{window.removeEventListener('pointerdown',unlock);window.removeEventListener('keydown',unlock)}},[]);
- useEffect(()=>{if(!s.handoffPending)return;const id=window.setTimeout(()=>dispatch({type:'handoff'}),700);return()=>window.clearTimeout(id)},[s.handoffPending]);
- useEffect(()=>{setMuted(s.mute)},[s.mute]);
- useEffect(()=>{if(s.events.length)playEvents(s.events,s.mute)},[s.events]);
- useEffect(()=>{function key(e:KeyboardEvent){if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;if(e.key.toLowerCase()==='m')dispatch({type:'mute'});if(!s.game||s.handoff)return;if(e.key==='Escape')dispatch({type:'escape'});if(e.key.toLowerCase()==='u')dispatch({type:'clear'});if(e.key==='Enter'&&s.move){e.preventDefault();dispatch({type:'commit'})}}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[s.game,s.handoff,s.move]);
- return <><header className="header"><div className="brand"><span>✳</span> АРСЕНАЛ <small> / CHESS REIMAGINED</small></div><div className="header-right">ЛОКАЛЬНАЯ ПАРТИЯ <span className="online-dot"/> <button aria-label={s.mute?'Включить звук':'Выключить звук'} title="Звук (M)" onClick={()=>dispatch({type:'mute'})}>{s.mute?'♪̸':'♪'}</button></div></header>{s.game?<Game game={s.game} pending={s.pending} move={s.move} selected={s.selected} targeting={s.targeting} lastEvents={s.events} previous={s.previous} captures={s.captures} castCount={s.casts} handoff={s.handoff} passEnabled={s.passEnabled} select={value=>dispatch({type:'select',value})} setTargeting={value=>dispatch({type:'target',value})} addCast={value=>dispatch({type:'cast',value})} removeCast={index=>dispatch({type:'remove',index})} chooseMove={value=>dispatch({type:'move',value})} clear={()=>dispatch({type:'clear'})} commit={()=>dispatch({type:'commit'})} continueTurn={()=>dispatch({type:'continue'})} togglePass={()=>dispatch({type:'pass'})} exit={()=>dispatch({type:'exit'})} rematch={()=>dispatch({type:'start'})}/>:<Builder {...s} setSide={value=>dispatch({type:'side',value})} setLimit={value=>dispatch({type:'limit',value})} setArmy={(color,value)=>dispatch({type:'army',color,value})} start={()=>dispatch({type:'start'})}/ >}{s.error&&<div role="alert" className="toast">{s.error}</div>}</>}
+type Screen = 'menu' | 'builder' | 'game' | 'settings' | 'tutorial';
+type Mode = 'hotseat' | 'bot';
+
+type State = {
+  screen: Screen;
+  mode: Mode;
+  botLevel: BotLevel | null;
+  title: string;
+  armies: Armies;
+  limit: number;
+  side: Color;
+  game: GameState | null;
+  pending: Cast[];
+  move: Move | null;
+  selected: string | null;
+  targeting: boolean;
+  events: GameEvent[];
+  handoff: boolean;
+  handoffPending: boolean;
+  passEnabled: boolean;
+  mute: boolean;
+  error: string | null;
+  toast: string | null;
+  captures: number;
+  casts: number;
+  previous: GameState | null;
+};
+
+type Action =
+  | { type: 'screen'; value: Screen }
+  | { type: 'side'; value: Color }
+  | { type: 'limit'; value: number }
+  | { type: 'army'; color: Color; value: ArmyUnit[] }
+  | { type: 'start' }
+  | { type: 'botStart'; level: BotLevel }
+  | { type: 'rematch' }
+  | { type: 'exit' }
+  | { type: 'select'; value: string | null }
+  | { type: 'target'; value: boolean }
+  | { type: 'cast'; value: Cast }
+  | { type: 'remove'; index: number }
+  | { type: 'move'; value: Move }
+  | { type: 'clear' }
+  | { type: 'commit' }
+  | { type: 'continue' }
+  | { type: 'handoff' }
+  | { type: 'pass' }
+  | { type: 'mute' }
+  | { type: 'escape' }
+  | { type: 'botTurn'; turn: Turn | null }
+  | { type: 'resign'; color: Color }
+  | { type: 'toast'; value: string | null }
+  | { type: 'title'; value: string };
+
+const BOT_COLOR: Color = 'black';
+const BOT_WEIGHT_LIMIT = 24;
+
+const presetArmies = (): Armies => ({
+  white: makePreset('Классика', 'white'),
+  black: makePreset('Классика', 'black'),
+});
+
+const initial: State = {
+  screen: isTutorialCompleted() ? 'menu' : 'tutorial',
+  mode: 'hotseat',
+  botLevel: null,
+  title: readTitle(),
+  armies: presetArmies(),
+  limit: 24,
+  side: 'white',
+  game: null,
+  pending: [],
+  move: null,
+  selected: null,
+  targeting: false,
+  events: [],
+  handoff: false,
+  handoffPending: false,
+  passEnabled: true,
+  mute: false,
+  error: null,
+  toast: null,
+  captures: 0,
+  casts: 0,
+  previous: null,
+};
+
+const freshGameFields = {
+  pending: [] as Cast[],
+  move: null as Move | null,
+  selected: null as string | null,
+  targeting: false,
+  events: [] as GameEvent[],
+  handoff: false,
+  handoffPending: false,
+  error: null as string | null,
+  captures: 0,
+  casts: 0,
+  previous: null as GameState | null,
+};
+
+function countEvents(events: GameEvent[], type: GameEvent['type']): number {
+  return events.filter((event) => event.type === type).length;
+}
+
+function reducer(s: State, a: Action): State {
+  if (s.handoffPending && !['handoff', 'pass', 'mute', 'exit', 'screen'].includes(a.type)) return s;
+  switch (a.type) {
+    case 'screen':
+      return { ...s, screen: a.value, error: null };
+    case 'side':
+      return { ...s, side: a.value };
+    case 'limit':
+      return { ...s, limit: a.value };
+    case 'army':
+      return { ...s, armies: { ...s.armies, [a.color]: a.value } };
+    case 'start': {
+      try {
+        const game = createGame(s.armies, { weightLimit: s.limit });
+        return {
+          ...s,
+          screen: 'game',
+          mode: 'hotseat',
+          botLevel: null,
+          game,
+          ...freshGameFields,
+          passEnabled: true,
+        };
+      } catch (error) {
+        return { ...s, error: error instanceof Error ? error.message : 'Не удалось начать партию' };
+      }
+    }
+    case 'botStart': {
+      const armies = presetArmies();
+      try {
+        const game = createGame(armies, { weightLimit: BOT_WEIGHT_LIMIT });
+        return {
+          ...s,
+          screen: 'game',
+          mode: 'bot',
+          botLevel: a.level,
+          armies,
+          limit: BOT_WEIGHT_LIMIT,
+          side: 'white',
+          game,
+          ...freshGameFields,
+          passEnabled: false,
+        };
+      } catch (error) {
+        return { ...s, error: error instanceof Error ? error.message : 'Не удалось начать партию' };
+      }
+    }
+    case 'rematch': {
+      if (s.mode === 'bot' && s.botLevel) return reducer(s, { type: 'botStart', level: s.botLevel });
+      try {
+        return { ...s, game: createGame(s.armies, { weightLimit: s.limit }), ...freshGameFields };
+      } catch (error) {
+        return { ...s, error: error instanceof Error ? error.message : 'Не удалось начать реванш' };
+      }
+    }
+    case 'exit':
+      return {
+        ...s,
+        screen: s.mode === 'bot' ? 'menu' : 'builder',
+        game: null,
+        ...freshGameFields,
+      };
+    case 'select':
+      return { ...s, selected: a.value, targeting: false };
+    case 'target':
+      return { ...s, targeting: a.value };
+    case 'cast':
+      return { ...s, pending: [...s.pending, a.value], targeting: false, move: null, error: null };
+    case 'remove':
+      return { ...s, pending: s.pending.slice(0, a.index), move: null, targeting: false, error: null };
+    case 'move':
+      return { ...s, move: a.value, targeting: false, error: null };
+    case 'clear':
+      return { ...s, pending: [], move: null, selected: null, targeting: false, error: null };
+    case 'commit': {
+      if (!s.game || !s.move || s.handoff) return s;
+      const result = applyTurn(s.game, { casts: s.pending, move: s.move });
+      if (!result.ok) return { ...s, error: result.error.message };
+      return {
+        ...s,
+        game: result.state,
+        previous: s.game,
+        events: result.events,
+        pending: [],
+        move: null,
+        selected: null,
+        targeting: false,
+        error: null,
+        handoffPending: s.mode === 'hotseat' && s.passEnabled && result.state.status === 'ongoing',
+        captures: s.captures + countEvents(result.events, 'capture'),
+        casts: s.casts + countEvents(result.events, 'cast'),
+      };
+    }
+    case 'botTurn': {
+      if (!s.game || s.mode !== 'bot') return s;
+      if (!a.turn) {
+        return { ...s, game: resign(s.game, BOT_COLOR), events: [], toast: 'Бот не нашёл ход и сдался' };
+      }
+      const result = applyTurn(s.game, a.turn);
+      if (!result.ok) {
+        return { ...s, game: resign(s.game, BOT_COLOR), events: [], toast: 'Бот сдался' };
+      }
+      return {
+        ...s,
+        game: result.state,
+        previous: s.game,
+        events: result.events,
+        pending: [],
+        move: null,
+        selected: null,
+        targeting: false,
+        error: null,
+        captures: s.captures + countEvents(result.events, 'capture'),
+        casts: s.casts + countEvents(result.events, 'cast'),
+      };
+    }
+    case 'resign':
+      if (!s.game) return s;
+      return { ...s, game: resign(s.game, a.color), events: [], toast: 'Партия завершена сдачей' };
+    case 'continue':
+      return { ...s, handoff: false };
+    case 'handoff':
+      return { ...s, handoff: true, handoffPending: false };
+    case 'pass':
+      return { ...s, passEnabled: !s.passEnabled, handoff: false, handoffPending: false };
+    case 'mute':
+      return { ...s, mute: !s.mute };
+    case 'escape':
+      return { ...s, selected: null, targeting: false };
+    case 'toast':
+      return { ...s, toast: a.value, error: a.value ? s.error : null };
+    case 'title':
+      return { ...s, title: a.value };
+  }
+}
+
+export default function App() {
+  const [s, dispatch] = useReducer(reducer, initial);
+
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!s.handoffPending) return;
+    const id = window.setTimeout(() => dispatch({ type: 'handoff' }), 700);
+    return () => window.clearTimeout(id);
+  }, [s.handoffPending]);
+
+  useEffect(() => {
+    setMuted(s.mute);
+  }, [s.mute]);
+
+  useEffect(() => {
+    if (s.events.length) playEvents(s.events, s.mute);
+  }, [s.events, s.mute]);
+
+  useEffect(() => {
+    if (!s.toast) return;
+    const id = window.setTimeout(() => dispatch({ type: 'toast', value: null }), 3600);
+    return () => window.clearTimeout(id);
+  }, [s.toast]);
+
+  const botThinking =
+    s.mode === 'bot' && !!s.game && s.game.status === 'ongoing' && s.game.turn === BOT_COLOR;
+
+  // Ход бота считается в Web Worker: UI не фризит даже на гроссмейстере.
+  useEffect(() => {
+    if (s.screen !== 'game' || s.mode !== 'bot' || !s.game || !s.botLevel) return;
+    if (s.game.status !== 'ongoing' || s.game.turn !== BOT_COLOR) return;
+    const game = s.game;
+    const level = s.botLevel;
+    let worker: Worker | null = null;
+    let finished = false;
+    let watchdog = 0;
+
+    const finish = (turn: BotMove | null) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(watchdog);
+      dispatch({ type: 'botTurn', turn });
+    };
+    const fallback = () => {
+      const turns = enumerateLegalTurns(game, 1);
+      finish(turns[0] ?? null);
+    };
+
+    try {
+      worker = new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (event: MessageEvent<BotWorkerResponse>) => {
+        const turn = event.data?.turn ?? null;
+        worker?.terminate();
+        worker = null;
+        finish(turn);
+      };
+      worker.onerror = () => {
+        worker?.terminate();
+        worker = null;
+        fallback();
+      };
+      const request: BotWorkerRequest = {
+        state: game,
+        level,
+        timeLimitMs: BOT_LEVELS[level].timeLimitMs,
+      };
+      worker.postMessage(request);
+    } catch {
+      fallback();
+    }
+
+    watchdog = window.setTimeout(() => {
+      worker?.terminate();
+      worker = null;
+      fallback();
+    }, BOT_LEVELS[level].timeLimitMs + 5000);
+
+    return () => {
+      finished = true;
+      window.clearTimeout(watchdog);
+      worker?.terminate();
+    };
+  }, [s.screen, s.mode, s.game, s.botLevel]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+      if (event.key.toLowerCase() === 'm') dispatch({ type: 'mute' });
+      if (s.screen !== 'game' || !s.game || s.handoff) return;
+      if (event.key === 'Escape') dispatch({ type: 'escape' });
+      if (event.key.toLowerCase() === 'u') dispatch({ type: 'clear' });
+      if (event.key === 'Enter' && s.move) {
+        event.preventDefault();
+        dispatch({ type: 'commit' });
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [s.screen, s.game, s.handoff, s.move]);
+
+  const completeTutorial = () => {
+    writeFlag(TUTORIAL_KEY, 'true');
+    writeFlag(TITLE_KEY, TACTICIAN_TITLE);
+    dispatch({ type: 'title', value: TACTICIAN_TITLE });
+    dispatch({ type: 'screen', value: 'menu' });
+    dispatch({ type: 'toast', value: `Титул «${TACTICIAN_TITLE}» получен` });
+  };
+
+  const skipTutorial = () => {
+    writeFlag(TUTORIAL_KEY, 'true');
+    dispatch({ type: 'screen', value: 'menu' });
+    dispatch({ type: 'toast', value: 'Обучение доступно в настройках' });
+  };
+
+  const headerLabel =
+    s.screen === 'game' && s.mode === 'bot'
+      ? `ПАРТИЯ С БОТОМ · ${BOT_LEVELS[s.botLevel ?? 'novice'].name.toUpperCase()}`
+      : s.screen === 'tutorial'
+        ? 'ОБУЧЕНИЕ'
+        : s.screen === 'menu'
+          ? 'ГЛАВНОЕ МЕНЮ'
+          : 'ЛОКАЛЬНАЯ ПАРТИЯ';
+
+  return (
+    <>
+      <header className="header">
+        <div className="brand">
+          <span>✳</span> АРСЕНАЛ <small> / CHESS REIMAGINED</small>
+        </div>
+        <div className="header-right">
+          {headerLabel} <span className="online-dot" />{' '}
+          <button
+            aria-label={s.mute ? 'Включить звук' : 'Выключить звук'}
+            title="Звук (M)"
+            onClick={() => dispatch({ type: 'mute' })}
+          >
+            {s.mute ? '♪̸' : '♪'}
+          </button>
+        </div>
+      </header>
+
+      {s.screen === 'menu' && (
+        <Menu
+          title={s.title || DEFAULT_TITLE}
+          onBotGame={(level) => dispatch({ type: 'botStart', level })}
+          onHotseat={() => dispatch({ type: 'screen', value: 'builder' })}
+          onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
+        />
+      )}
+
+      {s.screen === 'builder' && (
+        <>
+          <div className="screen-bar">
+            <button className="text-button" onClick={() => dispatch({ type: 'screen', value: 'menu' })}>
+              ← В меню
+            </button>
+          </div>
+          <Builder
+            armies={s.armies}
+            limit={s.limit}
+            side={s.side}
+            setSide={(value) => dispatch({ type: 'side', value })}
+            setLimit={(value) => dispatch({ type: 'limit', value })}
+            setArmy={(color, value) => dispatch({ type: 'army', color, value })}
+            start={() => dispatch({ type: 'start' })}
+          />
+        </>
+      )}
+
+      {s.screen === 'game' && s.game && (
+        <Game
+          game={s.game}
+          pending={s.pending}
+          move={s.move}
+          selected={s.selected}
+          targeting={s.targeting}
+          lastEvents={s.events}
+          previous={s.previous}
+          captures={s.captures}
+          castCount={s.casts}
+          handoff={s.handoff}
+          passEnabled={s.passEnabled}
+          select={(value) => dispatch({ type: 'select', value })}
+          setTargeting={(value) => dispatch({ type: 'target', value })}
+          addCast={(value) => dispatch({ type: 'cast', value })}
+          removeCast={(index) => dispatch({ type: 'remove', index })}
+          chooseMove={(value) => dispatch({ type: 'move', value })}
+          clear={() => dispatch({ type: 'clear' })}
+          commit={() => dispatch({ type: 'commit' })}
+          continueTurn={() => dispatch({ type: 'continue' })}
+          togglePass={() => dispatch({ type: 'pass' })}
+          exit={() => dispatch({ type: 'exit' })}
+          rematch={() => dispatch({ type: 'rematch' })}
+          bot={
+            s.mode === 'bot' && s.botLevel
+              ? {
+                  level: s.botLevel,
+                  thinking: botThinking,
+                  onResign: () => dispatch({ type: 'resign', color: 'white' }),
+                }
+              : null
+          }
+          exitLabel={s.mode === 'bot' ? '← В меню' : '← В конструктор'}
+        />
+      )}
+
+      {s.screen === 'settings' && (
+        <Settings
+          mute={s.mute}
+          title={s.title || DEFAULT_TITLE}
+          toggleMute={() => dispatch({ type: 'mute' })}
+          onBack={() => dispatch({ type: 'screen', value: 'menu' })}
+          onReplayTutorial={() => dispatch({ type: 'screen', value: 'tutorial' })}
+        />
+      )}
+
+      {s.screen === 'tutorial' && <Tutorial onComplete={completeTutorial} onSkip={skipTutorial} />}
+
+      {s.error && (
+        <div role="alert" className="toast" onClick={() => dispatch({ type: 'toast', value: null })}>
+          {s.error}
+        </div>
+      )}
+      {s.toast && (
+        <div role="status" className="toast info" onClick={() => dispatch({ type: 'toast', value: null })}>
+          {s.toast}
+        </div>
+      )}
+    </>
+  );
+}
