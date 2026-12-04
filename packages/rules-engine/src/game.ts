@@ -394,6 +394,25 @@ export function applyTurn(state: GameState, turn: Turn, options: EngineOptions =
   return { ok: true, state: next, events };
 }
 
+/** Предварительно применяет касты, не завершая ход и не изменяя исходное состояние. */
+export function previewCasts(
+  state: GameState,
+  pendingCasts: Cast[],
+): { state: GameState; events: GameEvent[] } | { error: string } {
+  if (pendingCasts.length > 2) {
+    return { error: "За один ход можно активировать не более двух способностей." };
+  }
+  let working = cloneState(state);
+  const events: GameEvent[] = [];
+  for (const cast of pendingCasts) {
+    const result = applyCast(working, cast, defaultCatalog);
+    if (!result.ok) return { error: result.error.message };
+    working = result.state;
+    events.push(...result.events);
+  }
+  return { state: working, events };
+}
+
 export function listCasts(
   state: GameState,
   pendingCasts: Cast[] = [],
