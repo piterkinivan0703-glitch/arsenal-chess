@@ -1,3 +1,4 @@
+import { defaultCatalog } from "@arsenal/catalog";
 import { describe, expect, it } from "vitest";
 import {
   agreeDraw,
@@ -6,6 +7,7 @@ import {
   enumerateLegalTurns,
   getStatus,
   hashState,
+  isInCheck,
   resign,
 } from "./index";
 import { mustApply, piece } from "./testUtils";
@@ -238,5 +240,85 @@ describe("сдача и соглашение", () => {
     if (!r.ok) return;
     const gain = r.events.find((e) => e.type === "manaGain");
     expect(gain).toEqual({ type: "manaGain", color: "black", amount: 0 });
+  });
+});
+
+describe("мат/пат с честными угрозами (D9)", () => {
+  // Командир a1; дракон b3: клетки отхода a2/b1/b2 накрыты обычными атаками
+  // дракона, клетка a1 — только конусом дыхания S. Ходов у белых нет вообще.
+  const cornered = (blackMana: number) =>
+    createTestState(
+      [
+        { id: "wc", type: "commander", color: "white", square: "a1" },
+        { id: "bd", type: "dragon", color: "black", square: "b3" },
+      ],
+      { turn: "white", mana: { white: 0, black: blackMana } },
+    );
+
+  it("дракон без маны на дыхание не даёт шах: позиция — пат, а не мат", () => {
+    const s = cornered(1); // mana' = 1 + 2 = 3 < 4
+    expect(isInCheck(s, "white", defaultCatalog)).toBe(false);
+    expect(getStatus(s)).toEqual({ status: "stalemate", winner: null });
+  });
+
+  it("дракон с маной на дыхание даёт шах: та же позиция — мат", () => {
+    const s = cornered(2); // mana' = 2 + 2 = 4
+    expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
+    expect(getStatus(s)).toEqual({ status: "checkmate", winner: "black" });
+  });
+});
+
+describe("жёсткий лимит партии (D22)", () => {
+  const knightsAt = (totalHalfmoves: number, halfmoveClock = 0) =>
+    createTestState(
+      [
+        { id: "wc", type: "commander", color: "white", square: "e1" },
+        { id: "wn", type: "knight", color: "white", square: "b1" },
+        { id: "bc", type: "commander", color: "black", square: "e8" },
+        { id: "bn", type: "knight", color: "black", square: "g8" },
+      ],
+      { turn: "white", mana: { white: 0, black: 0 }, halfmoveClock, totalHalfmoves },
+    );
+
+  it("draw_limit при достижении 180 полуходов по умолчанию", () => {
+    const s2 = mustApply(knightsAt(179), { casts: [], move: { pieceId: "wn", to: "c3" } });
+    expect(s2.totalHalfmoves).toBe(180);
+    expect(getStatus(s2)).toEqual({ status: "draw_limit", winner: null });
+  });
+
+  it("ход до лимита партию не завершает", () => {
+    const s2 = mustApply(knightsAt(178), { casts: [], move: { pieceId: "wn", to: "c3" } });
+    expect(s2.totalHalfmoves).toBe(179);
+    expect(s2.status).toBe("ongoing");
+  });
+
+  it("опция maxHalfmoves переопределяет лимит", () => {
+    const s = knightsAt(4);
+    const hit = applyTurn(s, { casts: [], move: { pieceId: "wn", to: "c3" } }, { maxHalfmoves: 5 });
+    expect(hit.ok).toBe(true);
+    if (hit.ok) expect(hit.state.status).toBe("draw_limit");
+    const miss = applyTurn(s, { casts: [], move: { pieceId: "wn", to: "c3" } }, { maxHalfmoves: 6 });
+    expect(miss.ok).toBe(true);
+    if (miss.ok) expect(miss.state.status).toBe("ongoing");
+  });
+
+  it("приоритет: мат на лимитном ходу — победа, а не draw_limit", () => {
+    const s = createTestState(
+      [
+        { id: "wc", type: "commander", color: "white", square: "c6" },
+        { id: "wq", type: "queen", color: "white", square: "a6" },
+        { id: "bc", type: "commander", color: "black", square: "a8" },
+        { id: "bp", type: "pawn", color: "black", square: "h7" },
+      ],
+      { turn: "white", mana: { white: 0, black: 0 }, totalHalfmoves: 179 },
+    );
+    const s2 = mustApply(s, { casts: [], move: { pieceId: "wq", to: "b7" } });
+    expect(s2.totalHalfmoves).toBe(180);
+    expect(getStatus(s2)).toEqual({ status: "checkmate", winner: "white" });
+  });
+
+  it("приоритет: ничья по 60 раньше лимита при одновременном достижении", () => {
+    const s2 = mustApply(knightsAt(179, 59), { casts: [], move: { pieceId: "wn", to: "c3" } });
+    expect(s2.status).toBe("draw_sixty");
   });
 });

@@ -43,6 +43,9 @@ export interface CreateGameOptions {
   catalog?: Catalog;
 }
 
+/** Жёсткий лимит партии в полуходах по умолчанию (DECISIONS D22). */
+export const DEFAULT_MAX_HALFMOVES = 180;
+
 function colorName(color: Color): string {
   return color === "white" ? "белых" : "чёрных";
 }
@@ -194,6 +197,7 @@ export function createGame(armies: Armies, options: CreateGameOptions): GameStat
     turn: "white",
     mana: { white: 0, black: 0 },
     halfmoveClock: 0,
+    totalHalfmoves: 0,
     turnNumber: { white: 0, black: 0 },
     frozenThisTurn: [],
     history: [],
@@ -220,6 +224,7 @@ export interface TestStateOptions {
   turn?: Color;
   mana?: Partial<Record<Color, number>>;
   halfmoveClock?: number;
+  totalHalfmoves?: number;
   turnNumber?: Partial<Record<Color, number>>;
   frozenThisTurn?: string[];
   catalog?: Catalog;
@@ -242,6 +247,7 @@ export function createTestState(specs: TestPieceSpec[], options: TestStateOption
     turn: options.turn ?? "white",
     mana: { white: options.mana?.white ?? 0, black: options.mana?.black ?? 0 },
     halfmoveClock: options.halfmoveClock ?? 0,
+    totalHalfmoves: options.totalHalfmoves ?? 0,
     turnNumber: { white: options.turnNumber?.white ?? 1, black: options.turnNumber?.black ?? 1 },
     frozenThisTurn: [...(options.frozenThisTurn ?? [])],
     history: [],
@@ -335,6 +341,7 @@ function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTur
     return turnError("COMMANDER_IN_CHECK", "Ход оставляет командира под боем.");
   }
   working.halfmoveClock = turn.casts.length > 0 || moved.captured ? 0 : working.halfmoveClock + 1;
+  working.totalHalfmoves += 1;
   working.turn = opponent(working.turn);
   events.push(...startOfTurn(working));
   working.history = [...working.history, hashState(working)];
@@ -369,6 +376,11 @@ export function applyTurn(state: GameState, turn: Turn, options: EngineOptions =
   }
   if (next.halfmoveClock >= 60) {
     next.status = "draw_sixty";
+    events.push({ type: "gameEnd", status: next.status, winner: null });
+    return { ok: true, state: next, events };
+  }
+  if (next.totalHalfmoves >= (options.maxHalfmoves ?? DEFAULT_MAX_HALFMOVES)) {
+    next.status = "draw_limit";
     events.push({ type: "gameEnd", status: next.status, winner: null });
     return { ok: true, state: next, events };
   }

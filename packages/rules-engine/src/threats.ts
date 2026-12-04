@@ -13,7 +13,11 @@ export function isFrozenThisTurn(state: GameState, piece: Piece): boolean {
   return state.frozenThisTurn.includes(piece.id);
 }
 
-/** Фигура заморожена (счётчик > 0 или пропускает текущий ход) — не создаёт угроз. */
+/**
+ * Фигура заморожена (счётчик > 0 или пропускает текущий ход).
+ * Для обычных атак такая фигура угроз не создаёт; для угроз способностей
+ * решает только счётчик frozen > 0 (пропустит ли следующий свой ход, D9).
+ */
 export function isFrozen(state: GameState, piece: Piece): boolean {
   return piece.frozen > 0 || isFrozenThisTurn(state, piece);
 }
@@ -39,17 +43,28 @@ const BREATH_DIRS: readonly Direction[] = ["N", "E", "S", "W"];
 
 /**
  * Клетки, покрываемые угрозовой способностью фигуры (для шаха).
- * Мана и КД не учитываются (MVP-упрощение, см. DECISIONS D9).
+ * Честные угрозы (DECISIONS D9): ресурсы атакующего проецируются на его
+ * следующий ход — mana' = min(10, мана + 2 + живые кристаллы владельца),
+ * cd' = max(0, cd − 1). Угроза есть, только если mana' ≥ стоимость, cd' = 0
+ * и геометрия валидна. Фигура с frozen > 0 пропустит следующий свой ход
+ * и угроз способностей не создаёт.
  */
 export function abilityThreatSquares(state: GameState, piece: Piece, catalog: Catalog): Square[] {
+  if (piece.frozen > 0) return [];
   const def = getPieceDef(catalog, piece.type);
   if (!def) return [];
   const board = buildBoard(state.pieces);
   const pos = parseSquare(piece.square);
   if (!pos) return [];
+  const crystals = state.pieces.filter(
+    (p) => p.color === piece.color && p.type === "manaCrystal",
+  ).length;
+  const projectedMana = Math.min(10, state.mana[piece.color] + 2 + crystals);
   const out: Square[] = [];
   for (const ab of def.abilities) {
     if (!ab.threat) continue;
+    if (Math.max(0, (piece.cooldowns[ab.id] ?? 0) - 1) > 0) continue;
+    if (projectedMana < ab.cost) continue;
     if (ab.target === "enemyOrthogonalExact") {
       const dist = ab.distance ?? 2;
       for (const [df, dr] of ORTHO_DIRS) {
@@ -88,8 +103,11 @@ export function isSquareAttacked(
 ): boolean {
   for (const piece of state.pieces) {
     if (piece.color !== byColor) continue;
-    if (isFrozen(state, piece)) continue;
-    if (attackSquares(state, piece, catalog).includes(square)) return true;
+    // Обычные взятия — без изменений: замороженная фигура не атакует.
+    if (!isFrozen(state, piece) && attackSquares(state, piece, catalog).includes(square)) {
+      return true;
+    }
+    // Угрозы способностей — честная проекция ресурсов (внутри abilityThreatSquares).
     if (abilityThreatSquares(state, piece, catalog).includes(square)) return true;
   }
   return false;

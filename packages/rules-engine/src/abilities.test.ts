@@ -161,6 +161,33 @@ describe("щит жреца", () => {
       listCasts(s).some((c) => c.abilityId === "shield" && c.target === "a1"),
     ).toBe(false);
   });
+
+  it("щит на командира запрещён (D4): цель не предлагается, каст отклоняется с особым сообщением", () => {
+    const s = createTestState(
+      [
+        { id: "wc", type: "commander", color: "white", square: "e1" },
+        { id: "wpr", type: "priest", color: "white", square: "d2" },
+        { id: "wp", type: "pawn", color: "white", square: "a2" },
+        { id: "bc", type: "commander", color: "black", square: "h8" },
+        { id: "bp", type: "pawn", color: "black", square: "h7" },
+      ],
+      { turn: "white", mana: { white: 10, black: 0 } },
+    );
+    // Командир в радиусе 2 от жреца, но целью щита быть не может.
+    expect(
+      listCasts(s).some((c) => c.abilityId === "shield" && c.target === "e1"),
+    ).toBe(false);
+    const r = applyTurn(s, {
+      casts: [{ pieceId: "wpr", abilityId: "shield", target: "e1" }],
+      move: { pieceId: "wp", to: "a3" },
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error.code).toBe("INVALID_TARGET");
+      expect(r.error.message).toBe("Командир не нуждается в щите.");
+    }
+    expect(piece(s, "wc").shield).toBe(false);
+  });
 });
 
 describe("щит поглощает уничтожение", () => {
@@ -184,6 +211,8 @@ describe("щит поглощает уничтожение", () => {
     expect(piece(r.state, "bt").square).toBe("e6");
     expect(piece(r.state, "bt").shield).toBe(false);
     expect(r.events.some((e) => e.type === "shieldBreak" && e.pieceId === "bt")).toBe(true);
+    // Поглощённое уничтожение — это shieldBreak, а не capture.
+    expect(r.events.some((e) => e.type === "capture" && e.pieceId === "bt")).toBe(false);
     noOverlap(r.state);
   });
 
@@ -205,6 +234,12 @@ describe("щит поглощает уничтожение", () => {
     expect(piece(r.state, "bt").shield).toBe(false);
     expect(piece(r.state, "wp").square).toBe("d4"); // атака израсходована, перемещения нет
     expect(r.state.halfmoveClock).toBe(0); // поглощённое взятие — всё равно взятие (D8)
+    // «Удар по щиту» в событиях: отдельный shieldBreak, не capture; ход — на месте.
+    expect(r.events.some((e) => e.type === "shieldBreak" && e.pieceId === "bt")).toBe(true);
+    expect(r.events.some((e) => e.type === "capture" && e.pieceId === "bt")).toBe(false);
+    expect(
+      r.events.some((e) => e.type === "move" && e.pieceId === "wp" && e.from === "d4" && e.to === "d4"),
+    ).toBe(true);
     noOverlap(r.state);
   });
 
@@ -243,17 +278,20 @@ describe("заморозка", () => {
     );
   }
 
-  it("замороженная фигура пропускает ровно 1 свой ход и не создаёт угроз", () => {
+  it("замороженная фигура пропускает ровно 1 свой ход; угроза на её следующий ход проецируется честно", () => {
     let s = setup();
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true); // лучник e3 угрожает e1
     s = mustApply(s, {
       casts: [{ pieceId: "wm", abilityId: "freeze", target: "e3" }],
       move: { pieceId: "wp", to: "a3" },
     });
-    // Ход чёрных: лучник заморожен на этот ход.
+    // Ход белых выше легален только потому, что замороженный лучник пропускает
+    // ближайший ход чёрных и угрозы на него не создаёт. Но честная проекция
+    // (D9) смотрит на СЛЕДУЮЩИЙ ход атакующего: там лучник уже разморожен,
+    // поэтому стояночный isInCheck снова true.
     expect(s.turn).toBe("black");
     expect(s.frozenThisTurn).toContain("ba");
-    expect(isInCheck(s, "white", defaultCatalog)).toBe(false);
+    expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
     expect(listMoves(s).some((m) => m.pieceId === "ba")).toBe(false);
     expect(listCasts(s).some((c) => c.pieceId === "ba")).toBe(false);
     const r = applyTurn(s, { casts: [], move: { pieceId: "ba", to: "d2" } });

@@ -23,6 +23,7 @@ export type GameStatus =
   | "stalemate"
   | "draw_repetition"
   | "draw_sixty"
+  | "draw_limit"
   | "draw_agreement"
   | "resignation";
 
@@ -32,6 +33,8 @@ export interface GameState {
   mana: Record<Color, number>;
   /** Полуходов без взятий и кастов (для правила 60). */
   halfmoveClock: number;
+  /** Всего сыграно полуходов (жёсткий лимит партии, DECISIONS D22; в hashState НЕ входит). */
+  totalHalfmoves: number;
   turnNumber: Record<Color, number>;
   /** Id фигур, пропускающих текущий ход из-за заморозки. */
   frozenThisTurn: string[];
@@ -95,6 +98,8 @@ export type ApplyTurnResult =
 
 export interface EngineOptions {
   catalog?: Catalog;
+  /** Жёсткий лимит партии в полуходах (по умолчанию 180, DECISIONS D22). */
+  maxHalfmoves?: number;
 }
 
 export function opponent(color: Color): Color {

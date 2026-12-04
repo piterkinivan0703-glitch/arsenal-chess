@@ -24,6 +24,7 @@ function stateWith(pieces: Spec[]): GameState {
     turn: "white",
     mana: { white: 0, black: 0 },
     halfmoveClock: 0,
+    totalHalfmoves: 0,
     turnNumber: { white: 1, black: 1 },
     frozenThisTurn: [],
     history: [],

@@ -10,9 +10,14 @@ interface Spec {
   square: string;
   shield?: boolean;
   frozen?: number;
+  cooldowns?: Record<string, number>;
 }
 
-function stateWith(pieces: Spec[], frozenThisTurn: string[] = []): GameState {
+function stateWith(
+  pieces: Spec[],
+  frozenThisTurn: string[] = [],
+  mana: Record<Color, number> = { white: 0, black: 0 },
+): GameState {
   return {
     pieces: pieces.map((p, i) => ({
       id: p.id ?? `p${i}`,
@@ -21,11 +26,12 @@ function stateWith(pieces: Spec[], frozenThisTurn: string[] = []): GameState {
       square: p.square,
       shield: p.shield ?? false,
       frozen: p.frozen ?? 0,
-      cooldowns: {},
+      cooldowns: { ...(p.cooldowns ?? {}) },
     })),
     turn: "white",
-    mana: { white: 0, black: 0 },
+    mana,
     halfmoveClock: 0,
+    totalHalfmoves: 0,
     turnNumber: { white: 1, black: 1 },
     frozenThisTurn,
     history: [],
@@ -83,20 +89,29 @@ describe("шах и угрозы", () => {
   });
 
   it("дыхание дракона даёт шах, если командир в зоне", () => {
-    const s = stateWith([
-      { type: "commander", color: "white", square: "e6" },
-      { type: "dragon", color: "black", square: "d4" },
-    ]);
+    // Мана чёрных 2: mana' = 2 + 2 = 4 — хватает на дыхание (D9, честные угрозы).
+    const s = stateWith(
+      [
+        { type: "commander", color: "white", square: "e6" },
+        { type: "dragon", color: "black", square: "d4" },
+      ],
+      [],
+      { white: 0, black: 2 },
+    );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
 
   it("дыхание игнорирует блокировку", () => {
-    const s = stateWith([
-      { type: "commander", color: "white", square: "e6" },
-      { type: "dragon", color: "black", square: "d4" },
-      { type: "pawn", color: "black", square: "d5" },
-      { type: "pawn", color: "black", square: "e5" },
-    ]);
+    const s = stateWith(
+      [
+        { type: "commander", color: "white", square: "e6" },
+        { type: "dragon", color: "black", square: "d4" },
+        { type: "pawn", color: "black", square: "d5" },
+        { type: "pawn", color: "black", square: "e5" },
+      ],
+      [],
+      { white: 0, black: 2 },
+    );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
 
@@ -143,6 +158,99 @@ describe("шах и угрозы", () => {
       { type: "dragon", color: "black", square: "e4" },
       { type: "pawn", color: "black", square: "e2" },
     ]);
+    expect(isInCheck(s, "white", defaultCatalog)).toBe(false);
+  });
+});
+
+describe("честные угрозы (D9): проекция ресурсов на следующий ход атакующего", () => {
+  // Лучник e4 угрожает командиру e1 выстрелом по файлу (дистанция 3, линия свободна).
+  const archerVsCommander = (blackMana: number, shotCd: number): GameState =>
+    stateWith(
+      [
+        { type: "commander", color: "white", square: "e1" },
+        { type: "archer", color: "black", square: "e4", cooldowns: { shot: shotCd } },
+      ],
+      [],
+      { white: 0, black: blackMana },
+    );
+
+  it("лучник с КД 2 и 0 маны — не шах (cd' = 1)", () => {
+    expect(isInCheck(archerVsCommander(0, 2), "white", defaultCatalog)).toBe(false);
+  });
+
+  it("лучник с КД 1 и 0 маны — шах (cd' = 0, mana' = 0 + 2 = 2)", () => {
+    expect(isInCheck(archerVsCommander(0, 1), "white", defaultCatalog)).toBe(true);
+  });
+
+  it("лучник с КД 0 и 0 маны — шах (доход +2 покрывает стоимость 2)", () => {
+    expect(isInCheck(archerVsCommander(0, 0), "white", defaultCatalog)).toBe(true);
+  });
+
+  // Дракон d4, командир e6 — в конусе дыхания N, обычной атакой не накрыт.
+  const dragonVsCommander = (
+    blackMana: number,
+    breathCd: number,
+    withCrystal: boolean,
+    dragonFrozen = 0,
+  ): GameState =>
+    stateWith(
+      [
+        { type: "commander", color: "white", square: "e6" },
+        {
+          type: "dragon",
+          color: "black",
+          square: "d4",
+          cooldowns: { breath: breathCd },
+          frozen: dragonFrozen,
+        },
+        ...(withCrystal
+          ? [{ type: "manaCrystal", color: "black" as const, square: "a8" }]
+          : []),
+      ],
+      [],
+      { white: 0, black: blackMana },
+    );
+
+  it("дракон при мане 1 — не шах (mana' = 3 < 4)", () => {
+    expect(isInCheck(dragonVsCommander(1, 0, false), "white", defaultCatalog)).toBe(false);
+  });
+
+  it("дракон при мане 2 — шах (mana' = 4)", () => {
+    expect(isInCheck(dragonVsCommander(2, 0, false), "white", defaultCatalog)).toBe(true);
+  });
+
+  it("кристалл меняет порог: дракон при мане 1 с кристаллом — шах (mana' = 1 + 2 + 1 = 4)", () => {
+    expect(isInCheck(dragonVsCommander(1, 0, true), "white", defaultCatalog)).toBe(true);
+  });
+
+  it("дракон с КД 1 при полной мане — шах (cd' = 0), с КД 2 — нет (cd' = 1)", () => {
+    expect(isInCheck(dragonVsCommander(10, 1, false), "white", defaultCatalog)).toBe(true);
+    expect(isInCheck(dragonVsCommander(10, 2, false), "white", defaultCatalog)).toBe(false);
+  });
+
+  it("замороженный атакующий — не шах даже при полной мане и КД 0", () => {
+    const frozenArcher = stateWith(
+      [
+        { type: "commander", color: "white", square: "e1" },
+        { type: "archer", color: "black", square: "e4", frozen: 1 },
+      ],
+      [],
+      { white: 0, black: 10 },
+    );
+    expect(isInCheck(frozenArcher, "white", defaultCatalog)).toBe(false);
+    expect(isInCheck(dragonVsCommander(10, 0, false, 1), "white", defaultCatalog)).toBe(false);
+  });
+
+  it("закрытая линия отменяет угрозу даже при честных ресурсах", () => {
+    const s = stateWith(
+      [
+        { type: "commander", color: "white", square: "e1" },
+        { type: "archer", color: "black", square: "e4" },
+        { type: "pawn", color: "white", square: "e2" },
+      ],
+      [],
+      { white: 0, black: 10 },
+    );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(false);
   });
 });

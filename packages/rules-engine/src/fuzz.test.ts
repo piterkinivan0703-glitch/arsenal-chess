@@ -44,6 +44,7 @@ const TERMINAL = [
   "stalemate",
   "draw_repetition",
   "draw_sixty",
+  "draw_limit",
   "draw_agreement",
   "resignation",
 ] as const;
@@ -60,8 +61,8 @@ function assertInvariants(state: GameState): void {
   expect(state.mana.black).toBeLessThanOrEqual(10);
 }
 
-/** Одна самоигра случайными легальными ходами. Возвращает финальное состояние. */
-function playGame(seed: number, maxPlies: number): GameState {
+/** Одна самоигра случайными легальными ходами. Возвращает финальное состояние и число полуходов. */
+function playGame(seed: number, maxPlies: number): { state: GameState; plies: number } {
   const rng = mulberry32(seed);
   let state = createGame(ARMIES, { weightLimit: 30 });
   assertInvariants(state);
@@ -99,29 +100,26 @@ function playGame(seed: number, maxPlies: number): GameState {
     assertInvariants(state);
     plies += 1;
   }
-  return state;
+  return { state, plies };
 }
 
 describe("фаззинг самоигр", () => {
   it(
-    "200 партий: ноль исключений, все завершаются валидным статусом",
+    "200 партий: ноль исключений, ВСЕ завершаются естественным финалом ≤ 180 полуходов (D22)",
     () => {
       const endedNaturally: Record<string, number> = {};
-      let capped = 0;
       for (let i = 0; i < 200; i++) {
-        const final = playGame(10_000 + i, 400);
-        if (final.status === "ongoing") {
-          capped += 1; // уперлись в лимит полуходов — статус всё равно валиден
-        } else {
-          expect(TERMINAL).toContain(final.status);
-          endedNaturally[final.status] = (endedNaturally[final.status] ?? 0) + 1;
-        }
+        const { state: final, plies } = playGame(10_000 + i, 400);
+        // Жёсткий лимит партии: статус не может остаться ongoing,
+        // тестовый предел 400 полуходов недостижим.
+        expect(final.status).not.toBe("ongoing");
+        expect(plies).toBeLessThanOrEqual(180);
+        expect(TERMINAL).toContain(final.status);
+        endedNaturally[final.status] = (endedNaturally[final.status] ?? 0) + 1;
         assertInvariants(final);
       }
-      // Хотя бы часть партий обязана завершиться естественным финалом
-      // (мат/пат/ничьи), иначе фаззинг не проверяет концы партий.
       expect(Object.keys(endedNaturally).length).toBeGreaterThan(0);
-      console.log("Фаззинг: естественные финалы:", endedNaturally, "уперлись в лимит:", capped);
+      console.log("Фаззинг: финалы 200 партий:", endedNaturally);
     },
     300_000,
   );
@@ -129,8 +127,9 @@ describe("фаззинг самоигр", () => {
   it("детерминизм фаззинга: один сид — одна партия", () => {
     const a = playGame(777, 400);
     const b = playGame(777, 400);
-    expect(hashState(a)).toBe(hashState(b));
-    expect(a.status).toBe(b.status);
-    expect(a.pieces).toEqual(b.pieces);
+    expect(hashState(a.state)).toBe(hashState(b.state));
+    expect(a.state.status).toBe(b.state.status);
+    expect(a.plies).toBe(b.plies);
+    expect(a.state.pieces).toEqual(b.state.pieces);
   }, 120_000);
 });

@@ -245,7 +245,7 @@ describe("снятие шаха кастом", () => {
     expect(s2.status).toBe("ongoing");
   });
 
-  it("заморозка атакующего снимает угрозу", () => {
+  it("заморозка атакующего снимает угрозу на его ближайший ход", () => {
     const s = createTestState(
       [
         { id: "wc", type: "commander", color: "white", square: "e1" },
@@ -258,12 +258,21 @@ describe("снятие шаха кастом", () => {
       { turn: "white", mana: { white: 5, black: 0 } },
     );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
+    // Без каста тот же ход пешкой не снимает шах и отклоняется:
+    const bad = applyTurn(s, { casts: [], move: { pieceId: "wp", to: "a3" } });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error.code).toBe("COMMANDER_IN_CHECK");
+    // С заморозкой ход легален: лучник пропустит ближайший ход чёрных.
     const s2 = mustApply(s, {
       casts: [{ pieceId: "wm", abilityId: "freeze", target: "e4" }],
       move: { pieceId: "wp", to: "a3" },
     });
-    expect(isInCheck(s2, "white", defaultCatalog)).toBe(false);
     expect(s2.status).toBe("ongoing");
+    expect(s2.frozenThisTurn).toContain("ba");
+    // Честная проекция (D9): на следующем после пропущенного ходу чёрных
+    // лучник разморозится — стояночный isInCheck снова true. Снят был шах
+    // ровно на тот ход, который лучник пропускает.
+    expect(isInCheck(s2, "white", defaultCatalog)).toBe(true);
   });
 
   it("мат только без учёта спасительных кастов НЕ объявляется", () => {

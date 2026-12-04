@@ -19,6 +19,8 @@ export function deserialize(json: string): GameState {
   ) {
     throw new Error("Некорректная сериализация состояния.");
   }
+  // Совместимость с сохранениями до D22: счётчика могло не быть.
+  if (typeof s.totalHalfmoves !== "number") s.totalHalfmoves = 0;
   return s;
 }
 

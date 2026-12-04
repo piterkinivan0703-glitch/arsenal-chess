@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGame, deserialize, hashState, serialize } from "./index";
+import { createGame, createTestState, deserialize, hashState, serialize } from "./index";
 import { mustApply } from "./testUtils";
 import type { Armies } from "./index";
 
@@ -59,5 +59,25 @@ describe("сериализация и детерминизм", () => {
     expect(() => deserialize("{}")).toThrow();
     expect(() => deserialize("42")).toThrow();
     expect(() => deserialize("not json")).toThrow();
+  });
+
+  it("deserialize сохранения до D22 (без totalHalfmoves) подставляет 0", () => {
+    const s = createGame(armies(), { weightLimit: 20 });
+    const raw = JSON.parse(serialize(s)) as Record<string, unknown>;
+    delete raw["totalHalfmoves"];
+    const restored = deserialize(JSON.stringify(raw));
+    expect(restored.totalHalfmoves).toBe(0);
+    expect(restored.pieces).toEqual(s.pieces);
+  });
+
+  it("totalHalfmoves не входит в hashState (D22): разный счётчик — один хеш", () => {
+    const specs = [
+      { id: "wc", type: "commander", color: "white" as const, square: "e1" },
+      { id: "wn", type: "knight", color: "white" as const, square: "b1" },
+      { id: "bc", type: "commander", color: "black" as const, square: "e8" },
+    ];
+    const a = createTestState(specs, { turn: "white", totalHalfmoves: 0 });
+    const b = createTestState(specs, { turn: "white", totalHalfmoves: 57 });
+    expect(hashState(a)).toBe(hashState(b));
   });
 });

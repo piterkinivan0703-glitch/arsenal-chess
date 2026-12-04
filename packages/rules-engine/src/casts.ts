@@ -49,7 +49,8 @@ export function castTargets(state: GameState, piece: Piece, ability: AbilityDef)
     case "allyRadius": {
       const radius = ability.radius ?? 2;
       for (const p of state.pieces) {
-        if (p.color !== piece.color || p.shield) continue;
+        // Командир не может быть целью щита (DECISIONS D4).
+        if (p.color !== piece.color || p.shield || p.type === "commander") continue;
         if (chebyshev(piece.square, p.square) <= radius) {
           out.push({ ...base, target: p.square });
         }
@@ -126,7 +127,7 @@ function isValidCastTarget(
     case "allyRadius": {
       if (!cast.target) return false;
       const t = state.pieces.find((p) => p.square === cast.target);
-      if (!t || t.color !== piece.color || t.shield) return false;
+      if (!t || t.color !== piece.color || t.shield || t.type === "commander") return false;
       return chebyshev(piece.square, t.square) <= (ability.radius ?? 2);
     }
     case "enemyRadius": {
@@ -157,6 +158,12 @@ export function applyCast(state: GameState, cast: Cast, catalog: Catalog): Apply
   }
   if (state.mana[state.turn] < ability.cost) {
     return err("INSUFFICIENT_MANA", "Не хватает маны.");
+  }
+  if (ability.target === "allyRadius" && cast.target) {
+    const t = state.pieces.find((p) => p.square === cast.target);
+    if (t && t.color === piece.color && t.type === "commander") {
+      return err("INVALID_TARGET", "Командир не нуждается в щите.");
+    }
   }
   if (!isValidCastTarget(state, piece, ability, cast)) {
     return err("INVALID_TARGET", "Некорректная цель способности.");

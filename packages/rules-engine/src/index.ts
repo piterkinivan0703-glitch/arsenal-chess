@@ -18,6 +18,7 @@ export type {
 export { cloneState, opponent } from "./types";
 export {
   ArmyValidationError,
+  DEFAULT_MAX_HALFMOVES,
   agreeDraw,
   applyTurn,
   createGame,
