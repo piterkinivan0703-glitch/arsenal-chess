@@ -1,0 +1,133 @@
+{
+  "version": "2.0-mvp",
+  "pieces": [
+    {
+      "type": "commander",
+      "name": "Командир",
+      "weight": 0,
+      "movement": { "kind": "king" },
+      "abilities": []
+    },
+    {
+      "type": "pawn",
+      "name": "Пехотинец",
+      "weight": 1,
+      "movement": { "kind": "pawn" },
+      "abilities": [],
+      "passive": "promotion"
+    },
+    {
+      "type": "striker",
+      "name": "Стрелок",
+      "weight": 2,
+      "movement": { "kind": "diagonalStep" },
+      "abilities": [
+        {
+          "id": "shot",
+          "name": "Выстрел",
+          "cost": 1,
+          "cooldown": 2,
+          "threat": true,
+          "target": "enemyOrthogonalExact",
+          "distance": 2,
+          "effect": "destroy"
+        }
+      ]
+    },
+    {
+      "type": "shieldbearer",
+      "name": "Щитоносец",
+      "weight": 2,
+      "movement": { "kind": "forwardOrSide" },
+      "abilities": [],
+      "passive": "shield"
+    },
+    {
+      "type": "knight",
+      "name": "Конь",
+      "weight": 3,
+      "movement": { "kind": "knight" },
+      "abilities": []
+    },
+    {
+      "type": "archer",
+      "name": "Лучник",
+      "weight": 3,
+      "movement": { "kind": "diagonalStep" },
+      "abilities": [
+        {
+          "id": "shot",
+          "name": "Выстрел",
+          "cost": 2,
+          "cooldown": 2,
+          "threat": true,
+          "target": "enemyLine",
+          "distance": 3,
+          "effect": "destroy"
+        }
+      ]
+    },
+    {
+      "type": "priest",
+      "name": "Жрец",
+      "weight": 4,
+      "movement": { "kind": "king" },
+      "abilities": [
+        {
+          "id": "shield",
+          "name": "Щит",
+          "cost": 2,
+          "cooldown": 3,
+          "threat": false,
+          "target": "allyRadius",
+          "radius": 2,
+          "effect": "shield"
+        }
+      ]
+    },
+    {
+      "type": "iceMage",
+      "name": "Ледяной маг",
+      "weight": 5,
+      "movement": { "kind": "diagonalSlide", "maxDistance": 3 },
+      "abilities": [
+        {
+          "id": "freeze",
+          "name": "Заморозка",
+          "cost": 3,
+          "cooldown": 4,
+          "threat": false,
+          "target": "enemyRadius",
+          "radius": 3,
+          "effect": "freeze",
+          "freezeTurns": 1
+        }
+      ]
+    },
+    {
+      "type": "dragon",
+      "name": "Дракон",
+      "weight": 8,
+      "movement": { "kind": "queenSlide", "maxDistance": 3 },
+      "abilities": [
+        {
+          "id": "breath",
+          "name": "Дыхание",
+          "cost": 4,
+          "cooldown": 5,
+          "threat": true,
+          "target": "breath",
+          "effect": "destroy"
+        }
+      ]
+    },
+    {
+      "type": "manaCrystal",
+      "name": "Кристалл маны",
+      "weight": 3,
+      "movement": { "kind": "none" },
+      "abilities": [],
+      "passive": "mana"
+    }
+  ]
+}
