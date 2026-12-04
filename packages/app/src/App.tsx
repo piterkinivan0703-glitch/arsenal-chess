@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 import { applyTurn, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
 import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } from '@arsenal/rules-engine';
 import { BOT_LEVELS } from '@arsenal/bot';
@@ -6,20 +6,26 @@ import type { BotLevel, BotMove } from '@arsenal/bot';
 import Builder from './Builder';
 import Game from './Game';
 import Menu from './Menu';
+import OnlineGame from './OnlineGame';
+import RoomLobby from './RoomLobby';
+import type { OnlineGameMeta } from './RoomLobby';
 import Settings from './Settings';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
 import { makePreset } from './data';
+import { ArsenalClient } from './network';
+import { readOnlineSession } from './storage';
 import { DEFAULT_TITLE, TACTICIAN_TITLE, TITLE_KEY, TUTORIAL_KEY, isTutorialCompleted, readTitle, writeFlag } from './storage';
 
-type Screen = 'menu' | 'builder' | 'game' | 'settings' | 'tutorial';
-type Mode = 'hotseat' | 'bot';
+type Screen = 'menu' | 'builder' | 'game' | 'online' | 'settings' | 'tutorial';
+type Mode = 'hotseat' | 'bot' | 'online';
 
 type State = {
   screen: Screen;
   mode: Mode;
   botLevel: BotLevel | null;
+  online: OnlineGameMeta | null;
   title: string;
   armies: Armies;
   limit: number;
@@ -48,6 +54,7 @@ type Action =
   | { type: 'army'; color: Color; value: ArmyUnit[] }
   | { type: 'start' }
   | { type: 'botStart'; level: BotLevel }
+  | { type: 'onlineStart'; meta: OnlineGameMeta }
   | { type: 'rematch' }
   | { type: 'exit' }
   | { type: 'select'; value: string | null }
@@ -83,6 +90,7 @@ export const initialAppState: State = {
   armies: presetArmies(),
   limit: 24,
   side: 'white',
+  online: null,
   game: null,
   pending: [],
   move: null,
@@ -173,11 +181,22 @@ export function appReducer(s: State, a: Action): State {
         return { ...s, error: error instanceof Error ? error.message : 'Не удалось начать реванш' };
       }
     }
+    case 'onlineStart':
+      return {
+        ...s,
+        screen: 'online',
+        mode: 'online',
+        botLevel: null,
+        online: a.meta,
+        game: null,
+        ...freshGameFields,
+      };
     case 'exit':
       return {
         ...s,
-        screen: s.mode === 'bot' ? 'menu' : 'builder',
+        screen: s.mode === 'bot' || s.mode === 'online' ? 'menu' : 'builder',
         game: null,
+        online: s.mode === 'online' ? null : s.online,
         ...freshGameFields,
       };
     case 'select':
@@ -256,6 +275,27 @@ export function appReducer(s: State, a: Action): State {
 
 export default function App() {
   const [s, dispatch] = useReducer(appReducer, initialAppState);
+
+  // Единственный WebSocket-клиент на всё приложение: живёт между экранами,
+  // переживает перезагрузку (сессия из storage → авто-reconnect по токену).
+  const client = useMemo(() => {
+    const saved = readOnlineSession();
+    const instance = new ArsenalClient();
+    if (saved) {
+      instance.setSession({ roomId: saved.roomId, token: saved.token, color: saved.color, code: saved.code });
+      instance.connect();
+    }
+    return instance;
+  }, []);
+  const clientRef = useRef(client);
+
+  // Deep link: ?code=XXXXXX и /join/XXXXXX — авто-вход в комнату.
+  const deepLinkCode = useMemo(() => {
+    const fromQuery = new URLSearchParams(window.location.search).get('code');
+    if (fromQuery && /^\d{6}$/.test(fromQuery)) return fromQuery;
+    const m = window.location.pathname.match(/\/join\/(\d{6})/);
+    return m ? m[1]! : null;
+  }, []);
 
   useEffect(() => {
     const unlock = () => unlockAudio();
@@ -380,11 +420,13 @@ export default function App() {
   const headerLabel =
     s.screen === 'game' && s.mode === 'bot'
       ? `ПАРТИЯ С БОТОМ · ${BOT_LEVELS[s.botLevel ?? 'novice'].name.toUpperCase()}`
-      : s.screen === 'tutorial'
-        ? 'ОБУЧЕНИЕ'
-        : s.screen === 'menu'
-          ? 'ГЛАВНОЕ МЕНЮ'
-          : 'ЛОКАЛЬНАЯ ПАРТИЯ';
+      : s.screen === 'online'
+        ? `ОНЛАЙН · КОМНАТА ${s.online?.code ?? ''}`
+        : s.screen === 'tutorial'
+          ? 'ОБУЧЕНИЕ'
+          : s.screen === 'menu'
+            ? 'ГЛАВНОЕ МЕНЮ'
+            : 'ЛОКАЛЬНАЯ ПАРТИЯ';
 
   return (
     <>
@@ -409,7 +451,33 @@ export default function App() {
           title={s.title || DEFAULT_TITLE}
           onBotGame={(level) => dispatch({ type: 'botStart', level })}
           onHotseat={() => dispatch({ type: 'screen', value: 'builder' })}
+          onOnline={() => dispatch({ type: 'screen', value: 'online' })}
           onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
+        />
+      )}
+
+      {s.screen === 'online' && !s.online && (
+        <RoomLobby
+          client={client}
+          initialCode={deepLinkCode}
+          onExit={() => {
+            client.close();
+            dispatch({ type: 'screen', value: 'menu' });
+          }}
+          onOnlineGame={(meta) => dispatch({ type: 'onlineStart', meta })}
+          onToast={(message) => dispatch({ type: 'toast', value: message })}
+        />
+      )}
+
+      {s.screen === 'online' && s.online && (
+        <OnlineGame
+          client={client}
+          meta={s.online}
+          onExit={() => {
+            dispatch({ type: 'exit' });
+            clientRef.current.close();
+          }}
+          onToast={(message) => dispatch({ type: 'toast', value: message })}
         />
       )}
 

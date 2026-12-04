@@ -1,0 +1,611 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ArmyUnit, Color } from "@arsenal/rules-engine";
+import Builder from "./Builder";
+import Glyph from "./Glyph";
+import { makePreset, mirror } from "./data";
+import {
+  clearOnlineSession,
+  readLastArmy,
+  writeLastArmy,
+  writeLastRoomCode,
+  writeOnlineSession,
+} from "./storage";
+import type {
+  ArsenalClient,
+  ConnStatus,
+  PlayersView,
+  ServerMessage,
+  TimeControlView,
+} from "./network";
+
+/**
+ * Лобби онлайн-игры (часть 2 этапа 4):
+ * - создание комнаты (код + QR + «Скопировать» + «Поделиться»);
+ * - вход по 6-значному коду;
+ * - ожидание второго игрока;
+ * - выбор армии через существующий Builder с таймером 60 секунд;
+ * - ожидание раскрытия и одновременный переход в партию.
+ */
+
+/** Пресеты времени (зеркало TIME_CONTROLS сервера). */
+export const LOBBY_TIME_CONTROLS: TimeControlView[] = [
+  { baseSec: 180, incSec: 2 },
+  { baseSec: 300, incSec: 0 },
+  { baseSec: 600, incSec: 5 },
+  { baseSec: 900, incSec: 10 },
+];
+
+export function formatTimeControl(tc: TimeControlView): string {
+  const m = Math.floor(tc.baseSec / 60);
+  const s = tc.baseSec % 60;
+  const base = s === 0 ? `${m} мин` : `${m}:${String(s).padStart(2, "0")}`;
+  return tc.incSec > 0 ? `${base} +${tc.incSec}` : base;
+}
+
+/** Метаданные для перехода на экран онлайн-партии. */
+export interface OnlineGameMeta {
+  roomId: string;
+  code: string;
+  token: string;
+  color: Color;
+  players: PlayersView;
+  timeControl: TimeControlView;
+  limit: number;
+}
+
+interface RoomState {
+  roomId: string;
+  code: string;
+  token: string;
+  color: Color;
+  link: string;
+  webLink: string;
+  players: PlayersView;
+  timeControl: TimeControlView;
+  limit: number;
+  armyPhaseMs: number;
+}
+
+type View = "entry" | "waiting" | "queue" | "army" | "reveal-wait" | "reveal";
+
+interface Props {
+  client: ArsenalClient;
+  /** Код из deep link (arsenal://join?code= / /join/CODE). */
+  initialCode?: string | null;
+  onExit: () => void;
+  onOnlineGame: (meta: OnlineGameMeta) => void;
+  onToast: (message: string) => void;
+}
+
+export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast }: Props) {
+  const [view, setView] = useState<View>("entry");
+  const [room, setRoom] = useState<RoomState | null>(null);
+  const [status, setStatus] = useState<ConnStatus>(client.getStatus());
+  const [joinCode, setJoinCode] = useState(initialCode ?? "");
+  const [tcIndex, setTcIndex] = useState(1);
+  const [limit, setLimit] = useState(24);
+  const [myArmy, setMyArmy] = useState<ArmyUnit[]>([]);
+  const [armyError, setArmyError] = useState<string | null>(null);
+  const [armySubmitted, setArmySubmitted] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(60);
+  const [queueSeconds, setQueueSeconds] = useState(0);
+  const [queueTc, setQueueTc] = useState<TimeControlView>(LOBBY_TIME_CONTROLS[1]!);
+  const [revealed, setRevealed] = useState<{ white: ArmyUnit[]; black: ArmyUnit[] } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const armyDeadlineRef = useRef<number | null>(null);
+  const roomRef = useRef<RoomState | null>(null);
+  roomRef.current = room;
+  const viewRef = useRef<View>(view);
+  viewRef.current = view;
+  const autoJoinedRef = useRef(false);
+  const goOnlineRef = useRef(onOnlineGame);
+  goOnlineRef.current = onOnlineGame;
+  const toastRef = useRef(onToast);
+  toastRef.current = onToast;
+
+  const myColor = room?.color ?? "white";
+
+  // ——— Подписка на клиент ———
+
+  const enterArmyPhase = useCallback(
+    (r: RoomState) => {
+      const saved = readLastArmy();
+      const preset = saved && saved.color === r.color ? saved.units : makePreset("Классика", r.color);
+      setMyArmy(preset);
+      setArmyError(null);
+      setArmySubmitted(false);
+      setSecondsLeft(Math.ceil(r.armyPhaseMs / 1000));
+      armyDeadlineRef.current = Date.now() + r.armyPhaseMs;
+      setView("army");
+    },
+    [],
+  );
+
+  const goOnline = useCallback(
+    (r: RoomState, players?: PlayersView) => {
+      goOnlineRef.current({
+        roomId: r.roomId,
+        code: r.code,
+        token: r.token,
+        color: r.color,
+        players: players ?? r.players,
+        timeControl: r.timeControl,
+        limit: r.limit,
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    client.connect();
+    const offStatus = client.onStatus(setStatus);
+    const offMsg = client.onMessage((msg: ServerMessage) => {
+      const r = roomRef.current;
+      switch (msg.type) {
+        case "room_ready": {
+          const next: RoomState = {
+            roomId: msg.roomId,
+            code: msg.code,
+            token: msg.token,
+            color: msg.color,
+            link: msg.link,
+            webLink: msg.webLink,
+            players: msg.players,
+            timeControl: msg.timeControl,
+            limit: msg.limit,
+            armyPhaseMs: msg.armyPhaseMs,
+          };
+          roomRef.current = next;
+          setRoom(next);
+          setLimit(next.limit);
+          writeLastRoomCode(msg.code);
+          writeOnlineSession({ roomId: msg.roomId, code: msg.code, token: msg.token, color: msg.color });
+          if (msg.phase === "army") enterArmyPhase(next);
+          else if (msg.phase === "playing") goOnline(next);
+          else setView("waiting");
+          break;
+        }
+        case "room_update": {
+          if (r && msg.phase === "army" && viewRef.current === "waiting") enterArmyPhase(r);
+          if (r) setRoom({ ...r, players: msg.players });
+          break;
+        }
+        case "army_reveal": {
+          setRevealed(msg.armies);
+          setView("reveal");
+          break;
+        }
+        case "state_snapshot": {
+          if (r && msg.phase === "playing") goOnline(r, msg.players);
+          break;
+        }
+        case "queue_update": {
+          if (msg.status === "queued") {
+            setQueueSeconds(0);
+            setView("queue");
+          } else if (msg.status === "matched" || msg.status === "bot_game") {
+            // Матч/бот-игра: сервер уже создал комнату и шлёт room_ready —
+            // его обработает обычный ветка room_ready; здесь только тост.
+            if (msg.status === "bot_game") {
+              toastRef.current(
+                `Соперник не найден за 45 секунд — партия с ботом (${msg.botLevel ?? "casual"})`,
+              );
+            }
+          } else if (msg.status === "cancelled") {
+            setView("entry");
+          }
+          break;
+        }
+        case "reconnected": {
+          // Возврат в сессию из лобби: если партия идёт — сразу в неё.
+          const sess = client.getSession();
+          if (sess && msg.phase === "playing" && msg.state) {
+            goOnline({
+              roomId: msg.roomId,
+              code: msg.code,
+              token: sess.token,
+              color: msg.color,
+              link: `arsenal://join?code=${msg.code}`,
+              webLink: `https://arsenal.app/join/${msg.code}`,
+              players: msg.players,
+              timeControl: msg.timeControl,
+              limit: msg.limit,
+              armyPhaseMs: 0,
+            });
+          }
+          break;
+        }
+        case "error": {
+          toastRef.current(`${msg.message}`);
+          if (viewRef.current === "army") setArmyError(msg.message);
+          if (viewRef.current === "reveal-wait") setView("army");
+          setArmySubmitted(false);
+          break;
+        }
+        default:
+          break;
+      }
+    });
+    return () => {
+      offStatus();
+      offMsg();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+
+  // ——— Таймеры: отсчёт армии и очереди ———
+
+  useEffect(() => {
+    if (view !== "army") return;
+    const id = window.setInterval(() => {
+      const left = armyDeadlineRef.current
+        ? Math.max(0, Math.ceil((armyDeadlineRef.current - Date.now()) / 1000))
+        : 0;
+      setSecondsLeft(left);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [view]);
+
+  useEffect(() => {
+    if (view !== "queue") return;
+    const id = window.setInterval(() => setQueueSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [view]);
+
+  // Раскрытие → через 1.8 секунды в партию.
+  useEffect(() => {
+    if (view !== "reveal" || !room) return;
+    const id = window.setTimeout(() => goOnline(room), 1800);
+    return () => window.clearTimeout(id);
+  }, [view, room, goOnline]);
+
+  // Deep link: авто-вход по коду (один раз).
+  useEffect(() => {
+    if (!initialCode || autoJoinedRef.current || status !== "open") return;
+    if (!/^\d{6}$/.test(initialCode)) return;
+    autoJoinedRef.current = true;
+    setJoinCode(initialCode);
+    client.joinRoom(initialCode, { limit });
+  }, [initialCode, status, client, limit]);
+
+  // ——— Действия ———
+
+  function handleCreate(): void {
+    setArmyError(null);
+    client.createRoom({
+      timeControl: LOBBY_TIME_CONTROLS[tcIndex],
+      limit,
+      side: "white",
+    });
+  }
+
+  function handleJoin(): void {
+    if (!/^\d{6}$/.test(joinCode)) {
+      onToast("Код комнаты — ровно 6 цифр");
+      return;
+    }
+    setArmyError(null);
+    client.joinRoom(joinCode, { limit });
+  }
+
+  function handleQueue(): void {
+    const tc = LOBBY_TIME_CONTROLS[tcIndex] ?? LOBBY_TIME_CONTROLS[1]!;
+    setQueueSeconds(0);
+    setQueueTc(tc);
+    client.queueJoin(tc, limit);
+  }
+
+  function handleQueueCancel(): void {
+    client.queueCancel();
+    setView("entry");
+  }
+
+  function submitArmy(): void {
+    if (armySubmitted) return;
+    setArmyError(null);
+    setArmySubmitted(true);
+    writeLastArmy({ color: myColor, units: myArmy });
+    client.submitArmy(myArmy, limit);
+    setView("reveal-wait");
+  }
+
+  async function copyLink(): Promise<void> {
+    if (!room) return;
+    try {
+      await navigator.clipboard.writeText(room.webLink);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      onToast("Не удалось скопировать — скопируйте ссылку вручную");
+    }
+  }
+
+  async function shareLink(): Promise<void> {
+    if (!room) return;
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    if (nav.share) {
+      try {
+        await nav.share({
+          title: "Арсенал — партия",
+          text: `Присоединяйся к партии! Код комнаты: ${room.code}`,
+          url: room.webLink,
+        });
+        return;
+      } catch {
+        // отменено пользователем — тихо
+      }
+    }
+    void copyLink();
+  }
+
+  const builderArmies = useMemo((): { white: ArmyUnit[]; black: ArmyUnit[] } => {
+    // Builder валидирует обе стороны; чужую сторону зеркалим, чтобы она была
+    // валидной (в lockSide она не показывается и не отправляется).
+    if (myColor === "white") return { white: myArmy, black: mirror(myArmy) };
+    return { white: mirror(myArmy), black: myArmy };
+  }, [myArmy, myColor]);
+
+  // ——— Рендер ———
+
+  const connDot =
+    status === "open" ? "green" : status === "closed" ? "red" : "yellow";
+
+  if (view === "entry") {
+    return (
+      <main className="lobby page">
+        <div className="screen-bar">
+          <button className="text-button" onClick={onExit}>
+            ← В меню
+          </button>
+          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+        </div>
+        <section className="menu-hero lobby-hero">
+          <div className="eyebrow">ОНЛАЙН <span className="slash">/</span> ДРУЗЬЯ</div>
+          <h1>
+            Играйте <em>с друзьями.</em>
+          </h1>
+          <p>
+            Комната по 6-значному коду или быстрый матч без рейтинга.
+            Армии выбираются вслепую и раскрываются одновременно.
+          </p>
+        </section>
+        <section className="lobby-grid" aria-label="Способы подключения">
+          <div className="lobby-card">
+            <div className="eyebrow muted">СОЗДАТЬ КОМНАТУ</div>
+            <h3>Своя партия по коду</h3>
+            <label className="lobby-field">
+              Время
+              <select value={tcIndex} onChange={(e) => setTcIndex(Number(e.target.value))}>
+                {LOBBY_TIME_CONTROLS.map((tc, i) => (
+                  <option key={tc.baseSec + tc.incSec} value={i}>
+                    {formatTimeControl(tc)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="lobby-field">
+              Лимит веса
+              <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+                {[24, 36, 50].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="primary" onClick={handleCreate} disabled={status !== "open"}>
+              Создать комнату <span>↗</span>
+            </button>
+          </div>
+          <div className="lobby-card">
+            <div className="eyebrow muted">ВОЙТИ ПО КОДУ</div>
+            <h3>Есть приглашение</h3>
+            <input
+              className="code-input"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+              aria-label="Код комнаты"
+            />
+            {armyError && <p className="lobby-error">{armyError}</p>}
+            <button className="primary" onClick={handleJoin} disabled={status !== "open" || joinCode.length !== 6}>
+              Войти <span>↗</span>
+            </button>
+          </div>
+          <div className="lobby-card">
+            <div className="eyebrow muted">БЫСТРАЯ ИГРА</div>
+            <h3>Матчмейкинг casual</h3>
+            <p className="lobby-note">
+              Подберём соперника с таким же временем. Если никого нет за 45 секунд —
+              предложим бота.
+            </p>
+            <label className="lobby-field">
+              Время
+              <select value={tcIndex} onChange={(e) => setTcIndex(Number(e.target.value))}>
+                {LOBBY_TIME_CONTROLS.map((tc, i) => (
+                  <option key={tc.baseSec + tc.incSec} value={i}>
+                    {formatTimeControl(tc)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="primary" onClick={handleQueue} disabled={status !== "open"}>
+              Найти соперника <span>↗</span>
+            </button>
+          </div>
+        </section>
+        {status !== "open" && (
+          <p className="lobby-status">
+            {status === "connecting" || status === "reconnecting"
+              ? "Соединение с сервером…"
+              : "Нет связи с сервером. Обновите страницу."}
+          </p>
+        )}
+      </main>
+    );
+  }
+
+  if (view === "queue") {
+    return (
+      <main className="lobby page">
+        <div className="screen-bar">
+          <button className="text-button" onClick={handleQueueCancel}>
+            ← Отмена
+          </button>
+          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+        </div>
+        <section className="lobby-wait">
+          <span className="spinner big" aria-hidden="true" />
+          <div className="eyebrow">ПОИСК СОПЕРНИКА</div>
+          <h2>
+            {queueSeconds} сек <small>/ 45</small>
+          </h2>
+            <p>
+              Ищем игрока с временем <b>{formatTimeControl(queueTc)}</b>. Через 45 секунд
+              предложим партию с ботом.
+            </p>
+          <button className="cancel-turn" onClick={handleQueueCancel}>
+            Выйти из очереди
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  if (!room) {
+    return (
+      <main className="lobby page">
+        <div className="screen-bar">
+          <button className="text-button" onClick={onExit}>
+            ← В меню
+          </button>
+        </div>
+        <section className="lobby-wait">
+          <span className="spinner big" aria-hidden="true" />
+          <p>Подключение…</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (view === "waiting") {
+    return (
+      <main className="lobby page">
+        <div className="screen-bar">
+          <button className="text-button" onClick={onExit}>
+            ← Выйти
+          </button>
+          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+        </div>
+        <section className="lobby-wait">
+          <span className="spinner big" aria-hidden="true" />
+          <div className="eyebrow">КОМНАТА СОЗДАНА</div>
+          <h2 className="room-code" aria-label={`Код комнаты ${room.code}`}>
+            {room.code}
+          </h2>
+          <div className="lobby-links">
+            <code>{room.webLink}</code>
+            <button className="text-button" onClick={copyLink}>
+              {copied ? "✓ Скопировано" : "Скопировать"}
+            </button>
+            <button className="text-button" onClick={shareLink}>
+              Поделиться
+            </button>
+          </div>
+          <p className="lobby-note">
+            Отправьте код или ссылку другу. Ожидаем второго игрока…
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  if (view === "army") {
+    return (
+      <div className="lobby-army-wrap">
+        <div className="army-phase-bar">
+          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          <b>Выбор армии вслепую</b>
+          <span className={secondsLeft <= 10 ? "army-timer danger" : "army-timer"}>
+            {secondsLeft} с
+          </span>
+          <span className="lobby-note small-note">
+            Если не успеете — сервер возьмёт пресет «Классика»
+          </span>
+        </div>
+        {armyError && <div className="lobby-error bar">{armyError}</div>}
+        <Builder
+          armies={builderArmies}
+          limit={limit}
+          side={myColor}
+          lockSide
+          setSide={() => {}}
+          setLimit={setLimit}
+          setArmy={(color, units) => {
+            if (color === myColor) setMyArmy(units);
+          }}
+          start={submitArmy}
+        />
+        <div className="army-submit-bar">
+          <button className="text-button" onClick={onExit}>
+            ← Выйти из комнаты
+          </button>
+          <button className="primary" onClick={submitArmy} disabled={armySubmitted}>
+            {armySubmitted ? "Армия отправлена…" : "Отправить армию"} <span>↗</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // reveal-wait | reveal
+  return (
+    <main className="lobby page">
+      <div className="screen-bar">
+        <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+      </div>
+      <section className={`lobby-wait reveal-wait ${view === "reveal" ? "revealed" : ""}`}>
+        {view === "reveal" && revealed ? (
+          <>
+            <div className="eyebrow">АРМИИ РАСКРЫТЫ</div>
+            <div className="reveal-armies">
+              {(["white", "black"] as const).map((color) => (
+                <div key={color} className={`reveal-side ${color}`}>
+                  <div className="eyebrow muted">{color === "white" ? "ЯНТАРЬ" : "ЦИАН"}</div>
+                  <div className="reveal-units">
+                    {revealed[color].map((u, i) => (
+                      <span key={`${u.square}-${i}`} title={`${u.type} · ${u.square}`}>
+                        <Glyph type={u.type} color={color} />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <h2>Партия начинается…</h2>
+          </>
+        ) : (
+          <>
+            <span className="spinner big" aria-hidden="true" />
+            <div className="eyebrow">ARMY SUBMITTED</div>
+            <h2>Ждём армию соперника</h2>
+            <p className="lobby-note">
+              Раскрытие произойдёт, когда обе стороны отправят армии (или через
+              60 секунд — тогда возьмём пресет).
+            </p>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+/** Очистка сессии при выходе из лобби в меню. */
+export function leaveLobby(client: ArsenalClient): void {
+  client.close();
+  clearOnlineSession();
+}
