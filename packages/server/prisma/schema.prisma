@@ -1,0 +1,41 @@
+// Схема Postgres для «Арсенала» (этап 4).
+// Хранятся ТОЛЬКО пользователи и завершённые партии (реплеи).
+// Игровой цикл в БД не ходит: запись — асинхронная, при game_over.
+//
+// Генерация клиента: npm run prisma:generate -w @arsenal/server
+// (нужен DATABASE_URL; без сгенерированного клиента сервер работает in-memory).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id
+  email     String?  @unique
+  nickname  String
+  createdAt DateTime @default(now())
+
+  gamesWhite Game[] @relation("WhiteGames")
+  gamesBlack Game[] @relation("BlackGames")
+}
+
+model Game {
+  id             String   @id
+  whiteId        String
+  white          User     @relation("WhiteGames", fields: [whiteId], references: [id])
+  blackId        String
+  black          User     @relation("BlackGames", fields: [blackId], references: [id])
+  /// "white" | "black" | "draw"
+  result         String
+  /// checkmate | stalemate | draw_repetition | draw_sixty | draw_limit | draw_agreement | resignation | timeout | disconnect
+  reason         String
+  /// { turns: Turn[], finalState: string | null } — детерминированный реплей.
+  replay         Json
+  catalogVersion String
+  createdAt      DateTime @default(now())
+}
