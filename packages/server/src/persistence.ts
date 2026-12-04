@@ -9,6 +9,8 @@ export interface FinishedGameInfo {
   catalogVersion: string | null;
   /** Все ходы партии (касты + перемещения) — детерминированный реплей. */
   replay: unknown[];
+  /** Стартовая позиция (этап 5): нужна для пошагового воспроизведения. */
+  initialStateJson?: string | null;
   finalStateJson: string | null;
   names: { white: string; black: string };
 }
@@ -180,6 +182,7 @@ export function createPersistence(
             reason: info.reason,
             replay: {
               turns: info.replay,
+              initialState: info.initialStateJson ?? null,
               finalState: info.finalStateJson,
             },
             catalogVersion: info.catalogVersion ?? "unknown",

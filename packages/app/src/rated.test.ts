@@ -4,7 +4,7 @@ import { applyTurn, createGame, serialize } from "@arsenal/rules-engine";
 import type { Turn } from "@arsenal/rules-engine";
 import { appReducer, initialAppState } from "./App";
 import { buildChartPoints } from "./Profile";
-import { parseReplay, reasonLabel } from "./ReplayViewer";
+import { buildReplayStates, parseReplay, reasonLabel } from "./ReplayViewer";
 import { formatDaysLeft } from "./SeasonBanner";
 import { makePreset } from "./data";
 
@@ -168,6 +168,52 @@ describe("Реплей: разбор и воспроизведение", () => {
       if (result.ok) replayState = result.state;
     }
     expect(serialize(replayState)).toBe(replay.finalState);
+  });
+
+  it("buildReplayStates пересобирает каждую позицию по ходам", () => {
+    // Собираем настоящую партию и «дамп» в формате сервера: initialState + turns.
+    const armies = { white: makePreset("Классика", "white"), black: makePreset("Классика", "black") };
+    const start = createGame(armies, { weightLimit: 36 });
+    const turns: Turn[] = [];
+    let state = start;
+    for (let i = 0; i < 4; i++) {
+      const turn = enumerateLegalTurns(state, 1)[0];
+      if (!turn) break;
+      const result = applyTurn(state, turn);
+      if (!result.ok) break;
+      turns.push({ casts: turn.casts, move: turn.move });
+      state = result.state;
+    }
+    const replay = parseReplay({ turns, initialState: serialize(start), finalState: serialize(state) });
+    expect(replay.initialState).toBeTruthy();
+    const states = buildReplayStates(replay);
+    expect(states).toHaveLength(turns.length + 1);
+    expect(serialize(states[0]!)).toBe(serialize(start));
+    expect(serialize(states[states.length - 1]!)).toBe(serialize(state));
+    for (let i = 1; i < states.length; i++) {
+      expect(states[i]!.turn).not.toBe(undefined);
+    }
+  });
+
+  it("buildReplayStates без стартовой позиции отдаёт финальную (старые записи)", () => {
+    const armies = { white: makePreset("Классика", "white"), black: makePreset("Классика", "black") };
+    const start = createGame(armies, { weightLimit: 36 });
+    const states = buildReplayStates(parseReplay({ turns: [], finalState: serialize(start) }));
+    expect(states).toHaveLength(1);
+    expect(serialize(states[0]!)).toBe(serialize(start));
+    expect(buildReplayStates(parseReplay({ turns: [] }))).toHaveLength(0);
+  });
+
+  it("битый ход в середине реплея не роняет вьюер", () => {
+    const armies = { white: makePreset("Классика", "white"), black: makePreset("Классика", "black") };
+    const start = createGame(armies, { weightLimit: 36 });
+    const states = buildReplayStates(
+      parseReplay({
+        turns: [{ casts: [], move: { pieceId: "не-существует", to: "e4" } }],
+        initialState: serialize(start),
+      }),
+    );
+    expect(states).toHaveLength(1);
   });
 
   it("reasonLabel переводит причины завершения", () => {

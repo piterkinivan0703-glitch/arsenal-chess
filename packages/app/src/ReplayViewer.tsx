@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { deserialize } from "@arsenal/rules-engine";
+import { applyTurn, deserialize } from "@arsenal/rules-engine";
 import type { Color, GameState, Turn } from "@arsenal/rules-engine";
 import { squares } from "./data";
 import Glyph from "./Glyph";
@@ -17,12 +17,15 @@ import Glyph from "./Glyph";
 
 export interface ReplayDump {
   turns?: unknown;
+  /** Стартовая позиция (этап 5+); у старых записей её может не быть. */
+  initialState?: string | null;
   finalState?: string | null;
   catalogVersion?: string;
 }
 
 export interface ReplayData {
   turns: Turn[];
+  initialState: string | null;
   finalState: string | null;
   catalogVersion: string | null;
 }
@@ -42,9 +45,45 @@ export function parseReplay(dump: unknown): ReplayData {
         ? (dump as ReplayDump)
         : {};
   const turns = Array.isArray(obj.turns) ? (obj.turns as Turn[]) : [];
-  const finalState =
-    typeof obj.finalState === "string" && obj.finalState.length > 0 ? obj.finalState : null;
-  return { turns, finalState, catalogVersion: obj.catalogVersion ?? null };
+  const stateJson = (value: unknown): string | null =>
+    typeof value === "string" && value.length > 0 ? value : null;
+  return {
+    turns,
+    initialState: stateJson(obj.initialState),
+    finalState: stateJson(obj.finalState),
+    catalogVersion: obj.catalogVersion ?? null,
+  };
+}
+
+/**
+ * Позиции партии: [стартовая, после 1-го хода, …]. Пересчитываются движком
+ * (applyTurn) от initialState — реплей детерминирован, случайности нет.
+ * Если стартовой позиции нет (старые записи), но есть финал, показываем
+ * единственную позицию — финальную.
+ */
+export function buildReplayStates(data: ReplayData): GameState[] {
+  const parse = (json: string | null): GameState | null => {
+    if (!json) return null;
+    try {
+      return deserialize(json);
+    } catch {
+      return null;
+    }
+  };
+  const start = parse(data.initialState);
+  if (!start) {
+    const final = parse(data.finalState);
+    return final ? [final] : [];
+  }
+  const states: GameState[] = [start];
+  let current = start;
+  for (const turn of data.turns) {
+    const result = applyTurn(current, turn);
+    if (!result.ok) break;
+    current = result.state;
+    states.push(current);
+  }
+  return states;
 }
 
 interface Props {
@@ -79,16 +118,10 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
 
-  // «Позиции» для вьюера: показываем конечную позицию и подсвечиваем ход,
-  // который привёл к ней. Полная реконструкция доступна, когда finalState есть.
-  const finalState = useMemo<GameState | null>(() => {
-    if (!replay.finalState) return null;
-    try {
-      return deserialize(replay.finalState);
-    } catch {
-      return null;
-    }
-  }, [replay.finalState]);
+  // Позиции по шагам: пересобираются движком из стартовой позиции.
+  const states = useMemo(() => buildReplayStates(replay), [replay]);
+  const lastIndex = states.length - 1;
+  const position = states[Math.min(index, lastIndex)] ?? null;
 
   const steps = useMemo<ReplayStep[]>(() => {
     const out: ReplayStep[] = [];
@@ -107,6 +140,9 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
 
   const total = Math.max(steps.length, 0);
 
+  // Шаг = номер хода; если стартовой позиции нет, шаг не меняет картинку.
+  const stepPositions = states.length === total + 1;
+
   useEffect(() => {
     if (!playing || total === 0) return;
     const id = window.setInterval(() => {
@@ -122,13 +158,16 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
   }, [playing, speed, total]);
 
   useEffect(() => {
-    if (!replay.finalState && replay.turns.length > 0) {
-      onToast("Полное состояние партии не сохранено: реплей показывает только список ходов");
+    if (replay.turns.length > 0 && states.length <= 1) {
+      onToast("Позиции партии не сохранены: доступен только список ходов");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const currentMove = index > 0 ? replay.turns[index - 1] : null;
+  // Откуда ушла фигура — по предыдущей позиции (доска read-only, без мутаций).
+  const fromSquare =
+    currentMove && stepPositions ? states[index - 1]?.pieces.find((p) => p.id === currentMove.move.pieceId)?.square : null;
 
   return (
     <main className="replay page">
@@ -158,12 +197,14 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
             </div>
             <div className="board game-board replay-board" aria-label="Доска реплея (только просмотр)">
               {squares.map((sq, i) => {
-                const occupant = finalState?.pieces.find((p) => p.square === sq);
-                const isMoved = currentMove && (currentMove.move.to === sq || currentMove.move.pieceId === occupant?.id);
+                const occupant = position?.pieces.find((p) => p.square === sq);
+                const movedTo = currentMove && currentMove.move.to === sq && stepPositions;
+                const isFrom = fromSquare === sq;
+                const isMoved = movedTo || isFrom;
                 return (
                   <div
                     key={sq}
-                    className={`square ${(Math.floor(i / 8) + i % 8) % 2 ? "dark" : "light"} ${isMoved ? "last-square" : ""}`}
+                    className={`square ${(Math.floor(i / 8) + i % 8) % 2 ? "dark" : "light"} ${isMoved ? "last-square" : ""} ${movedTo ? "arrival-square" : ""}`}
                     aria-label={sq}
                   >
                     {occupant && (
@@ -183,8 +224,8 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
             </div>
           </div>
           <p className="board-hint">
-            <span>ⓘ</span> Просмотр без возможности ходить: доска отображает финальную позицию,
-            ход-указатель — текущий шаг воспроизведения.
+            <span>ⓘ</span> Просмотр без возможности ходить: доска показывает позицию текущего шага,
+            подсвечена клетка последнего перехода.
           </p>
         </section>
 
@@ -194,6 +235,9 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
             <h2>
               Шаг {index} <small>/ {total}</small>
             </h2>
+            {!stepPositions && states.length > 0 ? (
+              <p className="small-note">Позиции не сохранены — показана финальная доска.</p>
+            ) : null}
             <div className="replay-controls">
               <button className="text-button" onClick={() => setIndex(0)} disabled={index === 0} aria-label="В начало">
                 ⏮

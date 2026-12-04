@@ -118,6 +118,11 @@ export class Room {
   armies: Armies | null = null;
   clock: GameClock | null = null;
   replay: Turn[] = [];
+  /**
+   * Этап 5: позиция на старте партии. Вместе с finalState даёт ReplayViewer
+   * возможность пошагового воспроизведения (движок детерминирован).
+   */
+  initialState: GameState | null = null;
   limit: number;
   timeControl: TimeControl;
   readonly slots: { white: RoomSlot | null; black: RoomSlot | null };
@@ -341,6 +346,7 @@ export class Room {
     }
     this.armies = armies;
     this.state = state;
+    this.initialState = state;
     this.replay = [];
     this.clock = new GameClock(this.timeControl, now);
     this.lastClockSync = now;
@@ -758,6 +764,7 @@ export class Room {
         reason,
         catalogVersion: this.state?.catalogVersion ?? null,
         replay: this.replay,
+        initialStateJson: this.initialState ? JSON.stringify(this.initialState) : null,
         finalStateJson: this.state ? JSON.stringify(this.state) : null,
       });
       this.lastRatedOutcome = outcome ?? null;
@@ -788,6 +795,7 @@ export class Room {
       reason,
       catalogVersion: this.state?.catalogVersion ?? null,
       replay: this.replay,
+      initialStateJson: this.initialState ? JSON.stringify(this.initialState) : null,
       finalStateJson: this.state ? JSON.stringify(this.state) : null,
       names: {
         white: this.slots.white?.name ?? "—",

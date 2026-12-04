@@ -50,6 +50,7 @@ export interface RatedGameInput {
   reason: string;
   catalogVersion: string | null;
   replay: unknown[];
+  initialStateJson?: string | null;
   finalStateJson: string | null;
 }
 
@@ -106,6 +107,7 @@ interface StoredRatedGame {
   blackAfter: number;
   catalogVersion: string;
   replay: unknown[];
+  initialStateJson: string | null;
   finalStateJson: string | null;
 }
 
@@ -230,6 +232,7 @@ export class RatingService {
       blackAfter: pair.black.rating,
       catalogVersion: input.catalogVersion ?? "unknown",
       replay: input.replay,
+      initialStateJson: input.initialStateJson ?? null,
       finalStateJson: input.finalStateJson,
     };
     this.games.push(stored);
@@ -245,7 +248,11 @@ export class RatingService {
       blackRatingBefore: stored.blackBefore,
       whiteRatingAfter: stored.whiteAfter,
       blackRatingAfter: stored.blackAfter,
-      replay: { turns: input.replay, finalState: input.finalStateJson },
+      replay: {
+        turns: input.replay,
+        initialState: stored.initialStateJson,
+        finalState: input.finalStateJson,
+      },
       catalogVersion: stored.catalogVersion,
       seasonId: this.season.id,
       createdAt: stored.createdAt,
@@ -300,7 +307,7 @@ export class RatingService {
         ratingBefore: before,
         ratingAfter: after,
         ratingDelta: after - before,
-        replay: { turns: g.replay, finalState: g.finalStateJson },
+        replay: { turns: g.replay, initialState: g.initialStateJson, finalState: g.finalStateJson },
       });
     }
     return rows;

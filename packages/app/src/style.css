@@ -286,3 +286,4 @@
   .history-rating{display:none}
   .history-row .text-button{grid-area:button;justify-self:end}
 }
+.replay-board .arrival-square{box-shadow:inset 0 0 0 2px #e5ad55aa}
