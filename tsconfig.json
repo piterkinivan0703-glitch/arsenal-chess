@@ -17,7 +17,7 @@
       "path": "packages/cosmetics"
     },
     {
-      "path": "packages/server"
+      "path": "packages/worker"
     },
     {
       "path": "packages/app"

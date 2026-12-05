@@ -1,0 +1,27 @@
+{
+  "name": "@arsenal/worker",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker + Durable Objects + D1 для «Арсенала» (Этап 7)",
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply arsenal-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply arsenal-db --remote"
+  },
+  "dependencies": {
+    "@arsenal/bot": "*",
+    "@arsenal/catalog": "*",
+    "@arsenal/cosmetics": "*",
+    "@arsenal/rating": "*",
+    "@arsenal/rules-engine": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.12.21",
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "wrangler": "4.72.0"
+  }
+}
