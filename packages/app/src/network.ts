@@ -234,12 +234,13 @@ export interface RoomJoinOptions {
 // ————————————————————————————————————————————————
 
 /**
- * По умолчанию — тот же хост, путь /ws (vite проксирует его на сервер в
- * разработке; на проде reverse-proxy должен делать то же). Переопределение:
- * localStorage.serverUrl или ?server=wss://host:port/ws.
+ * По умолчанию — VITE_WS_URL (для Cloudflare Pages → wss://<worker>.workers.dev/ws)
+ * или тот же хост, путь /ws (vite проксирует его на wrangler dev в разработке).
+ * Переопределение: localStorage.serverUrl или ?server=wss://host:port/ws.
  */
 export function defaultServerUrl(): string {
-  if (typeof window === "undefined") return "ws://localhost:8787/ws";
+  const envUrl = import.meta.env?.VITE_WS_URL;
+  if (typeof window === "undefined") return envUrl || "ws://localhost:8787/ws";
   try {
     const override = window.localStorage.getItem("serverUrl");
     if (override) return override;
@@ -253,6 +254,7 @@ export function defaultServerUrl(): string {
   } catch {
     /* нет location — node/тесты */
   }
+  if (envUrl) return envUrl;
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
   return `${proto}://${window.location.host}/ws`;
 }

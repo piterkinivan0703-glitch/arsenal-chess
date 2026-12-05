@@ -5,15 +5,22 @@
   "type": "module",
   "description": "Шахматы-конструктор «Арсенал»: игровой движок + каталог фигур (MVP, чистая логика)",
   "workspaces": [
-    "packages/*"
+    "packages/app",
+    "packages/bot",
+    "packages/catalog",
+    "packages/cosmetics",
+    "packages/rating",
+    "packages/rules-engine",
+    "packages/worker"
   ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b",
     "build": "tsc -b && npm run build -w @arsenal/app",
     "dev": "npm run dev -w @arsenal/app",
-    "dev:server": "npm run dev -w @arsenal/server",
-    "start:server": "npm run build -w @arsenal/server && npm run start -w @arsenal/server",
+    "dev:worker": "npm run dev -w @arsenal/worker",
+    "dev:server": "npm run dev -w @arsenal/worker",
+    "deploy:worker": "npm run deploy -w @arsenal/worker",
     "mobile:sync": "npm run build && npm run cap:sync -w @arsenal/app",
     "mobile:android": "npm run mobile:sync && npm run cap:android -w @arsenal/app",
     "mobile:ios": "npm run mobile:sync && npm run cap:ios -w @arsenal/app",

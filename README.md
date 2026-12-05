@@ -1,172 +1,131 @@
-# Арсенал — шахматы-конструктор (Этап 5: рейтинг Glicko-2)
+# Арсенал — шахматы-конструктор (Этап 7: Cloudflare Workers + D1 + Pages)
 
 Пошаговая детерминированная игра 1 на 1 на доске 8×8: игроки собирают армии
 из фигур со способностями, победа — мат командиру. Полная информация,
 случайности в партиях нет.
 
-Этап 5 добавляет рейтинговый режим, параллельный casual: Glicko-2
-(пакет `@arsenal/rating`), лиги, сезонный лидерборд, профиль с историей и
-реплеями, отдельную `rated_queue` (±200 → ±400 → ±600, фолбэк на бота master,
-штраф поиска), сезоны с мягким сбросом и админ-API по `ADMIN_KEY`.
-Casual-матчмейкинг, комнаты для друзей, движок и каталог не изменены.
-Подробности — `docs/RATING.md`.
+На этапе 7 сервер перенесён на **Cloudflare Workers + Durable Objects (SQLite +
+WebSocket Hibernation) + D1 + Cloudflare Pages** для бесплатного постоянного
+хостинга без привязки банковской карты:
+
+- **HTTP-роутер Worker** (`packages/worker`): `GET /healthz`,
+  `GET /api/leaderboard`, `POST|GET /admin/*` (по `ADMIN_KEY`), всё остальное —
+  WebSocket-апгрейд (`/ws` и `/ws/room/:code`).
+- **`RoomDO`**: 1 комната = 1 SQLite-backed Durable Object с WebSocket
+  Hibernation API (`acceptWebSocket`), будильниками (`alarm`) вместо `setTimeout`
+  (таймер армии, серверные часы, бот, грейс 60 с, TTL) и сериализацией в
+  `ctx.storage`.
+- **`MatchmakingQueueDO`**: отдельные экземпляры `casual` и `rated`
+  (`±200 → ±400 → ±600 → bot`, 45 с), будильник для тиков окна и таймаутов.
+- **`SessionDO`**: удержание клиентского `/ws`-сокета с WebSocket Hibernation,
+  HMAC reconnect-токены через Web Crypto API, профили, лидерборд и косметика.
+- **D1 (`arsenal-db`)**: таблицы `User`, `Game`, `Season`, `RatedGame`,
+  `CosmeticItem`, `UserCosmetic`; запись партий и пересчёт рейтинга вынесены
+  в `ctx.waitUntil` и не блокируют игровой цикл.
+- **Фронтенд на Cloudflare Pages** (`packages/app`): сборка `dist` с поддержкой
+  `VITE_WS_URL=wss://<worker>.workers.dev/ws`.
 
 ## Структура
 
 - `packages/catalog` — данные фигур MVP (JSON + TS-типы + ручной валидатор),
-  версия каталога `2.0-mvp`. Фигуры и способности — данные, не код: новая
-  фигура = новая запись каталога + тесты, без переписывания движка.
-- `packages/rules-engine` — движок: генерация ходов и кастов, угрозы/шах,
-  мат/пат, мана и кулдауны, атомарный ход, ничьи (троекратное повторение,
-  60 полуходов), сериализация, реплей-хеш, события хода. Чистый TypeScript,
-  НОЛЬ runtime-зависимостей, состояние иммутабельно.
-- `packages/bot` — ИИ: единая оценка позиции + 5 уровней (случайный с
-  предпочтением взятий, жадный, minimax 3, alpha-beta 4 с упорядочиванием,
-  итеративное углубление до 5). Ходы генерирует движок, поэтому мана, КД,
-  заморозка и лимит двух кастов учитываются автоматически.
-- `packages/app` — React-интерфейс: главное меню, конструктор армии, хотсит,
-  партия с ботом (Web Worker, индикатор «Бот думает…»), настройки и
-  интерактивное обучение (8 шагов, spotlight + валидаторы движка),
-  онлайн-лобби и онлайн-партия (WebSocket-клиент, deep link, таймер армии).
-- `packages/rating` — Glicko-2 с нуля (без зависимостей): `newPlayer`,
-  `updateRatings`, калибровка 10 партий, лиги Бронза→Мастер, рейтинговые
-  периоды, сезонный мягкий сброс. 50 тестов.
-- `packages/server` — онлайн-сервер (Node + `ws`, без фреймворков): комнаты
-  по коду, сервер-авторитет на движке, серверные часы, матчмейкинг casual,
-  reconnect-токены, in-memory хранилище + опциональный Postgres (Prisma)
-  для пользователей, завершённых партий (реплеи), сезонов и рейтинга
-  (`RatedGame`), админ-API по `ADMIN_KEY`.
-- `docs/RULES.md` — полная спецификация игры.
-- `docs/RATING.md` — рейтинг: Glicko-2, лиги, очередь, сезоны, админка.
-- `docs/STAGE5-REPORT.md` — отчёт этапа 5: дерево файлов, запуск,
-  SQL-миграция, чеклист ручной проверки рейтинга.
-- `docs/DECISIONS.md` — журнал принятых решений по неоднозначным правилам
-  (D1–D33).
+  версия каталога `2.0-mvp`.
+- `packages/rules-engine` — чистый TypeScript-движок без runtime-зависимостей.
+- `packages/bot` — ИИ: 5 уровней (`novice` … `grandmaster`).
+- `packages/rating` — Glicko-2 (без зависимостей), калибровка 10 партий,
+  лиги, сезонный мягкий сброс.
+- `packages/cosmetics` — каталог косметики, экономика и слияние аккаунтов.
+- `packages/app` — React-интерфейс (Vite → `dist`, поддержка `VITE_WS_URL`,
+  прокси `/ws` на `localhost:8787` в dev).
+- `packages/worker` — Cloudflare Worker + Durable Objects + D1 + миграции
+  (`migrations/0001_initial.sql`) + тесты на Miniflare (`@cloudflare/vitest-pool-workers`).
+- `packages/server` — legacy Node + `ws` + Prisma сервер (оставлен как
+  справочник, исключён из root `workspaces` и `tsconfig.json`).
+- `docs/RULES.md`, `docs/RATING.md`, `docs/DECISIONS.md` — спецификации.
 
-## Запуск
+## Запуск и тесты
 
 Требуется Node 20+.
 
 ```bash
 npm install
-npm run typecheck   # строгая проверка типов (strict + noUncheckedIndexedAccess)
-npm test            # все тесты (Vitest), включая фаззинг и серверные тесты
-npm run build       # сборка типов/проектов + vite build
+npm run typecheck   # строгая проверка типов (tsc -b)
+npm test            # все тесты (Vitest), включая Miniflare-тесты Worker + DO + D1
+npm run build       # сборка типов/проектов + vite build (packages/app/dist)
 
 # локальный онлайн (два терминала):
-npm run dev:server  # WS-сервер: ws://localhost:8787/ws (+ GET /healthz)
-npm run dev         # интерфейс: http://localhost:5173 (vite проксирует /ws на сервер)
+npm run db:migrate:local -w @arsenal/worker   # применить D1-миграцию локально
+npm run dev:worker                            # Worker + DO + D1 на ws://localhost:8787/ws
+npm run dev                                   # Vite UI на http://localhost:5173
 ```
 
-Полный прогон тестов занимает ~50 секунд (большая часть — фаззинг).
+### Переменные и секреты Worker (`packages/worker/wrangler.toml`)
 
-### Онлайн-сервер: переменные окружения
-
-| Переменная | По умолчанию | Смысл |
+| Переменная / секрет | По умолчанию | Смысл |
 | --- | --- | --- |
-| `PORT` | `8787` | HTTP/WS порт |
-| `HOST` | `0.0.0.0` | адрес бинда |
-| `DATABASE_URL` | — (in-memory) | Postgres для пользователей и реплеев; без неё БД выключена |
-| `JWT_SECRET` | dev-значение | HMAC-секрет reconnect-токенов; на проде обязателен свой |
-| `ALLOWED_ORIGINS` | — (все) | список origin через запятую; пустой = не проверять |
-| `ADMIN_KEY` | — (админка выключена) | ключ админ-API рейтинга (`/admin/*`) |
-| `SEASON_AUTO_ROLLOVER` | `1` | авто-переход сезона по `endDate` (раз в 2 месяца) |
-| `RATED_MATCH_TIMEOUT_MS` | `45000` | таймаут поиска rated до бота |
+| `DB` | binding `arsenal-db` | база Cloudflare D1 |
+| `JWT_SECRET` | dev-значение (обязателен в prod) | секрет HMAC-SHA256 для reconnect-токенов (Web Crypto) |
+| `ADMIN_KEY` | — (админка отключена, 404) | ключ админ-API (`/admin/*`) |
+| `ALLOWED_ORIGINS` | — (все) | список разрешённых Origin через запятую |
+| `SEASON_AUTO_ROLLOVER` | `1` | авто-переход сезона по `endDate` |
+| `RATED_MATCH_TIMEOUT_MS` | `45000` | таймаут rated-поиска до бота `master` |
+| `MATCH_TIMEOUT_MS` | `45000` | таймаут casual-поиска до бота |
+| `RECONNECT_GRACE_MS` | `60000` | грейс-период при обрыве связи |
+| `ARMY_PHASE_MS` | `60000` | таймер фазы расстановки армии |
+| `CLOCK_SYNC_MS` | `5000` | интервал `clock_sync` во время партии |
 
-Игровой цикл никогда не ждёт БД: запись завершённой партии — fire-and-forget.
+Фронтенд (`packages/app`): `VITE_WS_URL=wss://<worker>.workers.dev/ws`
+задаётся при сборке для Cloudflare Pages (можно также переопределять через
+`localStorage.serverUrl` или `?server=wss://…`).
 
-### Миграции Prisma (этап 5)
+## Деплой на Cloudflare (Free Tier, без карты)
 
-```bash
-cd packages/server
-DATABASE_URL="postgresql://…" npm run prisma:migrate   # dev: создать/применить
-DATABASE_URL="postgresql://…" npm run prisma:deploy    # prod: применить
-npm run prisma:generate                                # клиент
-```
-
-Схема: `packages/server/prisma/schema.prisma`. Миграции применяются по порядку:
-
-- `prisma/migrations/20261101000000_stage4_base/migration.sql` — база этапа 4
-  (`User`, `Game`; до этого миграций не было — таблицы создавал `prisma db push`);
-- `prisma/migrations/20261204090000_stage5_rating/migration.sql` — рейтинг
-  (новые поля `User`, `Season`, `RatedGame`, индексы, FK).
-
-Обе миграции проверены на реальном Postgres-движке: применяются на чистой базе,
-старые пользователи получают дефолты (1500 / 350 / 0.06), FK и JSONB-награда
-работают.
-
-### Рейтинг: быстрый старт
+Используются `new_sqlite_classes` для Durable Objects (доступны на Free-плане
+без привязки карты) + D1 + Cloudflare Pages.
 
 ```bash
-ADMIN_KEY=dev-admin npm run dev:server   # ws://localhost:8787/ws + /admin/*
-npm run dev                              # http://localhost:5173
-# в двух браузерах: «Рейтинг» → поиск → партия 5+3 → дельты в финале
-curl -X POST localhost:8787/admin/season/create \
-  -H 'X-Admin-Key: dev-admin' -H 'content-type: application/json' \
-  -d '{"name":"Сезон 2: Весна 2026","durationDays":60}'
+# 1. Авторизация в Cloudflare
+npx wrangler login
+
+# 2. Создать D1-базу и прописать её database_id в packages/worker/wrangler.toml
+npx wrangler d1 create arsenal-db
+
+# 3. Применить SQL-миграцию к удалённой D1
+npm run db:migrate:remote -w @arsenal/worker
+
+# 4. Задать секреты Worker (обязательно JWT_SECRET, опционально ADMIN_KEY и ALLOWED_ORIGINS)
+npx wrangler secret put JWT_SECRET --config packages/worker/wrangler.toml
+npx wrangler secret put ADMIN_KEY --config packages/worker/wrangler.toml
+npx wrangler secret put ALLOWED_ORIGINS --config packages/worker/wrangler.toml
+
+# 5. Задеплоить Worker (выдаст https://arsenal-worker.<subdomain>.workers.dev)
+npm run deploy:worker
+
+# 6. Собрать и задеплоить фронтенд на Cloudflare Pages
+VITE_WS_URL="wss://arsenal-worker.<subdomain>.workers.dev/ws" npm run build -w @arsenal/app
+npx wrangler pages project create arsenal-chess --production-branch main
+npx wrangler pages deploy packages/app/dist --project-name arsenal-chess
 ```
 
-### Docker
+## Live smoke test (`workers.dev`)
 
-```bash
-docker compose up --build      # сервер (порт 8787) + Postgres 16
-# или отдельный образ сервера:
-docker build -t arsenal-server .
-docker run -p 8787:8787 -e JWT_SECRET=… arsenal-server
-```
+1. Проверить HTTP-эндпоинты:
+   - `curl https://arsenal-worker.<subdomain>.workers.dev/healthz` → `{"ok":true,...}`
+   - `curl https://arsenal-worker.<subdomain>.workers.dev/api/leaderboard` → `{"ok":true,"top":[...],"season":{...}}`
+2. Открыть задеплоенный сайт на `*.pages.dev` в двух браузерах (обычный + инкогнито).
+3. Клиент A: «Игра с друзьями» → «Создать комнату» (`room_ready` с 6-значным кодом).
+4. Клиент B: «Войти по коду» → ввод кода (`room_ready` обоим).
+5. Оба отправляют армии → одновременное `army_reveal` + `state_snapshot`.
+6. Сделать по ходу белых и чёрных → `state_snapshot` синхронизируется обоим.
+7. Закрыть вкладку A и открыть снова → `reconnect` по токену из `localStorage.onlineSession` → партия продолжается с сохранением позиции и часов.
+8. В «Рейтинг» сыграть партию / сдаться → в финале приходят дельты Glicko-2, запись появляется в `/api/leaderboard` и профиле.
 
-### Деплой (Fly.io / Railway)
+## Бесплатные лимиты Cloudflare (Free Tier) и запас прочности
 
-**Fly.io:**
-
-```bash
-fly launch --no-deploy          # подхватит Dockerfile (multi-stage, target run)
-fly secrets set JWT_SECRET="$(openssl rand -hex 32)" \
-               ALLOWED_ORIGINS="https://arsenal.app"
-fly deploy
-# Postgres: fly postgres create → fly postgres attach → DATABASE_URL проставится сам
-```
-
-**Railway:**
-
-1. New Project → Deploy from GitHub repo.
-2. Railway соберёт по `Dockerfile` (stage `run`), порт `8787` определится сам.
-3. Variables: `JWT_SECRET`, `ALLOWED_ORIGINS`; плагин Postgres проставит `DATABASE_URL`.
-4. Миграции: `npx prisma migrate deploy` (одноразово, после первого деплоя).
-
-### Ручная проверка онлайна (чеклист)
-
-1. Два браузера (или обычный + инкогнито) открыть `http://localhost:5173`.
-2. «Игра с друзьями» → «Создать комнату»: появится 6-значный код и ссылка
-   `arsenal://join?code=…` / `https://arsenal.app/join/…`.
-3. Во втором браузере ввести код (или открыть ссылку) → «Войти».
-4. Обе стороны получают фазу выбора армии с таймером 60 с; отправить армии.
-5. Одновременное раскрытие (`army_reveal`) → снимок состояния → игра.
-6. Ход/способность/сдача — всё летит через WS; состояние только из
-   `state_snapshot`; точка связи в углу зелёная.
-7. Двойной клик по ходу — применяется один раз (дедупликация seq на сервере).
-8. Закрыть вклад на 30 с → вернуться: реконнект по токену, партия продолжается
-   (оверлей «Переподключение…» с грацией 60 с на стороне сервера).
-9. Дождаться мата → модалка финала → «Реванш» (обе стороны подтверждают).
-10. Матчмейкинг: «Найти соперника» в двух окнах → матч по (время, лимит);
-    в одном окне > 45 с → тост и комната с ботом (`bot_game`).
-
-### Как это устроено (кратко)
-
-- Клиент отправляет только намерения (`move`, `ability`, `resign`, …);
-  легальность решает сервер через `applyTurn`/`listMoves`/`listCasts` движка.
-  Состояние в браузере — всегда копия последнего `state_snapshot`.
-- Каждый ход несёт монотонный `seq`; повтор (`seq <= lastSeq`) молча
-  игнорируется — двойной тап не даёт двух ходов.
-- Часы серверные: тик раз в секунду, `clock_sync` каждые 5 с и после каждого
-  хода; флаг → техническое поражение.
-- Реконнект: `room_ready`/`reconnected` несут `token` (HMAC от roomId+color);
-  клиент хранит `roomId+token` в localStorage и восстанавливает сессию
-  после перезагрузки. Обрыв связи → авто-реконнект 1с, 2с, 4с… (макс. 30с)
-  и heartbeat: пинг каждые 15 с, тишина 30 с = соединение потеряно.
-- Если игрок не вернулся за 60 с — техническое поражение (`disconnect`);
-  если партия не могла быть восстановлена после падения сервера — она
-  аннулируется без рейтинга (рейтинга пока нет), оба клиента уведомляются.
+- **Workers**: 100 000 запросов/день, до 10 мс CPU на запрос. WS-фреймы внутри открытого сокета DO считаются эффективнее благодаря WebSocket Hibernation.
+- **Durable Objects (SQLite)**: 100 000 запросов/день (чтения/записи в DO), 400 000 GB-s/месяц. Благодаря `acceptWebSocket` (hibernation) спящие между ходами комнаты и сессии **не потребляют GB-s**.
+- **D1**: 5 000 000 чтений строк/день, 100 000 записей строк/день, 5 ГБ хранилища (все партии, рейтинги, сезоны, косметика).
+- **Cloudflare Pages**: неограниченный трафик и 500 сборок/месяц.
+- **Когда хватает**: до ~500–2 000 активных партий в день (ограничивающий фактор — суточная квота 100k DO-запросов / 100k D1-записей; на один матч из ~40 ходов уходит ~90–150 DO-событий и ~5–10 записей в D1). При росте нагрузки достаточно включить платный Workers Paid ($5/мес).
 
 ## Бот
 

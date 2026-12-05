@@ -1,0 +1,467 @@
+import { DurableObject } from "cloudflare:workers";
+import type { Color } from "@arsenal/rules-engine";
+import {
+  clampWeightLimit,
+  normalizeTimeControl,
+  parseEnv,
+  type WorkerConfig,
+} from "../config";
+import { D1Store } from "../d1";
+import type { Env } from "../env";
+import { anonPlayerId } from "../playerId";
+import {
+  parseClientMessageJson,
+  type ClientMessage,
+  type LeaderboardMsg,
+  type ServerMessage,
+} from "../protocol";
+
+interface RoomBinding {
+  roomId: string;
+  color: Color;
+}
+
+interface AttachmentState {
+  binding: RoomBinding | null;
+  playerId: string | null;
+}
+
+function defaultName(color: Color): string {
+  return color === "white" ? "Янтарь" : "Циан";
+}
+
+function randomCode(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100_000 + (arr[0]! % 900_000));
+}
+
+/**
+ * SessionDO: один инстанс на клиентское WebSocket-соединение (/ws).
+ *
+ * - Терминирует WebSocket через Hibernation API (ctx.acceptWebSocket + webSocketMessage),
+ *   чтобы не расходовать GB-s в idle.
+ * - Маршрутизирует сообщения клиента в RoomDO, MatchmakingQueueDO (casual/rated) и D1Store.
+ * - Получает асинхронные доставки от RoomDO и MatchmakingQueueDO через deliverBatch / attachAndDeliver.
+ */
+export class SessionDO extends DurableObject<Env> {
+  private cfg: WorkerConfig;
+  private store: D1Store;
+  private binding: RoomBinding | null = null;
+  private playerId: string | null = null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.cfg = parseEnv(env);
+    this.store = new D1Store(env.DB);
+    void this.ctx.blockConcurrencyWhile(async () => {
+      const savedBinding = await this.ctx.storage.get<RoomBinding | null>("binding");
+      const savedPlayerId = await this.ctx.storage.get<string | null>("playerId");
+      this.binding = savedBinding ?? null;
+      this.playerId = savedPlayerId ?? null;
+    });
+  }
+
+  private sessionId(): string {
+    return this.ctx.id.toString();
+  }
+
+  private async setBinding(binding: RoomBinding | null): Promise<void> {
+    this.binding = binding;
+    if (binding) {
+      await this.ctx.storage.put("binding", binding);
+    } else {
+      await this.ctx.storage.delete("binding");
+    }
+    this.syncAttachments();
+  }
+
+  private async setPlayerId(playerId: string | null): Promise<void> {
+    this.playerId = playerId;
+    if (playerId) {
+      await this.ctx.storage.put("playerId", playerId);
+    } else {
+      await this.ctx.storage.delete("playerId");
+    }
+    this.syncAttachments();
+  }
+
+  private syncAttachments(): void {
+    const att: AttachmentState = { binding: this.binding, playerId: this.playerId };
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.serializeAttachment(att);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private sendRawToSockets(payloads: string[]): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      for (const p of payloads) {
+        try {
+          ws.send(p);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  private sendMsg(ws: WebSocket, msg: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // ignore
+    }
+  }
+
+  private sendError(ws: WebSocket, code: string, message: string): void {
+    this.sendMsg(ws, { type: "error", code, message });
+  }
+
+  // ——————————————————————————————
+  // RPC для RoomDO и MatchmakingQueueDO
+  // ——————————————————————————————
+
+  async deliverBatch(payloads: string[]): Promise<void> {
+    if (payloads.length === 0) return;
+    this.sendRawToSockets(payloads);
+  }
+
+  async attachAndDeliver(
+    roomId: string,
+    color: Color,
+    payloads: string[],
+  ): Promise<void> {
+    await this.setBinding({ roomId, color });
+    this.sendRawToSockets(payloads);
+  }
+
+  async closeConnection(): Promise<void> {
+    await this.setBinding(null);
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(1000, "closed");
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // ——————————————————————————————
+  // WebSocket Upgrade + Hibernation handlers
+  // ——————————————————————————————
+
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected WebSocket", { status: 426 });
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ binding: this.binding, playerId: this.playerId });
+
+    // Как в wsServer.ts: при подключении сразу шлём текущий сезон.
+    const season = await this.store.ensureSeason(this.cfg.seasonAutoRollover);
+    this.sendMsg(server, {
+      type: "season_state",
+      season: { ...season },
+      reward: null,
+    });
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const att = ws.deserializeAttachment() as AttachmentState | null;
+    if (!this.binding && att?.binding) this.binding = att.binding;
+    if (!this.playerId && att?.playerId) this.playerId = att.playerId;
+
+    const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
+    const parsed = parseClientMessageJson(raw);
+    if (!parsed.ok) {
+      this.sendError(ws, parsed.code, parsed.message);
+      return;
+    }
+
+    const msg = parsed.msg;
+    switch (msg.type) {
+      case "ping":
+        this.sendMsg(ws, { type: "pong", t: Date.now() });
+        return;
+
+      case "reconnect":
+        await this.handleReconnect(ws, msg);
+        return;
+
+      case "room_create":
+        await this.handleRoomCreate(ws, msg);
+        return;
+
+      case "room_join":
+        await this.handleRoomJoin(ws, msg);
+        return;
+
+      case "queue_join":
+        await this.handleQueueJoin(ws, msg);
+        return;
+
+      case "rated_queue_join":
+        await this.handleRatedQueueJoin(ws, msg);
+        return;
+
+      case "queue_cancel":
+        await this.handleQueueCancel(ws);
+        return;
+
+      case "profile_request":
+      case "rating_history_request": {
+        const profile = await this.store.getProfileMsg(
+          msg.playerId,
+          this.cfg.seasonAutoRollover,
+        );
+        this.sendMsg(ws, profile);
+        return;
+      }
+
+      case "leaderboard_request": {
+        const lb = await this.buildLeaderboardMsg(msg.seasonId, this.playerId);
+        this.sendMsg(ws, lb);
+        return;
+      }
+
+      case "cosmetics_sync": {
+        const account = await this.store.syncCosmetics(msg.playerId, msg);
+        this.sendMsg(ws, { type: "cosmetics", ...account });
+        return;
+      }
+
+      case "account_delete": {
+        await Promise.all([
+          this.store.deletePlayerData(msg.playerId),
+          this.cancelBothQueues(false),
+        ]);
+        if (this.playerId === msg.playerId) await this.setPlayerId(null);
+        this.sendMsg(ws, { type: "account_deleted", playerId: msg.playerId });
+        return;
+      }
+
+      default:
+        await this.handleGameMessage(ws, msg);
+    }
+  }
+
+  override async webSocketClose(): Promise<void> {
+    await this.cancelBothQueues(false);
+    if (this.binding) {
+      try {
+        const roomStub = this.env.ROOM_DO.get(this.env.ROOM_DO.idFromName(this.binding.roomId));
+        await roomStub.disconnectPlayer(this.sessionId(), this.binding.color);
+      } catch {
+        // ignore
+      }
+      await this.setBinding(null);
+    }
+  }
+
+  override async webSocketError(): Promise<void> {
+    await this.webSocketClose();
+  }
+
+  // ——————————————————————————————
+  // Обработчики команд
+  // ——————————————————————————————
+
+  private async cancelBothQueues(notify: boolean): Promise<string[]> {
+    const casualStub = this.env.MATCHMAKING_DO.get(this.env.MATCHMAKING_DO.idFromName("casual"));
+    const ratedStub = this.env.MATCHMAKING_DO.get(this.env.MATCHMAKING_DO.idFromName("rated"));
+    const [m1, m2] = await Promise.all([
+      casualStub.cancel(this.sessionId(), "casual", notify).catch(() => [] as string[]),
+      ratedStub.cancel(this.sessionId(), "rated", notify).catch(() => [] as string[]),
+    ]);
+    return [...m1, ...m2];
+  }
+
+  private async handleRoomCreate(
+    ws: WebSocket,
+    msg: Extract<ClientMessage, { type: "room_create" }>,
+  ): Promise<void> {
+    if (this.binding) {
+      this.sendError(ws, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
+      return;
+    }
+    await this.cancelBothQueues(false);
+
+    const timeControl = normalizeTimeControl(msg.timeControl);
+    const limit = clampWeightLimit(msg.limit, this.cfg.defaultWeightLimit);
+    const side = msg.side;
+    const name = msg.nickname ?? defaultName(side ?? "white");
+
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const code = randomCode();
+      const stub = this.env.ROOM_DO.get(this.env.ROOM_DO.idFromName(code));
+      const res = await stub.createRoom({
+        code,
+        mode: "casual",
+        side,
+        timeControl,
+        limit,
+        creator: { name, socketId: this.sessionId() },
+        army: msg.army,
+        armyLimit: msg.limit,
+      });
+      if (!res.ok) {
+        if (res.code === "CODE_TAKEN") continue;
+        this.sendError(ws, res.code, res.message);
+        return;
+      }
+      await this.setBinding({ roomId: code, color: res.color });
+      this.sendRawToSockets(res.messages);
+      return;
+    }
+    this.sendError(ws, "INTERNAL", "Не удалось выделить код комнаты, попробуйте ещё раз.");
+  }
+
+  private async handleRoomJoin(
+    ws: WebSocket,
+    msg: Extract<ClientMessage, { type: "room_join" }>,
+  ): Promise<void> {
+    if (this.binding) {
+      this.sendError(ws, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
+      return;
+    }
+    await this.cancelBothQueues(false);
+
+    const stub = this.env.ROOM_DO.get(this.env.ROOM_DO.idFromName(msg.code));
+    const res = await stub.joinRoom({
+      socketId: this.sessionId(),
+      name: msg.nickname ?? "Игрок",
+      hasNickname: Boolean(msg.nickname),
+      side: msg.side,
+      army: msg.army,
+      armyLimit: msg.limit,
+    });
+    if (!res.ok) {
+      this.sendError(ws, res.code, res.message);
+      return;
+    }
+    await this.setBinding({ roomId: res.roomId, color: res.color });
+    this.sendRawToSockets(res.messages);
+  }
+
+  private async handleReconnect(
+    ws: WebSocket,
+    msg: Extract<ClientMessage, { type: "reconnect" }>,
+  ): Promise<void> {
+    if (this.binding) {
+      this.sendError(ws, "ALREADY_IN_ROOM", "Соединение уже привязано к комнате.");
+      return;
+    }
+    const stub = this.env.ROOM_DO.get(this.env.ROOM_DO.idFromName(msg.roomId));
+    const res = await stub.reconnectPlayer(this.sessionId(), msg.token);
+    if (!res.ok) {
+      this.sendError(ws, res.code, res.message);
+      return;
+    }
+    await this.setBinding({ roomId: msg.roomId, color: res.color });
+    this.sendRawToSockets(res.messages);
+  }
+
+  private async handleQueueJoin(
+    ws: WebSocket,
+    msg: Extract<ClientMessage, { type: "queue_join" }>,
+  ): Promise<void> {
+    if (this.binding) {
+      this.sendError(ws, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
+      return;
+    }
+    const timeControl = normalizeTimeControl(msg.timeControl);
+    const limit = clampWeightLimit(msg.limit, this.cfg.defaultWeightLimit);
+    const casualStub = this.env.MATCHMAKING_DO.get(this.env.MATCHMAKING_DO.idFromName("casual"));
+    const res = await casualStub.joinCasual(this.sessionId(), {
+      timeControl,
+      limit,
+      name: msg.nickname ?? defaultName("white"),
+    });
+    if (res.binding) await this.setBinding(res.binding);
+    this.sendRawToSockets(res.messages);
+  }
+
+  private async handleRatedQueueJoin(
+    ws: WebSocket,
+    msg: Extract<ClientMessage, { type: "rated_queue_join" }>,
+  ): Promise<void> {
+    if (this.binding) {
+      this.sendError(ws, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
+      return;
+    }
+    const nickname = msg.nickname ?? defaultName("white");
+    const playerId = msg.playerId ?? anonPlayerId(nickname);
+    await this.setPlayerId(playerId);
+
+    const [profile, season] = await Promise.all([
+      this.store.ensureProfile(playerId, nickname),
+      this.store.ensureSeason(this.cfg.seasonAutoRollover),
+    ]);
+    const casualStub = this.env.MATCHMAKING_DO.get(this.env.MATCHMAKING_DO.idFromName("casual"));
+    await casualStub.cancel(this.sessionId(), "casual", false).catch(() => {});
+
+    const ratedStub = this.env.MATCHMAKING_DO.get(this.env.MATCHMAKING_DO.idFromName("rated"));
+    const res = await ratedStub.joinRated(this.sessionId(), {
+      playerId,
+      name: nickname,
+      rating: profile.rating,
+      ratingDeviation: profile.ratingDeviation,
+      seasonId: season.id,
+    });
+    if (res.binding) await this.setBinding(res.binding);
+    this.sendRawToSockets(res.messages);
+  }
+
+  private async handleQueueCancel(_ws: WebSocket): Promise<void> {
+    const msgs = await this.cancelBothQueues(true);
+    this.sendRawToSockets(msgs);
+  }
+
+  private async handleGameMessage(ws: WebSocket, msg: ClientMessage): Promise<void> {
+    if (!this.binding) {
+      this.sendError(ws, "NO_ROOM", "Сначала создайте комнату или войдите по коду.");
+      return;
+    }
+    const stub = this.env.ROOM_DO.get(this.env.ROOM_DO.idFromName(this.binding.roomId));
+    const res = await stub.handleGameAction(this.sessionId(), this.binding.color, msg);
+    if (res.error?.code === "ROOM_NOT_FOUND") {
+      await this.setBinding(null);
+    }
+    this.sendRawToSockets(res.callerMessages);
+  }
+
+  private async buildLeaderboardMsg(
+    seasonId: string | undefined,
+    playerId: string | null,
+  ): Promise<LeaderboardMsg> {
+    const { season, top } = await this.store.getLeaderboard(
+      seasonId,
+      100,
+      this.cfg.seasonAutoRollover,
+    );
+    const [me, friends] = playerId
+      ? await Promise.all([
+          this.store.getLeaderboardRowForPlayer(playerId),
+          this.store.getFriendsFromRecentGames(playerId),
+        ])
+      : [null, []];
+
+    return {
+      type: "leaderboard",
+      season: { id: season.id, name: season.name, endDate: season.endDate },
+      top,
+      friends,
+      me,
+      meRank: me?.rank ?? null,
+    };
+  }
+}
