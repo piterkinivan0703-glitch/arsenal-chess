@@ -32,6 +32,7 @@ import {
 } from "./ratingQueue";
 import type { RatedQueueEntry } from "./ratingQueue";
 import { RatingService, scoreForColor } from "./ratingService";
+import { CosmeticsService } from "./cosmeticsService";
 
 /**
  * WebSocket-сервер «Арсенала»: один процесс, один сервер, комнаты в памяти.
@@ -62,6 +63,8 @@ export interface StartedServer {
   matchmaker: Matchmaker;
   /** Этап 5: рейтинги, сезоны, история (в памяти + write-behind). */
   ratings: RatingService;
+  /** Этап 6: золото, покупки и экипировка (в памяти + write-behind). */
+  cosmetics: CosmeticsService;
   ratedQueue: RatedQueue;
   persistence: Persistence;
   close(): Promise<void>;
@@ -144,6 +147,8 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
   // —————————————————————————————————----------------
 
   const ratings = new RatingService({ now: () => Date.now() });
+  const cosmetics = new CosmeticsService();
+  cosmetics.onSave = (account) => persistence.saveCosmetics(account);
   ratings.onSeasonChanged = (season) => persistence.saveSeason(season);
   // После сезонного сброса сохраняем рейтинги/награды всех игроков.
   ratings.onSeasonReset = (players, rewards) => {
@@ -460,6 +465,23 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
       case "leaderboard_request":
         send(conn, leaderboardMsg(msg.seasonId, conn.playerId ?? null));
         return;
+      case "cosmetics_sync": {
+        // Офлайн-прогресс + серверная копия: max золота, union покупок.
+        const account = cosmetics.sync(msg.playerId, msg);
+        send(conn, { type: "cosmetics", ...account });
+        return;
+      }
+      case "account_delete": {
+        // Apple/Google: удаляем User и ВСЕ связанные данные.
+        cosmetics.remove(msg.playerId);
+        ratings.removePlayer(msg.playerId);
+        matchmaker.removeEntry(conn.id, false);
+        ratedQueue.remove(conn.id, false);
+        persistence.deletePlayerData(msg.playerId);
+        if (conn.playerId === msg.playerId) conn.playerId = null;
+        send(conn, { type: "account_deleted", playerId: msg.playerId });
+        return;
+      }
       default:
         handleGameMessage(conn, msg);
     }
@@ -837,5 +859,5 @@ export async function startServer(opts: StartOptions = {}): Promise<StartedServe
     log("[arsenal-server] остановлен");
   };
 
-  return { url, port, manager, matchmaker, ratings, ratedQueue, persistence, close };
+  return { url, port, manager, matchmaker, ratings, cosmetics, ratedQueue, persistence, close };
 }

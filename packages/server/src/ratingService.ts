@@ -210,6 +210,18 @@ export class RatingService {
     return [...this.players.keys()].map((id) => this.profile(id));
   }
 
+  /**
+   * Этап 6: удаление аккаунта — убираем профиль и всю историю партий игрока
+   * из памяти. Postgres чистит persistence.deletePlayerData.
+   */
+  removePlayer(playerId: string): void {
+    this.players.delete(playerId);
+    for (let i = this.games.length - 1; i >= 0; i--) {
+      const game = this.games[i]!;
+      if (game.whiteId === playerId || game.blackId === playerId) this.games.splice(i, 1);
+    }
+  }
+
   // ——————————————————————————————
   // Рейтинговая партия
   // ——————————————————————————————

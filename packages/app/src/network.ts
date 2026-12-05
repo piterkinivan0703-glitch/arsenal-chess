@@ -7,6 +7,7 @@ import type {
   GameState,
 } from "@arsenal/rules-engine";
 import type { BotLevel } from "@arsenal/bot";
+import type { CosmeticAccount, CosmeticType, Equipped } from "@arsenal/cosmetics";
 
 /**
  * WebSocket-клиент «Арсенала» для онлайн-режима.
@@ -191,7 +192,17 @@ export type ServerMessage =
       type: "season_state";
       season: { id: string; name: string; startDate: string; endDate: string; active: boolean };
       reward: { seasonId: string; league: League; title: string; banner: string } | null;
-    };
+    }
+  | {
+      /** Этап 6: слияние аккаунта косметики (ответ на cosmetics_sync). */
+      type: "cosmetics";
+      playerId: string;
+      gold: number;
+      owned: string[];
+      equipped: Equipped;
+      lastDailyBonus: string | null;
+    }
+  | { type: "account_deleted"; playerId: string };
 
 export type ConnStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
@@ -520,6 +531,25 @@ export class ArsenalClient {
 
   requestRatingHistory(playerId: string): void {
     this.rawSend({ type: "rating_history_request", playerId });
+  }
+
+  // ——— этап 6: косметика ———
+
+  /** Слить локальный earn-only прогресс с серверной копией. */
+  syncCosmetics(account: CosmeticAccount): void {
+    this.rawSend({
+      type: "cosmetics_sync",
+      playerId: account.playerId,
+      gold: account.gold,
+      owned: account.owned,
+      equipped: account.equipped as Partial<Record<CosmeticType, string>>,
+      lastDailyBonus: account.lastDailyBonus,
+    });
+  }
+
+  /** Удалить аккаунт и все связанные данные (требование Apple/Google). */
+  deleteAccount(playerId: string): void {
+    this.rawSend({ type: "account_delete", playerId });
   }
 
   ping(): void {

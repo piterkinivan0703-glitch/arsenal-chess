@@ -1,11 +1,12 @@
-// Схема Postgres для «Арсенала» (этап 5: рейтинг Glicko-2, лиги, сезоны).
-// Хранятся ТОЛЬКО пользователи и завершённые партии (реплеи).
+// Схема Postgres для «Арсенала» (этап 6: рейтинг, сезоны, косметика).
+// Хранятся пользователи, завершённые партии (реплеи), сезоны и косметика.
+// Косметика не влияет на геймплей и не продаётся за реальные деньги.
 // Игровой цикл в БД не ходит: запись — асинхронная (write-behind).
 //
 // Генерация клиента: npm run prisma:generate -w @arsenal/server
 // (нужен DATABASE_URL; без сгенерированного клиента сервер работает in-memory).
 //
-// Миграция этапа 5: prisma/migrations/20261204090000_stage5_rating/migration.sql
+// Миграции: 20261204090000_stage5_rating, 20261205000000_stage6_cosmetics.
 
 generator client {
   provider = "prisma-client-js"
@@ -39,10 +40,16 @@ model User {
   /// Косметическая награда за прошлый сезон: { league, title, banner, seasonId }.
   seasonReward     Json?
 
-  gamesWhite      Game[]      @relation("WhiteGames")
-  gamesBlack      Game[]      @relation("BlackGames")
-  ratedWhite      RatedGame[] @relation("RatedWhite")
-  ratedBlack      RatedGame[] @relation("RatedBlack")
+  /// Этап 6: «золото» — earn-only валюта косметики (старт 100).
+  gold             Int       @default(100)
+  /// Дата последнего ежедневного бонуса (+20, раз в UTC-день).
+  lastDailyBonus   DateTime?
+
+  gamesWhite      Game[]         @relation("WhiteGames")
+  gamesBlack      Game[]         @relation("BlackGames")
+  ratedWhite      RatedGame[]    @relation("RatedWhite")
+  ratedBlack      RatedGame[]    @relation("RatedBlack")
+  cosmetics       UserCosmetic[]
 }
 
 model Game {
@@ -98,4 +105,35 @@ model RatedGame {
   @@index([whiteId, createdAt])
   @@index([blackId, createdAt])
   @@index([result])
+}
+
+/// Косметический предмет (этап 6). Каталог статичен; строки создаются миграцией.
+/// Поля не влияют на геймплей: только внешний вид.
+model CosmeticItem {
+  id      String @id
+  /// board_skin | figure_skin | capture_effect | emoji_pack
+  type    String
+  name    String
+  /// Цена в «золоте» (earn-only, 50..300).
+  price   Int
+  /// common | rare | epic | legendary
+  rarity  String
+
+  ownedBy UserCosmetic[]
+
+  @@index([type])
+}
+
+/// Купленная/экипированная косметика игрока.
+model UserCosmetic {
+  id       String       @id @default(cuid())
+  userId   String
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId   String
+  item     CosmeticItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  equipped Boolean      @default(false)
+
+  @@unique([userId, itemId])
+  @@index([userId])
+  @@index([itemId])
 }

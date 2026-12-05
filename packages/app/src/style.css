@@ -312,3 +312,80 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 @media(display-mode:standalone){
   .header{border-bottom-color:#22262a}
 }
+
+/* ═══ Этап 6: косметика (коллекция, скины, эффекты) ═══════════════════════ */
+.menu-wallet{display:inline-flex;align-items:center;gap:7px;margin-top:14px;background:#20231f;border:1px solid #4a4232;padding:7px 12px;color:#e8bd7a;font-size:12px}
+.menu-wallet>span{font-size:15px}
+.menu-wallet b{font:600 15px Unbounded,sans-serif;color:#f1f1eb}
+.menu-wallet small{color:#a9ad9f;font-size:10px;letter-spacing:.04em}
+.menu-card.collection-card{background:#221f1c;border-color:#5d4a2f}
+.menu-card.collection-card .menu-icon{color:#e5ad55;font-size:25px}
+.collection-page{padding-bottom:60px}
+.wallet-bar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;background:#191c1a;border:1px solid #3c4038;padding:14px 18px;margin-bottom:22px}
+.wallet-balance{display:flex;align-items:center;gap:10px;min-width:120px}
+.wallet-balance>span:last-child{display:flex;flex-direction:column;gap:2px}
+.wallet-balance small{font-size:8px;letter-spacing:.16em;color:#868984}
+.wallet-balance b{font:600 22px Unbounded,sans-serif;color:#f0c37e}
+.wallet-coin{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#3a3120;border:1px solid #7a6237;color:#f0c37e;font-size:20px}
+.wallet-note{flex:1;min-width:220px;margin:0;font-size:11px;line-height:1.7;color:#a9ad9f}
+.wallet-daily{min-width:150px;padding:12px 16px;font-size:11px}
+.collection-tabs{display:flex;gap:8px;margin:0 0 20px;flex-wrap:wrap}
+.collection-tabs button{display:inline-flex;align-items:center;gap:8px;background:#1c1e1d;border:1px solid #3a3d39;color:#a9ad9f;padding:10px 14px;font-size:11px;font-weight:700}
+.collection-tabs button small{background:#2a2d27;color:#8f948a;font-size:9px;padding:2px 5px;border-radius:3px}
+.collection-tabs button.active{border-color:#c7a26b;color:#e8bd7a;background:#24261f}
+.collection-tabs button.active small{background:#4a3d27;color:#f0c37e}
+.cosmetic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(238px,1fr));gap:14px}
+.cosmetic-card{display:flex;flex-direction:column;background:#1b1e1c;border:1px solid #343831;border-top:3px solid #4a4f46;overflow:hidden}
+.cosmetic-card.rarity-common{border-top-color:#6f746c}
+.cosmetic-card.rarity-rare{border-top-color:#5b9bd5}
+.cosmetic-card.rarity-epic{border-top-color:#b07ee8}
+.cosmetic-card.rarity-legendary{border-top-color:#e5ad55}
+.cosmetic-card.owned{background:#1e211d}
+.cosmetic-card.equipped{border-color:#c7a26b;box-shadow:0 0 0 1px #c7a26b55,0 10px 30px #0005}
+.cosmetic-preview{display:grid;place-items:center;min-height:132px;background:radial-gradient(ellipse at 50% 20%,#2a2c24 0,transparent 70%),#161817;border-bottom:1px solid #2c302a;padding:14px}
+.cosmetic-body{display:flex;flex-direction:column;gap:6px;padding:14px 15px 16px;flex:1}
+.cosmetic-rarity{align-self:flex-start;font-size:8px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:3px 6px;border:1px solid #3f443b;color:#a9ad9f}
+.cosmetic-rarity.rarity-common{color:#a9ad9f}
+.cosmetic-rarity.rarity-rare{color:#8fc3ea;border-color:#3d566b}
+.cosmetic-rarity.rarity-epic{color:#cbaaf0;border-color:#56436b}
+.cosmetic-rarity.rarity-legendary{color:#f0c37e;border-color:#6b563a}
+.cosmetic-name{font:500 14px Unbounded,sans-serif;color:#f1f1eb}
+.cosmetic-description{color:#93988e;font-size:11px;line-height:1.6;flex:1}
+.cosmetic-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;min-height:40px}
+.cosmetic-action{min-width:0;padding:11px 13px;font-size:11px;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+.cosmetic-action span{float:none;margin:0}
+.cosmetic-status{font-size:11px;font-weight:800;color:#9ed387;letter-spacing:.04em}
+.cosmetic-foot .text-button{color:#c7a26b;font-size:10px;padding:4px}
+.collection-footnote{margin-top:22px;color:#7f857b;font-size:11px;line-height:1.7}
+.board-preview{display:grid;grid-template-columns:repeat(4,26px);grid-template-rows:repeat(4,26px);position:relative;border:1px solid #565a52}
+.board-preview i{display:block}
+.board-preview b{position:absolute;inset:0;display:grid;place-items:center;font-size:29px;text-shadow:0 2px 4px #0008;pointer-events:none}
+.figure-preview{display:flex;align-items:center;gap:6px}
+.figure-preview .glyph{width:54px;height:60px}
+.figure-preview .glyph svg{width:78%;height:78%}
+.effect-preview{position:relative;width:76px;height:76px;display:grid;place-items:center}
+.effect-preview i{display:block;width:28px;height:28px;border-radius:50%;background:#d9b16822;border:2px solid #d9b168;animation:cosmeticEffect 1.8s ease-out infinite}
+.effect-preview.effect-flash i{background:#f4c480;border-color:#f4c480;box-shadow:0 0 22px #f4c48099;animation:cosmeticFlash 1.8s ease-out infinite}
+.effect-preview.effect-wave i{width:14px;height:14px;background:transparent;border-width:3px;animation:cosmeticWave 1.8s ease-out infinite}
+.effect-preview.effect-particles i{background:transparent;border:0;color:#f4c480;font-size:0;box-shadow:-22px -16px 0 -6px #f4c480,20px -20px 0 -7px #f4c480,24px 12px 0 -6px #f4c480,-20px 18px 0 -7px #f4c480,0 26px 0 -6px #f4c480}
+.emoji-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px;font-size:25px;line-height:1}
+@keyframes cosmeticEffect{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}
+@keyframes cosmeticFlash{0%,55%{opacity:.15;transform:scale(.8)}70%{opacity:1;transform:scale(1.1)}100%{opacity:.15;transform:scale(.8)}}
+@keyframes cosmeticWave{0%{transform:scale(.4);opacity:1}100%{transform:scale(2.6);opacity:0}}
+.glyph.skin-neon svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;filter:drop-shadow(0 0 3px currentColor)}
+.glyph.skin-neon b{color:currentColor;text-shadow:0 0 6px currentColor}
+.game-board{--board-light:#60665b;--board-dark:#424b44;--board-accent:#d9b168;--board-border:#565a52;border-color:var(--board-border)}
+.game-board .square.light{background:var(--board-light)}
+.game-board .square.dark{background:var(--board-dark)}
+.game-board .square.last-square:after{background:var(--board-accent);opacity:.16}
+.fx-flash{position:absolute;inset:0;z-index:4;background:#fff;pointer-events:none;animation:captureFlash 420ms ease-out forwards}
+.fx-wave{position:absolute;inset:14%;z-index:4;border:2px solid var(--board-accent,#f0c37e);border-radius:50%;pointer-events:none;animation:captureWave 600ms ease-out forwards}
+@keyframes captureFlash{0%{opacity:.85}100%{opacity:0}}
+@keyframes captureWave{0%{transform:scale(.2);opacity:1}100%{transform:scale(1.7);opacity:0}}
+@media(max-width:520px){
+  .wallet-bar{gap:12px}
+  .wallet-note{order:3;flex-basis:100%}
+  .wallet-daily{min-width:100%}
+  .cosmetic-grid{grid-template-columns:1fr}
+  .cosmetic-preview{min-height:116px}
+}

@@ -1,3 +1,4 @@
+import type { CosmeticAccount } from "@arsenal/cosmetics";
 import type { ServerConfig } from "./config";
 import type { SeasonInfo } from "./ratingService";
 
@@ -59,6 +60,10 @@ export interface Persistence {
   savePlayerRating(snapshot: PlayerRatingSnapshot): void;
   /** Записать сезон (Season). Fire-and-forget. */
   saveSeason(season: SeasonInfo): void;
+  /** Этап 6: сохранить золото, покупки и экипировку (User + UserCosmetic). */
+  saveCosmetics(account: CosmeticAccount): void;
+  /** Этап 6: удалить User и все связанные данные (право на забвение). */
+  deletePlayerData(playerId: string): void;
   close(): Promise<void>;
 }
 
@@ -68,6 +73,8 @@ const noopPersistence: Persistence = {
   recordRatedGame: () => {},
   savePlayerRating: () => {},
   saveSeason: () => {},
+  saveCosmetics: () => {},
+  deletePlayerData: () => {},
   close: async () => {},
 };
 
@@ -96,15 +103,23 @@ export function createPersistence(
     user: {
       upsert(args: unknown): Promise<unknown>;
       updateMany(args: unknown): Promise<unknown>;
+      deleteMany(args: unknown): Promise<unknown>;
     };
     game: {
       create(args: unknown): Promise<unknown>;
+      deleteMany(args: unknown): Promise<unknown>;
     };
     ratedGame: {
       create(args: unknown): Promise<unknown>;
+      deleteMany(args: unknown): Promise<unknown>;
     };
     season: {
       upsert(args: unknown): Promise<unknown>;
+    };
+    userCosmetic: {
+      upsert(args: unknown): Promise<unknown>;
+      updateMany(args: unknown): Promise<unknown>;
+      deleteMany(args: unknown): Promise<unknown>;
     };
   }
 
@@ -261,6 +276,56 @@ export function createPersistence(
           where: { id: season.id },
         });
       }, `[persistence] сезон ${season.id} сохранён (active=${season.active})`);
+    },
+    saveCosmetics(account: CosmeticAccount): void {
+      run(async (db) => {
+        const data = {
+          gold: account.gold,
+          lastDailyBonus: account.lastDailyBonus
+            ? new Date(`${account.lastDailyBonus}T00:00:00.000Z`)
+            : null,
+        };
+        await db.user.upsert({
+          create: { id: account.playerId, nickname: "Игрок", ...data },
+          update: data,
+          where: { id: account.playerId },
+        });
+        // Сначала снимаем экипировку, затем выставляем актуальную.
+        await db.userCosmetic.updateMany({
+          where: { userId: account.playerId },
+          data: { equipped: false },
+        });
+        const equippedIds = new Set(
+          Object.values(account.equipped).filter((id): id is string => typeof id === "string"),
+        );
+        for (const itemId of account.owned) {
+          await db.userCosmetic.upsert({
+            where: { userId_itemId: { userId: account.playerId, itemId } },
+            create: { userId: account.playerId, itemId, equipped: equippedIds.has(itemId) },
+            update: { equipped: equippedIds.has(itemId) },
+          });
+        }
+        await db.userCosmetic.deleteMany({
+          where: {
+            userId: account.playerId,
+            itemId: { notIn: account.owned.length > 0 ? account.owned : ["__none__"] },
+          },
+        });
+      }, `[persistence] косметика ${account.playerId} сохранена (${account.owned.length} предметов)`);
+    },
+    deletePlayerData(playerId: string): void {
+      run(async (db) => {
+        // Сначала зависимые записи (FK Restrict в схеме), затем сам User.
+        // UserCosmetic удаляется каскадом, но дублируем явно — миграции старых БД.
+        await db.ratedGame.deleteMany({
+          where: { OR: [{ whiteId: playerId }, { blackId: playerId }] },
+        });
+        await db.game.deleteMany({
+          where: { OR: [{ whiteId: playerId }, { blackId: playerId }] },
+        });
+        await db.userCosmetic.deleteMany({ where: { userId: playerId } });
+        await db.user.deleteMany({ where: { id: playerId } });
+      }, `[persistence] аккаунт ${playerId} удалён (User + партии + косметика)`);
     },
     async close(): Promise<void> {
       try {

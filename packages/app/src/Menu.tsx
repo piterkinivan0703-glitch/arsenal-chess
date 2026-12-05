@@ -29,8 +29,12 @@ type Props = {
   onRated: () => void;
   onProfile: () => void;
   onLeaderboard: () => void;
+  /** Этап 6: косметический магазин (только золото за игру). */
+  onCollection: () => void;
   rating: RatingSummary | null;
   season: SeasonBannerData | null;
+  /** Баланс «золота» для плашки в меню. */
+  gold: number;
 };
 
 /** Полоса прогресса до следующей лиги (или калибровки). */
@@ -80,8 +84,10 @@ export default function Menu({
   onRated,
   onProfile,
   onLeaderboard,
+  onCollection,
   rating,
   season,
+  gold,
 }: Props) {
   const [picking, setPicking] = useState(false);
 
@@ -101,6 +107,10 @@ export default function Menu({
         <div className="menu-title">
           <span className="eyebrow muted">ВАШ ТИТУЛ</span>
           <b>{title}</b>
+        </div>
+        <div className="menu-wallet" aria-label={`Золото: ${gold}`}>
+          <span aria-hidden="true">◉</span> <b>{gold}</b>
+          <small>золота · только за игру</small>
         </div>
         <div className="menu-rating">
           <LeagueMeter summary={rating} />
@@ -163,6 +173,19 @@ export default function Menu({
           <span className="menu-copy">
             <strong>Рейтинг</strong>
             <small>Glicko-2, лиги и место в сезоне · 5+3</small>
+          </span>
+          <span className="menu-arrow" aria-hidden="true">
+            ↗
+          </span>
+        </button>
+
+        <button className="menu-card collection-card" onClick={onCollection}>
+          <span className="menu-icon" aria-hidden="true">
+            🧰
+          </span>
+          <span className="menu-copy">
+            <strong>Коллекция</strong>
+            <small>Скины за золото · без влияния на игру</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗

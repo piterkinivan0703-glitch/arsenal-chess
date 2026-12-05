@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Cast, Color, GameEvent, GameState, Move } from "@arsenal/rules-engine";
 import { previewCasts } from "@arsenal/rules-engine";
 import Game from "./Game";
@@ -7,6 +7,7 @@ import { ArsenalClient } from "./network";
 import type { ConnStatus, PlayersView, RatingDeltaView, ServerMessage } from "./network";
 import type { OnlineGameMeta } from "./RoomLobby";
 import { clearOnlineSession } from "./storage";
+import type { GameCosmetics, GameOutcome } from "@arsenal/cosmetics";
 import { hapticForGame } from "./native";
 
 /**
@@ -27,9 +28,13 @@ interface Props {
   meta: OnlineGameMeta;
   onExit: () => void;
   onToast: (message: string) => void;
+  /** Этап 6: экипированные скины (только внешний вид). */
+  cosmetics?: GameCosmetics | null;
+  /** Этап 6: награда золотом за завершённую партию. */
+  onGameEnd?: (outcome: GameOutcome) => void;
 }
 
-export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
+export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, onGameEnd }: Props) {
   const [state, setState] = useState<GameState | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [previous, setPrevious] = useState<GameState | null>(null);
@@ -49,6 +54,8 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
   const [casts, setCasts] = useState<Cast[]>([]);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
   const [rematchAsked, setRematchAsked] = useState(false);
+  /** Награда золотом начисляется один раз на партию. */
+  const rewardedRef = useRef(false);
   /** Этап 5: дельты рейтинга из game_over (только rated). */
   const [ratingOutcome, setRatingOutcome] = useState<{
     mine: RatingDeltaView | null;
@@ -109,6 +116,12 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         case "game_over": {
           setEnded({ reason: msg.reason, winner: msg.winner });
           hapticForGame([], true, msg.winner === myColor);
+          if (!rewardedRef.current) {
+            rewardedRef.current = true;
+            onGameEnd?.(
+              msg.winner === null ? "draw" : msg.winner === myColor ? "win" : "loss",
+            );
+          }
           if (msg.ratings || msg.rating) {
             setRatingOutcome({
               mine: msg.rating ?? msg.ratings?.[myColor] ?? null,
@@ -291,6 +304,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
           onToast("Ждём согласия соперника на реванш…");
         }}
         bot={null}
+        cosmetics={cosmetics}
         exitLabel="← Выйти"
         // В rated выходить можно только подтверждённой сдачей: кнопка
         // «Выйти» скрыта, чтобы случайный клик не стоил рейтинга.

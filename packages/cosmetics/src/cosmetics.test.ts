@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COSMETIC_ITEMS,
+  DAILY_BONUS_GOLD,
+  MAX_COSMETIC_PRICE,
+  MIN_COSMETIC_PRICE,
+  STARTING_GOLD,
+  awardGameGold,
+  buyItem,
+  catalogCounts,
+  claimDailyBonus,
+  createAccount,
+  equipItem,
+  equippedOf,
+  gameCosmetics,
+  getCosmeticItem,
+  mergeAccounts,
+  normalizeAccount,
+  owns,
+  unequipItem,
+  utcDay,
+} from './index';
+
+const day = (iso: string): number => new Date(`${iso}T12:00:00Z`).getTime();
+
+describe('каталог косметики', () => {
+  it('содержит все четыре типа в нужном количестве', () => {
+    expect(catalogCounts()).toEqual({
+      board_skin: 3,
+      figure_skin: 2,
+      capture_effect: 3,
+      emoji_pack: 3,
+    });
+  });
+
+  it('цены в границах 50..300 золота', () => {
+    expect(MIN_COSMETIC_PRICE).toBe(50);
+    expect(MAX_COSMETIC_PRICE).toBe(300);
+    for (const item of COSMETIC_ITEMS) {
+      expect(item.price).toBeGreaterThanOrEqual(50);
+      expect(item.price).toBeLessThanOrEqual(300);
+    }
+  });
+
+  it('id уникальны, у каждого предмета есть RU/EN названия', () => {
+    const ids = COSMETIC_ITEMS.map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const item of COSMETIC_ITEMS) {
+      expect(item.name.length).toBeGreaterThan(0);
+      expect(item.nameEn.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('в каждом наборе эмодзи ровно 6 символов', () => {
+    const packs = COSMETIC_ITEMS.filter((item) => item.type === 'emoji_pack');
+    expect(packs.length).toBeGreaterThan(0);
+    for (const pack of packs) expect(pack.emojis).toHaveLength(6);
+  });
+
+  it('доски содержат валидные HEX-палитры', () => {
+    for (const board of COSMETIC_ITEMS.filter((item) => item.type === 'board_skin')) {
+      expect(board.board).toBeDefined();
+      expect(board.board?.light).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(board.board?.dark).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(board.board?.accent).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+});
+
+describe('золото', () => {
+  it('новый игрок получает 100 золота и пустую коллекцию', () => {
+    const account = createAccount('p_test');
+    expect(account.gold).toBe(STARTING_GOLD);
+    expect(account.owned).toEqual([]);
+    expect(account.equipped).toEqual({});
+    expect(account.lastDailyBonus).toBeNull();
+  });
+
+  it('награда за партию: победа +10, поражение +3, ничья +5', () => {
+    const account = createAccount('p_test');
+    expect(awardGameGold(account, 'win').amount).toBe(10);
+    expect(awardGameGold(account, 'win').account.gold).toBe(110);
+    expect(awardGameGold(account, 'loss').amount).toBe(3);
+    expect(awardGameGold(account, 'loss').account.gold).toBe(103);
+    expect(awardGameGold(account, 'draw').amount).toBe(5);
+    expect(awardGameGold(account, 'draw').account.gold).toBe(105);
+  });
+
+  it('ежедневный бонус +20 начисляется один раз в UTC-день', () => {
+    const account = createAccount('p_test');
+    const first = claimDailyBonus(account, day('2026-12-05'));
+    expect(first.amount).toBe(DAILY_BONUS_GOLD);
+    expect(first.account.gold).toBe(120);
+    expect(first.account.lastDailyBonus).toBe('2026-12-05');
+
+    const repeat = claimDailyBonus(first.account, day('2026-12-05'));
+    expect(repeat.amount).toBe(0);
+    expect(repeat.account.gold).toBe(120);
+
+    const tomorrow = claimDailyBonus(first.account, day('2026-12-06'));
+    expect(tomorrow.amount).toBe(20);
+    expect(tomorrow.account.gold).toBe(140);
+    expect(utcDay(day('2026-12-06'))).toBe('2026-12-06');
+  });
+});
+
+describe('покупка и экипировка', () => {
+  it('покупка списывает золото и добавляет предмет в коллекцию', () => {
+    const account = createAccount('p_test');
+    const result = buyItem(account, 'board-graphite');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.account.gold).toBe(50);
+    expect(owns(result.account, 'board-graphite')).toBe(true);
+    expect(account.gold).toBe(100); // старый объект не мутирован
+  });
+
+  it('нельзя купить предмет дороже баланса', () => {
+    const account = createAccount('p_test');
+    const result = buyItem(account, 'board-neon');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe('NOT_ENOUGH_GOLD');
+    expect(result.account.gold).toBe(100);
+  });
+
+  it('нельзя купить предмет дважды или неизвестный предмет', () => {
+    const bought = buyItem(createAccount('p_test'), 'figures-classic');
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    const duplicate = buyItem(bought.account, 'figures-classic');
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) expect(duplicate.code).toBe('ALREADY_OWNED');
+
+    const unknown = buyItem(bought.account, 'board-diamond');
+    expect(unknown.ok).toBe(false);
+    if (!unknown.ok) expect(unknown.code).toBe('UNKNOWN_ITEM');
+  });
+
+  it('экипировать можно только купленный предмет', () => {
+    const account = createAccount('p_test');
+    const notOwned = equipItem(account, 'board-graphite');
+    expect(notOwned.ok).toBe(false);
+    if (!notOwned.ok) expect(notOwned.code).toBe('NOT_OWNED');
+  });
+
+  it('экипировка переключается внутри типа, покупки сохраняются', () => {
+    let account = createAccount('p_test', 500);
+    for (const id of ['board-graphite', 'board-marble', 'board-neon']) {
+      const result = buyItem(account, id);
+      expect(result.ok).toBe(true);
+      if (result.ok) account = result.account;
+    }
+    expect(account.owned).toHaveLength(3);
+
+    const first = equipItem(account, 'board-graphite');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(equippedOf(first.account, 'board_skin')?.id).toBe('board-graphite');
+
+    const second = equipItem(first.account, 'board-neon');
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(equippedOf(second.account, 'board_skin')?.id).toBe('board-neon');
+    expect(second.account.owned).toHaveLength(3);
+
+    const cleared = unequipItem(second.account, 'board_skin');
+    expect(equippedOf(cleared, 'board_skin')).toBeUndefined();
+  });
+
+  it('на 100 стартовых золота можно купить 1–2 предмета', () => {
+    let account = createAccount('p_test');
+    const cheapA = buyItem(account, 'board-graphite');
+    expect(cheapA.ok).toBe(true);
+    if (!cheapA.ok) return;
+    account = cheapA.account;
+    const cheapB = buyItem(account, 'effect-particles');
+    expect(cheapB.ok).toBe(true);
+    if (!cheapB.ok) return;
+    expect(cheapB.account.gold).toBe(0);
+    expect(cheapB.account.owned).toHaveLength(2);
+    const third = buyItem(cheapB.account, 'emoji-classic');
+    expect(third.ok).toBe(false);
+  });
+});
+
+describe('gameCosmetics: применение в партии', () => {
+  it('без косметики — базовые значения', () => {
+    expect(gameCosmetics(null)).toMatchObject({
+      board: null,
+      figures: 'classic',
+      effect: 'particles',
+    });
+  });
+
+  it('экипированные скины попадают в Game', () => {
+    let account = createAccount('p_test', 700);
+    for (const id of ['board-marble', 'figures-neon', 'effect-wave']) {
+      const bought = buyItem(account, id);
+      expect(bought.ok).toBe(true);
+      if (!bought.ok) return;
+      account = bought.account;
+      const equipped = equipItem(account, id);
+      expect(equipped.ok).toBe(true);
+      if (!equipped.ok) return;
+      account = equipped.account;
+    }
+    const view = gameCosmetics(account);
+    expect(view.board).toEqual(getCosmeticItem('board-marble')?.board);
+    expect(view.figures).toBe('neon');
+    expect(view.effect).toBe('wave');
+    expect(view.boardId).toBe('board-marble');
+    expect(view.figureId).toBe('figures-neon');
+    expect(view.effectId).toBe('effect-wave');
+  });
+
+  it('чужая экипировка без владения игнорируется', () => {
+    const raw = {
+      playerId: 'p_test',
+      gold: 100,
+      owned: [],
+      equipped: { board_skin: 'board-neon' },
+      lastDailyBonus: null,
+    };
+    const account = normalizeAccount(raw);
+    expect(account).not.toBeNull();
+    expect(account?.equipped).toEqual({});
+    expect(gameCosmetics(account).board).toBeNull();
+  });
+});
+
+describe('нормализация и слияние аккаунтов', () => {
+  it('нормализация отбрасывает мусор, дубли и неизвестные id', () => {
+    const account = normalizeAccount({
+      playerId: 'p_test',
+      gold: 501.9,
+      owned: ['board-graphite', 'board-graphite', 'board-hacked', 42],
+      equipped: {
+        board_skin: 'board-graphite',
+        figure_skin: 'figures-neon',
+        capture_effect: 'board-graphite',
+      },
+      lastDailyBonus: '2026-12-05',
+    });
+    expect(account).toEqual({
+      playerId: 'p_test',
+      gold: 501,
+      owned: ['board-graphite'],
+      equipped: { board_skin: 'board-graphite' },
+      lastDailyBonus: '2026-12-05',
+    });
+    expect(normalizeAccount(null)).toBeNull();
+    expect(normalizeAccount({ playerId: '' })).toBeNull();
+  });
+
+  it('слияние сохраняет офлайн-прогресс и приоритет локальной экипировки', () => {
+    const server = {
+      ...createAccount('p_test', 40),
+      owned: ['board-graphite', 'figures-classic'],
+      equipped: { board_skin: 'board-graphite' },
+      lastDailyBonus: '2026-12-04',
+    };
+    const local = {
+      ...createAccount('p_test', 120),
+      owned: ['effect-particles', 'board-graphite'],
+      equipped: { board_skin: 'board-graphite', capture_effect: 'effect-particles' },
+      lastDailyBonus: '2026-12-05',
+    };
+    const merged = mergeAccounts(server, local);
+    expect(merged.gold).toBe(120);
+    expect(merged.owned).toEqual(['board-graphite', 'figures-classic', 'effect-particles']);
+    expect(merged.equipped).toEqual({
+      board_skin: 'board-graphite',
+      capture_effect: 'effect-particles',
+    });
+    expect(merged.lastDailyBonus).toBe('2026-12-05');
+  });
+
+  it('золото не уходит в минус и не переполняется', () => {
+    const account = normalizeAccount({ playerId: 'p_test', gold: -500 });
+    expect(account?.gold).toBe(0);
+    const bought = buyItem(createAccount('p_test', 0), 'board-graphite');
+    expect(bought.ok).toBe(false);
+    if (!bought.ok) expect(bought.account.gold).toBe(0);
+    const rich = normalizeAccount({ playerId: 'p_test', gold: Number.MAX_SAFE_INTEGER });
+    expect(rich?.gold).toBeLessThanOrEqual(1_000_000);
+  });
+});

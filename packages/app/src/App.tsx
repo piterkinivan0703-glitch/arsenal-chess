@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { applyTurn, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
 import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } from '@arsenal/rules-engine';
 import { BOT_LEVELS } from '@arsenal/bot';
@@ -13,6 +13,8 @@ import RatedLobby from './RatedLobby';
 import Profile from './Profile';
 import Leaderboard from './Leaderboard';
 import Settings from './Settings';
+import Collection from './Collection';
+import { clearCosmeticAccount, loadCosmeticAccount, saveCosmeticAccount } from './cosmeticsStore';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
@@ -30,6 +32,16 @@ import type { ProfileMsgLike } from './Profile';
 import type { LeaderboardEntryView } from './network';
 import type { SeasonBannerData } from './SeasonBanner';
 import type { League } from '@arsenal/rating';
+import {
+  awardGameGold,
+  buyItem,
+  claimDailyBonus,
+  equipItem,
+  gameCosmetics,
+  mergeAccounts,
+  unequipItem,
+} from '@arsenal/cosmetics';
+import type { CosmeticAccount, CosmeticItem, CosmeticType } from '@arsenal/cosmetics';
 import { DEFAULT_TITLE, TACTICIAN_TITLE, TITLE_KEY, TUTORIAL_KEY, isTutorialCompleted, readTitle, writeFlag } from './storage';
 
 type Screen =
@@ -42,7 +54,9 @@ type Screen =
   /** Этап 5: рейтинговый режим, профиль, лидерборд. */
   | 'rated'
   | 'profile'
-  | 'leaderboard';
+  | 'leaderboard'
+  /** Этап 6: косметический магазин. */
+  | 'collection';
 type Mode = 'hotseat' | 'bot' | 'online';
 
 type State = {
@@ -335,6 +349,17 @@ export default function App() {
   const playerId = playerIdRef.current;
   const nicknameRef = useRef<string>(readNickname());
 
+  // ——— Этап 6: золото и косметика (офлайн-прогресс + sync с сервером) ———
+  const [cosmetics, setCosmetics] = useState<CosmeticAccount>(() => loadCosmeticAccount(playerId));
+  const cosmeticsRef = useRef(cosmetics);
+  cosmeticsRef.current = cosmetics;
+  const applyCosmetics = (next: CosmeticAccount): void => {
+    cosmeticsRef.current = next;
+    saveCosmeticAccount(next);
+    setCosmetics(next);
+    if (client.getStatus() === 'open') client.syncCosmetics(next);
+  };
+
   // Deep link: ?code=XXXXXX и /join/XXXXXX — авто-вход в комнату.
   const deepLinkCode = useMemo(() => {
     const fromQuery = new URLSearchParams(window.location.search).get('code');
@@ -379,6 +404,21 @@ export default function App() {
             league: msg.league,
           },
         });
+      } else if (msg.type === 'cosmetics' && msg.playerId === playerId) {
+        // Серверная копия + офлайн-прогресс: max золота, union покупок.
+        const merged = mergeAccounts(
+          {
+            playerId: msg.playerId,
+            gold: msg.gold,
+            owned: msg.owned,
+            equipped: msg.equipped,
+            lastDailyBonus: msg.lastDailyBonus,
+          },
+          cosmeticsRef.current,
+        );
+        cosmeticsRef.current = merged;
+        saveCosmeticAccount(merged);
+        setCosmetics(merged);
       }
     });
     return off;
@@ -433,6 +473,41 @@ export default function App() {
   useEffect(() => {
     setMuted(s.mute);
   }, [s.mute]);
+
+  // Ежедневный бонус +20: один раз в UTC-день, в том числе офлайн.
+  useEffect(() => {
+    const result = claimDailyBonus(cosmeticsRef.current);
+    if (result.amount > 0) {
+      applyCosmetics(result.account);
+      dispatch({ type: 'toast', value: `Ежедневный бонус: +${result.amount} золота` });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Синхронизация косметики при каждом подключении к серверу.
+  useEffect(() => {
+    const send = () => client.syncCosmetics(cosmeticsRef.current);
+    if (client.getStatus() === 'open') send();
+    const off = client.onStatus((status) => {
+      if (status === 'open') send();
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+
+  // Награда за завершённую офлайн-партию (бот/хотсит): +10 / +3 / +5.
+  const rewardedGameRef = useRef<GameState | null>(null);
+  useEffect(() => {
+    const game = s.game;
+    if (!game || game.status === 'ongoing' || rewardedGameRef.current === game) return;
+    rewardedGameRef.current = game;
+    const myColor = s.mode === 'online' && s.online ? s.online.color : 'white';
+    const outcome = game.winner === null ? 'draw' : game.winner === myColor ? 'win' : 'loss';
+    const result = awardGameGold(cosmeticsRef.current, outcome);
+    applyCosmetics(result.account);
+    dispatch({ type: 'toast', value: `+${result.amount} золота за партию` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.game, s.mode, s.online]);
 
   useEffect(() => {
     if (s.events.length) playEvents(s.events, s.mute);
@@ -582,8 +657,10 @@ export default function App() {
             dispatch({ type: 'viewProfile', value: playerId });
           }}
           onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
+          onCollection={() => dispatch({ type: 'screen', value: 'collection' })}
           rating={s.ratingSummary}
           season={s.season}
+          gold={cosmetics.gold}
         />
       )}
 
@@ -609,6 +686,12 @@ export default function App() {
             clientRef.current.close();
           }}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
+          cosmetics={gameCosmetics(cosmetics)}
+          onGameEnd={(outcome) => {
+            const result = awardGameGold(cosmeticsRef.current, outcome);
+            applyCosmetics(result.account);
+            dispatch({ type: 'toast', value: `+${result.amount} золота за партию` });
+          }}
         />
       )}
 
@@ -641,6 +724,12 @@ export default function App() {
             clientRef.current.close();
           }}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
+          cosmetics={gameCosmetics(cosmetics)}
+          onGameEnd={(outcome) => {
+            const result = awardGameGold(cosmeticsRef.current, outcome);
+            applyCosmetics(result.account);
+            dispatch({ type: 'toast', value: `+${result.amount} золота за партию` });
+          }}
         />
       )}
 
@@ -717,6 +806,44 @@ export default function App() {
               : null
           }
           exitLabel={s.mode === 'bot' ? '← В меню' : '← В конструктор'}
+          cosmetics={gameCosmetics(cosmetics)}
+        />
+      )}
+
+      {s.screen === 'collection' && (
+        <Collection
+          account={cosmetics}
+          onBack={() => dispatch({ type: 'screen', value: 'menu' })}
+          onBuy={(item) => {
+            const result = buyItem(cosmeticsRef.current, item.id);
+            if (result.ok) {
+              applyCosmetics(result.account);
+              dispatch({ type: 'toast', value: `Куплено: ${item.name}` });
+            } else {
+              dispatch({ type: 'toast', value: result.message });
+            }
+          }}
+          onEquip={(item) => {
+            const result = equipItem(cosmeticsRef.current, item.id);
+            if (result.ok) {
+              applyCosmetics(result.account);
+              dispatch({ type: 'toast', value: `Экипировано: ${item.name}` });
+            } else {
+              dispatch({ type: 'toast', value: result.message });
+            }
+          }}
+          onUnequip={(type: CosmeticType) => {
+            applyCosmetics(unequipItem(cosmeticsRef.current, type));
+          }}
+          onClaimDaily={() => {
+            const result = claimDailyBonus(cosmeticsRef.current);
+            if (result.amount > 0) {
+              applyCosmetics(result.account);
+              dispatch({ type: 'toast', value: `Ежедневный бонус: +${result.amount} золота` });
+            } else {
+              dispatch({ type: 'toast', value: 'Бонус на сегодня уже получен' });
+            }
+          }}
         />
       )}
 
