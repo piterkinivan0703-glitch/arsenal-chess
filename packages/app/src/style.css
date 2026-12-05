@@ -389,3 +389,27 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   .cosmetic-grid{grid-template-columns:1fr}
   .cosmetic-preview{min-height:116px}
 }
+
+/* ═══ Этап 6: правовые страницы, настройки, удаление аккаунта ═════════════ */
+.legal-page{max-width:900px}
+.legal-card{background:#1b1e1c;border:1px solid #393d37;padding:26px 28px;display:flex;flex-direction:column;gap:22px}
+.legal-lead{margin:0;color:#e8bd7a;font-size:14px;line-height:1.8;border-left:3px solid #c7a26b;padding-left:16px}
+.legal-section{display:flex;flex-direction:column;gap:9px}
+.legal-section h2{font:500 16px Unbounded,sans-serif;letter-spacing:-.03em;color:#f1f1eb;margin:0}
+.legal-section p{margin:0;color:#b4b8ac;font-size:13px;line-height:1.85}
+.settings-gold{font:600 17px Unbounded,sans-serif;color:#f0c37e}
+.settings-links{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.settings-links .text-button{color:#c7a26b;font-size:11px}
+.settings-row-links{align-items:flex-start}
+.settings-row-danger{border-color:#5a3a35;background:#231a19}
+.settings-row-danger strong{color:#f0b9ae}
+.danger-button{color:#e78b83!important;border:1px solid #6b3d37;padding:9px 12px;font-weight:700}
+.danger-button:hover{background:#3a2421;color:#ffd0c6!important}
+.delete-modal{max-width:520px;border-color:#6b3d37}
+.delete-modal p{color:#b4b8ac;font-size:13px;line-height:1.8;margin:0 0 8px}
+.delete-modal .primary{width:100%;margin-top:8px}
+.delete-error{color:#f0b9ae!important;border:1px solid #6b3d37;background:#2a1d1b;padding:10px 12px}
+@media(max-width:600px){
+  .legal-card{padding:20px 16px}
+  .settings-links{align-items:flex-start}
+}

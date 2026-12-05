@@ -14,6 +14,8 @@ import Profile from './Profile';
 import Leaderboard from './Leaderboard';
 import Settings from './Settings';
 import Collection from './Collection';
+import Legal from './Legal';
+import type { LegalKind } from './Legal';
 import { clearCosmeticAccount, loadCosmeticAccount, saveCosmeticAccount } from './cosmeticsStore';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
@@ -24,6 +26,7 @@ import { ArsenalClient } from './network';
 import {
   ensurePlayerId,
   hasNickname,
+  clearAccountData,
   readNickname,
   readOnlineSession,
   writeNickname,
@@ -55,8 +58,10 @@ type Screen =
   | 'rated'
   | 'profile'
   | 'leaderboard'
-  /** Этап 6: косметический магазин. */
-  | 'collection';
+  /** Этап 6: косметический магазин и правовые страницы. */
+  | 'collection'
+  | 'privacy'
+  | 'terms';
 type Mode = 'hotseat' | 'bot' | 'online';
 
 type State = {
@@ -128,8 +133,17 @@ const presetArmies = (): Armies => ({
   black: makePreset('Классика', 'black'),
 });
 
+/** Прямой заход на /privacy или /terms (требование сторов: публичный URL). */
+function screenFromPath(): Screen | null {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  if (path === '/privacy') return 'privacy';
+  if (path === '/terms') return 'terms';
+  return null;
+}
+
 export const initialAppState: State = {
-  screen: isTutorialCompleted() ? 'menu' : 'tutorial',
+  screen: screenFromPath() ?? (isTutorialCompleted() ? 'menu' : 'tutorial'),
   mode: 'hotseat',
   botLevel: null,
   title: readTitle(),
@@ -358,6 +372,65 @@ export default function App() {
     saveCosmeticAccount(next);
     setCosmetics(next);
     if (client.getStatus() === 'open') client.syncCosmetics(next);
+  };
+
+  /**
+   * Удаление аккаунта: сервер удаляет User + связанные данные, затем чистим
+   * localStorage и перезагружаем приложение под новым игроком.
+   */
+  const deleteAccount = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      let offStatus: (() => void) | null = null;
+      const offMessage = client.onMessage((msg) => {
+        if (msg.type === 'account_deleted' && msg.playerId === playerId) finish(true);
+        else if (msg.type === 'error') finish(false);
+      });
+      const cleanup = (): void => {
+        offMessage();
+        offStatus?.();
+        window.clearTimeout(timer);
+      };
+      const finish = (ok: boolean): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (ok) {
+          clearAccountData();
+          clearCosmeticAccount();
+          dispatch({ type: 'toast', value: 'Аккаунт и все данные удалены' });
+          window.setTimeout(() => window.location.reload(), 900);
+        }
+        resolve(ok);
+      };
+      const send = (): void => client.deleteAccount(playerId);
+      if (client.getStatus() === 'open') send();
+      else {
+        offStatus = client.onStatus((status) => {
+          if (status === 'open') send();
+        });
+        client.connect();
+      }
+      timer = window.setTimeout(() => finish(false), 6000);
+    });
+
+  const openLegal = (kind: LegalKind): void => {
+    try {
+      window.history.pushState({}, '', kind === 'privacy' ? '/privacy' : '/terms');
+    } catch {
+      /* SPA без history API — страница всё равно откроется */
+    }
+    dispatch({ type: 'screen', value: kind });
+  };
+
+  const closeLegal = (): void => {
+    try {
+      window.history.replaceState({}, '', '/');
+    } catch {
+      /* игнорируем */
+    }
+    dispatch({ type: 'screen', value: 'settings' });
   };
 
   // Deep link: ?code=XXXXXX и /join/XXXXXX — авто-вход в комнату.
@@ -851,13 +924,21 @@ export default function App() {
         <Settings
           mute={s.mute}
           title={s.title || DEFAULT_TITLE}
+          gold={cosmetics.gold}
           toggleMute={() => dispatch({ type: 'mute' })}
           onBack={() => dispatch({ type: 'screen', value: 'menu' })}
           onReplayTutorial={() => dispatch({ type: 'screen', value: 'tutorial' })}
+          onPrivacy={() => openLegal('privacy')}
+          onTerms={() => openLegal('terms')}
+          onDeleteAccount={deleteAccount}
         />
       )}
 
       {s.screen === 'tutorial' && <Tutorial onComplete={completeTutorial} onSkip={skipTutorial} />}
+
+      {(s.screen === 'privacy' || s.screen === 'terms') && (
+        <Legal kind={s.screen} onBack={closeLegal} />
+      )}
 
       {s.error && (
         <div role="alert" className="toast" onClick={() => dispatch({ type: 'toast', value: null })}>

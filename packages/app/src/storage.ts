@@ -162,3 +162,27 @@ export function clearOnlineSession(): void {
     /* игнорируем */
   }
 }
+
+// ——— этап 6: удаление аккаунта ———
+
+/** Локальные ключи, которые относятся к аккаунту (не к настройкам устройства). */
+export const ACCOUNT_KEYS = [
+  PLAYER_ID_KEY,
+  NICKNAME_KEY,
+  TITLE_KEY,
+  TUTORIAL_KEY,
+  LAST_ROOM_KEY,
+  LAST_ARMY_KEY,
+  ONLINE_SESSION_KEY,
+] as const;
+
+/** Полная очистка локальных данных игрока перед удалением аккаунта. */
+export function clearAccountData(): void {
+  for (const key of ACCOUNT_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* localStorage недоступен — серверные данные всё равно удалены */
+    }
+  }
+}
