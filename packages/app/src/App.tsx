@@ -16,6 +16,7 @@ import Settings from './Settings';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
+import { hapticForGame } from './native';
 import { makePreset } from './data';
 import { ArsenalClient } from './network';
 import {
@@ -436,6 +437,13 @@ export default function App() {
   useEffect(() => {
     if (s.events.length) playEvents(s.events, s.mute);
   }, [s.events, s.mute]);
+
+  // Этап 6: тактильный отклик в нативной сборке (в браузере — no-op).
+  useEffect(() => {
+    if (!s.events.length) return;
+    const ended = s.events.some((event) => event.type === 'gameEnd');
+    hapticForGame(s.events, ended, ended ? s.game?.winner === 'white' : undefined);
+  }, [s.events, s.game]);
 
   useEffect(() => {
     if (!s.toast) return;

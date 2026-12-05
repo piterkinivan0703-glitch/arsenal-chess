@@ -13,7 +13,11 @@
     "build": "tsc -b && npm run build -w @arsenal/app",
     "dev": "npm run dev -w @arsenal/app",
     "dev:server": "npm run dev -w @arsenal/server",
-    "start:server": "npm run build -w @arsenal/server && npm run start -w @arsenal/server"
+    "start:server": "npm run build -w @arsenal/server && npm run start -w @arsenal/server",
+    "mobile:sync": "npm run build && npm run cap:sync -w @arsenal/app",
+    "mobile:android": "npm run mobile:sync && npm run cap:android -w @arsenal/app",
+    "mobile:ios": "npm run mobile:sync && npm run cap:ios -w @arsenal/app",
+    "assets:generate": "npm run assets:generate -w @arsenal/app"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

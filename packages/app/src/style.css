@@ -289,3 +289,26 @@
 .replay-board .arrival-square{box-shadow:inset 0 0 0 2px #e5ad55aa}
 .season-reward-note{display:flex;flex-direction:column;gap:4px;border-top:1px solid #333831;padding-top:10px;font-size:12px;color:#e8bd7a}
 .season-reward-note .eyebrow{font-size:8px}
+
+/* ═══ Этап 6: safe-area (вырез iPhone / статус-бар Android) ═══════════════ */
+/* env() возвращает 0px в браузере, поэтому веб-версия выглядит как раньше. */
+:root{
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+}
+html{background:#101213}
+body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
+#root{min-height:100dvh;min-height:100vh;padding-bottom:var(--safe-bottom);padding-left:var(--safe-left);padding-right:var(--safe-right)}
+.header{padding-top:var(--safe-top);height:calc(70px + var(--safe-top))}
+.page{padding-left:max(5%,var(--safe-left));padding-right:max(5%,var(--safe-right))}
+.overlay{padding-top:max(18px,var(--safe-top));padding-bottom:max(18px,var(--safe-bottom));padding-left:max(18px,var(--safe-left));padding-right:max(18px,var(--safe-right))}
+.lb-sticky{bottom:calc(14px + var(--safe-bottom))}
+@media(max-width:480px){
+  .header{height:calc(58px + var(--safe-top))}
+  .page{padding-left:max(15px,var(--safe-left));padding-right:max(15px,var(--safe-right));padding-bottom:calc(26px + var(--safe-bottom))}
+}
+@media(display-mode:standalone){
+  .header{border-bottom-color:#22262a}
+}

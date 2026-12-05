@@ -7,6 +7,7 @@ import { ArsenalClient } from "./network";
 import type { ConnStatus, PlayersView, RatingDeltaView, ServerMessage } from "./network";
 import type { OnlineGameMeta } from "./RoomLobby";
 import { clearOnlineSession } from "./storage";
+import { hapticForGame } from "./native";
 
 /**
  * Экран онлайн-партии (часть 2 этапа 4).
@@ -75,6 +76,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
           setClock(msg.clock);
           setClockAt(Date.now());
           setPlayers(msg.players);
+          hapticForGame(msg.events);
           // Снимок отвечает на действие — сбрасываем локальную сборку хода.
           setSelected(null);
           setTargeting(false);
@@ -106,6 +108,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         }
         case "game_over": {
           setEnded({ reason: msg.reason, winner: msg.winner });
+          hapticForGame([], true, msg.winner === myColor);
           if (msg.ratings || msg.rating) {
             setRatingOutcome({
               mine: msg.rating ?? msg.ratings?.[myColor] ?? null,
