@@ -175,4 +175,17 @@ npm run prisma:deploy  -w @arsenal/server   # prod: prisma migrate deploy
 npm run prisma:generate -w @arsenal/server  # клиент
 ```
 
-Миграция — `packages/server/prisma/migrations/20261204090000_stage5_rating/migration.sql`.
+Миграции (по порядку):
+
+1. `packages/server/prisma/migrations/20261101000000_stage4_base/migration.sql` —
+   базовая схема этапа 4: `User`, `Game`. В этапе 4 миграций в репозитории не
+   было (таблицы создавал `prisma db push`), а миграция этапа 5 дописывает
+   колонки в `User`, поэтому на чистой базе она без базы упала бы.
+2. `packages/server/prisma/migrations/20261204090000_stage5_rating/migration.sql` —
+   рейтинг: поля `glickoRating/glickoRD/glickoVolatility/ratedGamesCount/
+   currentLeague/seasonId/lastRatingPeriod/seasonReward`, таблицы `Season` и
+   `RatedGame` с индексами и FK.
+
+Обе миграции прогнаны на реальном Postgres-движке (PGlite): чистая установка,
+апгрейд базы с данными этапа 4 (старые строки получают дефолты 1500/350/0.06),
+каскад FK `RatedGame → User`, JSONB-награда сезона.

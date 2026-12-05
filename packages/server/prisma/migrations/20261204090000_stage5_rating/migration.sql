@@ -50,6 +50,7 @@ CREATE TABLE "RatedGame" (
 );
 
 CREATE INDEX "RatedGame_seasonId_createdAt_idx" ON "RatedGame"("seasonId", "createdAt");
+CREATE INDEX "RatedGame_result_idx" ON "RatedGame"("result");
 CREATE INDEX "RatedGame_whiteId_createdAt_idx" ON "RatedGame"("whiteId", "createdAt");
 CREATE INDEX "RatedGame_blackId_createdAt_idx" ON "RatedGame"("blackId", "createdAt");
 

@@ -97,4 +97,5 @@ model RatedGame {
   @@index([seasonId, createdAt])
   @@index([whiteId, createdAt])
   @@index([blackId, createdAt])
+  @@index([result])
 }

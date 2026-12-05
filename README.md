@@ -82,8 +82,16 @@ DATABASE_URL="postgresql://…" npm run prisma:deploy    # prod: примени�
 npm run prisma:generate                                # клиент
 ```
 
-Схема: `packages/server/prisma/schema.prisma`; рейтинговая миграция:
-`prisma/migrations/20261204090000_stage5_rating/migration.sql`.
+Схема: `packages/server/prisma/schema.prisma`. Миграции применяются по порядку:
+
+- `prisma/migrations/20261101000000_stage4_base/migration.sql` — база этапа 4
+  (`User`, `Game`; до этого миграций не было — таблицы создавал `prisma db push`);
+- `prisma/migrations/20261204090000_stage5_rating/migration.sql` — рейтинг
+  (новые поля `User`, `Season`, `RatedGame`, индексы, FK).
+
+Обе миграции проверены на реальном Postgres-движке: применяются на чистой базе,
+старые пользователи получают дефолты (1500 / 350 / 0.06), FK и JSONB-награда
+работают.
 
 ### Рейтинг: быстрый старт
 
