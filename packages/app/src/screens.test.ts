@@ -7,6 +7,7 @@ import type { Turn } from "@arsenal/rules-engine";
 import RatedLobby from "./RatedLobby";
 import Profile from "./Profile";
 import Leaderboard from "./Leaderboard";
+import { inviteWebLink } from "./RoomLobby";
 import ReplayViewer from "./ReplayViewer";
 import type { ArenaClientLike } from "./ratedTypes";
 import { makePreset } from "./data";
@@ -168,5 +169,18 @@ describe("Экраны рейтинга рендерятся без DOM", () => 
     expect(html).toContain("Смоук-партия");
     expect(html).toContain("Шаг 0");
     expect(html).toContain("Воспроизвести");
+  });
+});
+
+describe("Лобби: ссылка-приглашение на задеплоенном сайте", () => {
+  it("серверная ссылка (PUBLIC_URL) используется как есть", () => {
+    expect(inviteWebLink("https://arsenal-chess.pages.dev/join/123456", "123456")).toBe(
+      "https://arsenal-chess.pages.dev/join/123456",
+    );
+  });
+
+  it("без PUBLIC_URL ссылка строится из адреса страницы (SSR-фолбэк)", () => {
+    // В node/DOM-less окружении window нет — фолбэк на дефолтный проект.
+    expect(inviteWebLink(null, "123456")).toMatch(/\/join\/123456$/);
   });
 });

@@ -148,7 +148,11 @@ export interface RoomReadyMsg {
   roomId: string;
   code: string;
   link: string;
-  webLink: string;
+  /**
+   * Браузерная ссылка-приглашение. null — PUBLIC_URL не задан на Worker'е,
+   * клиент строит `https://<свой origin>/join/КОД` сам.
+   */
+  webLink: string | null;
   token: string;
   color: Color;
   phase: RoomPhase;

@@ -46,6 +46,12 @@ export interface WorkerConfig {
   ratedMatchTimeoutMs: number;
   /** Автоматический переход сезона по истечении endDate. */
   seasonAutoRollover: boolean;
+  /**
+   * Публичный URL сайта (Cloudflare Pages) для ссылок-приглашений
+   * `https://<site>/join/XXXXXX`. null — браузерная ссылка не выдаётся,
+   * клиент строит её сам из своего location (деплой без настройки).
+   */
+  publicUrl: string | null;
 }
 
 export function defaultConfig(): WorkerConfig {
@@ -61,6 +67,7 @@ export function defaultConfig(): WorkerConfig {
     adminKey: null,
     ratedMatchTimeoutMs: 45_000,
     seasonAutoRollover: true,
+    publicUrl: null,
   };
 }
 
@@ -69,6 +76,29 @@ function parseIntEnv(value: string | undefined, fallback: number, min: number, m
   const n = Number.parseInt(value, 10);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+
+/**
+ * Нормализация PUBLIC_URL: `https://arsenal-chess.pages.dev/` → `https://arsenal-chess.pages.dev`
+ * (без хвостового слэша). Пустое/невалидное значение → fallback.
+ */
+export function normalizePublicUrl(value: string | undefined, fallback: string | null): string | null {
+  if (value === undefined) return fallback;
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (trimmed === "") return null;
+  if (!/^https?:\/\/[^/\s]+/i.test(trimmed)) return fallback;
+  return trimmed;
+}
+
+/**
+ * Ссылка-приглашение в комнату.
+ * PUBLIC_URL задан → `https://<site>/join/XXXXXX` (Pages отдаёт index.html
+ * для любого пути); не задан → null, и клиент строит ссылку из своего
+ * window.location — деплой работает без дополнительной настройки.
+ */
+export function joinWebLink(publicUrl: string | null, code: string): string | null {
+  if (!publicUrl) return null;
+  return `${publicUrl}/join/${code}`;
 }
 
 export function parseEnv(env: Partial<Env>, base: WorkerConfig = defaultConfig()): WorkerConfig {
@@ -101,6 +131,7 @@ export function parseEnv(env: Partial<Env>, base: WorkerConfig = defaultConfig()
       env.SEASON_AUTO_ROLLOVER === undefined
         ? base.seasonAutoRollover
         : !["0", "false", "no", "off"].includes(env.SEASON_AUTO_ROLLOVER.trim().toLowerCase()),
+    publicUrl: normalizePublicUrl(env.PUBLIC_URL, base.publicUrl),
   };
 }
 

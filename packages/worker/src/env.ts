@@ -19,4 +19,6 @@ export interface Env {
   MATCH_TIMEOUT_MS?: string;
   CLOCK_SYNC_MS?: string;
   ROOM_TTL_MS?: string;
+  /** Публичный URL сайта на Pages (для ссылок-приглашений /join/КОД). */
+  PUBLIC_URL?: string;
 }

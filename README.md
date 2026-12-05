@@ -40,6 +40,10 @@ WebSocket Hibernation) + D1 + Cloudflare Pages** для бесплатного �
   (`migrations/0001_initial.sql`) + тесты на Miniflare (`@cloudflare/vitest-pool-workers`).
 - `packages/server` — legacy Node + `ws` + Prisma сервер (оставлен как
   справочник, исключён из root `workspaces` и `tsconfig.json`).
+- `scripts/deploy-cloudflare.mjs` — идемпотентная настройка живого
+  окружения Cloudflare (D1 → миграции → Worker → секреты → Pages → smoke).
+- `deploy/` — JSON-конфиг Wrangler для живого окружения, шаблон `_redirects`
+  для Pages (SPA `/join/КОД`, `/privacy`, `/terms`) и сборка фронтенда.
 - `docs/RULES.md`, `docs/RATING.md`, `docs/DECISIONS.md` — спецификации.
 
 ## Запуск и тесты
@@ -65,7 +69,8 @@ npm run dev                                   # Vite UI на http://localhost:51
 | `DB` | binding `arsenal-db` | база Cloudflare D1 |
 | `JWT_SECRET` | dev-значение (обязателен в prod) | секрет HMAC-SHA256 для reconnect-токенов (Web Crypto) |
 | `ADMIN_KEY` | — (админка отключена, 404) | ключ админ-API (`/admin/*`) |
-| `ALLOWED_ORIGINS` | — (все) | список разрешённых Origin через запятую |
+| `ALLOWED_ORIGINS` | — (все) | список разрешённых Origin через запятую; `*.pages.dev` принимается всегда (preview/alias-деплои этого же сайта), отсутствие Origin (нативные клиенты) — тоже |
+| `PUBLIC_URL` | — (ссылка строится клиентом) | адрес сайта на Pages, например `https://arsenal-chess.pages.dev`: из него собираются ссылки-приглашения `https://<site>/join/КОД` |
 | `SEASON_AUTO_ROLLOVER` | `1` | авто-переход сезона по `endDate` |
 | `RATED_MATCH_TIMEOUT_MS` | `45000` | таймаут rated-поиска до бота `master` |
 | `MATCH_TIMEOUT_MS` | `45000` | таймаут casual-поиска до бота |
@@ -82,34 +87,87 @@ npm run dev                                   # Vite UI на http://localhost:51
 Используются `new_sqlite_classes` для Durable Objects (доступны на Free-плане
 без привязки карты) + D1 + Cloudflare Pages.
 
+### Быстрый путь (рекомендуется): один скрипт
+
 ```bash
-# 1. Авторизация в Cloudflare
+npx wrangler login                              # браузер: Google/GitHub/email
+
+node scripts/deploy-cloudflare.mjs preflight     # проверка без изменений
+node scripts/deploy-cloudflare.mjs all           # деплой целиком
+# или по шагам, если что-то упало:
+# d1 → migrate → deploy-worker → secrets → build-frontend → pages → smoke
+```
+
+Скрипт (`scripts/deploy-cloudflare.mjs`) делает то же, что ручные шаги ниже,
+но закрывает типовые ловушки деплоя:
+
+| Ловушка ручного деплоя | Что делает скрипт |
+| --- | --- |
+| `database_id = "0000…"` остался заглушкой → деплой и `d1 migrations apply` валятся | `d1` создаёт базу (или берёт существующую) и пишет реальный UUID в `deploy/config.cf.json` |
+| `wrangler secret put` ждёт stdin и падает в неинтерактивном терминале | `secrets` генерирует `JWT_SECRET`/`ADMIN_KEY` и загружает их одним `wrangler secret bulk` |
+| секреты ставят до первого деплоя → Wrangler создаёт пустой draft Worker | `deploy-worker` идёт раньше `secrets` |
+| `wrangler pages deploy` берёт текущую git-ветку (`arena/…`) → деплой в **Preview**, production-URL не обновляется | всегда `--branch main` |
+| `/join/123456` открывает 404 (SPA) | в `dist` копируется `_redirects` (`/* → /index.html 200`) |
+| после смены проекта Pages ссылки-приглашения ведут на `arsenal.app` | Worker получает `PUBLIC_URL`, ссылка = `https://<site>/join/КОД`; без него клиент строит её из своего адреса |
+| WebSocket рвётся по `ALLOWED_ORIGINS` на preview/alias URL | `*.pages.dev` всегда разрешён (см. таблицу переменных выше) |
+
+`deploy/deploy-state.json` (сгенерированные секреты и URL) и
+`deploy/config.cf.json` (реальный `database_id`) — локальные, в `.gitignore`.
+
+Для CI без браузера: создайте API-токен Cloudflare (Workers + D1 + Pages:
+Edit) и запустите `CLOUDFLARE_API_TOKEN=… node scripts/deploy-cloudflare.mjs all`.
+
+### Ручной путь (как в исходной инструкции, но без ловушек)
+
+```bash
+# 1. Авторизация в Cloudflare (интерактивно, в браузере)
 npx wrangler login
 
-# 2. Создать D1-базу и прописать её database_id в packages/worker/wrangler.toml
-npx wrangler d1 create arsenal-db
+# 2. Создать D1-базу и вставить её database_id (UUID) в
+#    packages/worker/wrangler.toml → database_id
+npx wrangler d1 create arsenal-db --location weur
 
 # 3. Применить SQL-миграцию к удалённой D1
 npm run db:migrate:remote -w @arsenal/worker
 
-# 4. Задать секреты Worker (обязательно JWT_SECRET, опционально ADMIN_KEY и ALLOWED_ORIGINS)
+# 4. Задеплоить Worker (до секретов!) → https://arsenal-worker.<subdomain>.workers.dev
+npm run deploy:worker
+
+# 5. Задать секреты (значения придумайте случайными, в Wrangler их вводит stdin):
+#    JWT_SECRET — обязательно; ADMIN_KEY — если нужна админка;
+#    ALLOWED_ORIGINS — https://arsenal-chess.<аккаунт>.pages.dev
+node -e "console.log(crypto.randomBytes(32).toString('base64url'))"   # генератор
 npx wrangler secret put JWT_SECRET --config packages/worker/wrangler.toml
 npx wrangler secret put ADMIN_KEY --config packages/worker/wrangler.toml
 npx wrangler secret put ALLOWED_ORIGINS --config packages/worker/wrangler.toml
 
-# 5. Задеплоить Worker (выдаст https://arsenal-worker.<subdomain>.workers.dev)
-npm run deploy:worker
-
-# 6. Собрать и задеплоить фронтенд на Cloudflare Pages
+# 6. Собрать фронтенд с адресом Worker'а и задеплоить на Pages.
+#    --branch main обязателен: имя ветки сессии (arena/…) уводит деплой в Preview.
 VITE_WS_URL="wss://arsenal-worker.<subdomain>.workers.dev/ws" npm run build -w @arsenal/app
+cp deploy/redirects packages/app/dist/_redirects
 npx wrangler pages project create arsenal-chess --production-branch main
-npx wrangler pages deploy packages/app/dist --project-name arsenal-chess
+npx wrangler pages deploy packages/app/dist --project-name arsenal-chess --branch main
 ```
+
+`deploy/build-frontend.sh` делает шаг 6 сборки одной командой
+(`WS_URL=wss://arsenal-worker.<subdomain>.workers.dev/ws deploy/build-frontend.sh`).
 
 ## Live smoke test (`workers.dev`)
 
+```bash
+# URL берутся из deploy/deploy-state.json (его пишет `all`); можно задать явно:
+WORKER_URL=https://arsenal-worker.<sub>.workers.dev \
+SITE_URL=https://arsenal-chess.pages.dev \
+node scripts/deploy-cloudflare.mjs smoke
+```
+
+Скрипт проверяет `/healthz`, `/api/leaderboard`, `index.html` сайта,
+`/join/123456` (SPA-редиректы) и WebSocket-апгрейд до `SessionDO`.
+
+Ручной чек-лист после деплоя:
+
 1. Проверить HTTP-эндпоинты:
-   - `curl https://arsenal-worker.<subdomain>.workers.dev/healthz` → `{"ok":true,...}`
+   - `curl https://arsenal-worker.<subdomain>.workers.dev/healthz` → `arsenal-worker ok`
    - `curl https://arsenal-worker.<subdomain>.workers.dev/api/leaderboard` → `{"ok":true,"top":[...],"season":{...}}`
 2. Открыть задеплоенный сайт на `*.pages.dev` в двух браузерах (обычный + инкогнито).
 3. Клиент A: «Игра с друзьями» → «Создать комнату» (`room_ready` с 6-значным кодом).

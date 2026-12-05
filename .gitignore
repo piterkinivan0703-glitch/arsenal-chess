@@ -6,3 +6,10 @@ coverage/
 *.tsbuildinfo
 dist-types/
 .wrangler/
+
+# Деплой: реальные ID и секреты живут только локально
+deploy/config.cf.json
+deploy/.secrets*.json
+.env
+.env.*
+deploy/deploy-state.json

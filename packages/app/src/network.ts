@@ -89,7 +89,8 @@ export type ServerMessage =
       roomId: string;
       code: string;
       link: string;
-      webLink: string;
+      /** null — сервер не знает PUBLIC_URL: ссылка строится из window.location. */
+      webLink: string | null;
       token: string;
       color: Color;
       phase: RoomPhase;

@@ -23,7 +23,7 @@ import type {
   Turn,
 } from "@arsenal/rules-engine";
 import type { League } from "@arsenal/rating";
-import type { WorkerConfig, TimeControl } from "./config";
+import { joinWebLink, type WorkerConfig, type TimeControl } from "./config";
 import { GameClock, type SerializedClock } from "./clock";
 import { RATED_SEARCH_PENALTY_MS } from "./ratingQueue";
 import type { RatedGameInput, RatedGameOutcome } from "./ratingService";
@@ -954,7 +954,9 @@ export function roomReadyMsg(room: Room, slot: RoomSlot, armyPhaseMs: number): R
     roomId: room.id,
     code: room.id,
     link: `arsenal://join?code=${room.id}`,
-    webLink: `https://arsenal.app/join/${room.id}`,
+    // PUBLIC_URL не задан → null: клиент подставит свой window.location
+    // (см. packages/app/src/RoomLobby.tsx), чтобы деплой работал без настройки.
+    webLink: joinWebLink(room.cfg.publicUrl, room.id),
     token: slot.token,
     color: slot.color,
     phase: room.phase,

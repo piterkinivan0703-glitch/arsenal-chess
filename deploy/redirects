@@ -1,0 +1,5 @@
+# Cloudflare Pages отдаёт index.html только для известных путей, а у «Арсенала»
+# клиентские маршруты живут в URL: /join/123456 (deep link из «Поделиться»),
+# /privacy, /terms. Без этого файла такие ссылки открывают 404.
+# Копируется в packages/app/dist/_redirects при сборке (deploy/build-frontend.sh).
+/*    /index.html   200
