@@ -35,6 +35,21 @@ export const LOBBY_TIME_CONTROLS: TimeControlView[] = [
   { baseSec: 900, incSec: 10 },
 ];
 
+/**
+ * Ссылка-приглашение для показа/копирования.
+ *
+ * Сервер присылает `webLink`, только если у Worker'а задан PUBLIC_URL
+ * (`https://<site>/join/КОД`). Иначе строим ссылку из текущего адреса
+ * страницы — деплой на любой `<project>.pages.dev` работает без настройки.
+ */
+export function inviteWebLink(webLink: string | null, code: string): string {
+  if (webLink) return webLink;
+  if (typeof window === "undefined" || !window.location?.origin) {
+    return `https://arsenal-chess.pages.dev/join/${code}`;
+  }
+  return `${window.location.origin}/join/${code}`;
+}
+
 export function formatTimeControl(tc: TimeControlView): string {
   const m = Math.floor(tc.baseSec / 60);
   const s = tc.baseSec % 60;
@@ -153,7 +168,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             token: msg.token,
             color: msg.color,
             link: msg.link,
-            webLink: msg.webLink,
+            webLink: inviteWebLink(msg.webLink, msg.code),
             players: msg.players,
             timeControl: msg.timeControl,
             limit: msg.limit,
@@ -211,7 +226,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
               token: sess.token,
               color: msg.color,
               link: `arsenal://join?code=${msg.code}`,
-              webLink: `https://arsenal.app/join/${msg.code}`,
+              webLink: inviteWebLink(null, msg.code),
               players: msg.players,
               timeControl: msg.timeControl,
               limit: msg.limit,

@@ -248,10 +248,19 @@ describe("комната: жизненный цикл и ходы (юнит)", (
     expect(msg.type).toBe("room_ready");
     expect(msg.code).toMatch(/^\d{6}$/);
     expect(msg.link).toBe(`arsenal://join?code=${room.id}`);
-    expect(msg.webLink).toBe(`https://arsenal.app/join/${room.id}`);
+    // Без PUBLIC_URL ссылку строит клиент из своего window.location.
+    expect(msg.webLink).toBeNull();
     expect(msg.token.length).toBeGreaterThan(10);
     expect(msg.color).toBe("white");
     expect(msg.armyPhaseMs).toBe(60_000);
+  });
+
+  it("PUBLIC_URL: webLink ведёт на задеплоенный сайт /join/КОД", async () => {
+    const { room, whiteSlot } = await startDuo({
+      publicUrl: "https://arsenal-chess.pages.dev",
+    });
+    const msg = roomReadyMsg(room, whiteSlot, 60_000);
+    expect(msg.webLink).toBe(`https://arsenal-chess.pages.dev/join/${room.id}`);
   });
 
   it("реванш после завершения: новая партия в той же комнате", async () => {

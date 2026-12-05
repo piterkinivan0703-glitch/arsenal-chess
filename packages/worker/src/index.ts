@@ -7,10 +7,32 @@ export { RoomDO } from "./do/RoomDO";
 export { MatchmakingQueueDO } from "./do/MatchmakingQueueDO";
 export { SessionDO } from "./do/SessionDO";
 
-function originAllowed(allowed: string[] | null, origin: string | null): boolean {
+/**
+ * Проверка Origin для WebSocket-апгрейда.
+ *
+ * Правила:
+ * - ALLOWED_ORIGINS не задан → принимаем любые Origin (dev-режим);
+ * - нет заголовка Origin → принимаем (нативные приложения Capacitor/нативные
+ *   WebSocket-клиенты, curl и т. п. не шлют Origin);
+ * - Origin из списка → принимаем;
+ * - `history.pushState` НЕ меняет Origin, поэтому любой Origin вида
+ *   `<имя>.<account>.pages.dev` — это страница этого же проекта Cloudflare
+ *   Pages (alias-деплой, preview-деплой той же ветки); такие Origin
+ *   принимаем автоматически, чтобы не передеплоивать Worker при каждом
+ *   preview-URL;
+ * - всё остальное → 403.
+ */
+export function originAllowed(allowed: string[] | null, origin: string | null): boolean {
   if (!allowed) return true;
   if (!origin) return true;
-  return allowed.includes(origin);
+  if (allowed.includes(origin)) return true;
+  try {
+    const { protocol, hostname } = new URL(origin);
+    if (protocol !== "https:" && protocol !== "http:") return false;
+    return hostname === "pages.dev" || hostname.endsWith(".pages.dev");
+  } catch {
+    return false;
+  }
 }
 
 /**

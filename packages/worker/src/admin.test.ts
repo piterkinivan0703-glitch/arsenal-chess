@@ -2,6 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { adminKeyFromHeaders } from "./admin";
 import { D1Store } from "./d1";
+import { originAllowed } from "./index";
 import worker from "./index";
 import { RatingService } from "./ratingService";
 
@@ -165,6 +166,49 @@ describe("Админ-API и HTTP-роутер Worker", () => {
     expect(adminKeyFromHeaders(new Headers({ "x-admin-key": "abc" }))).toBe("abc");
     expect(adminKeyFromHeaders(new Headers({ authorization: "Bearer abc" }))).toBe("abc");
     expect(adminKeyFromHeaders(new Headers())).toBeNull();
+  });
+});
+
+describe("WebSocket Origin-политика (ALLOWED_ORIGINS)", () => {
+  const upgrade = (origin?: string) => {
+    const headers: Record<string, string> = { Upgrade: "websocket" };
+    if (origin) headers.origin = origin;
+    return new Request("https://arsenal-worker.example.workers.dev/ws", { headers });
+  };
+
+  it("originAllowed: без списка — все; pages.dev (preview/alias) — автоматически", async () => {
+    expect(originAllowed(null, "https://evil.example")).toBe(true);
+    expect(originAllowed(null, null)).toBe(true);
+    const list = ["https://arsenal-chess.pages.dev"];
+    expect(originAllowed(list, null)).toBe(true);
+    expect(originAllowed(list, "https://arsenal-chess.pages.dev")).toBe(true);
+    expect(originAllowed(list, "https://evil.example")).toBe(false);
+    // history.pushState не меняет Origin: любой *.pages.dev — это наша же страница.
+    expect(originAllowed(list, "https://feat-x.arsenal-chess.pages.dev")).toBe(true);
+    expect(originAllowed(list, "https://abc123.arsenal-chess.pages.dev")).toBe(true);
+    expect(originAllowed(list, "http://localhost:5173")).toBe(false);
+    expect(originAllowed(list, "https://evil.example.arsenal-chess.pages.dev.evil.com")).toBe(false);
+    expect(originAllowed(list, "not-a-url")).toBe(false);
+  });
+
+  it("Worker: чужой Origin при заданном ALLOWED_ORIGINS → 403, pages.dev (в т.ч. preview) → апгрейд", async () => {
+    const restricted = {
+      ...env,
+      ALLOWED_ORIGINS: "https://arsenal-chess.pages.dev",
+    };
+    const forbidden = await worker.fetch(upgrade("https://evil.example"), restricted);
+    expect(forbidden.status).toBe(403);
+
+    // Апгрейд тихо возвращает 101 через runtime — проверяем, что не 403.
+    const allowed = await worker.fetch(
+      upgrade("https://preview-123.arsenal-chess.pages.dev"),
+      restricted,
+    );
+    expect(allowed.status).not.toBe(403);
+    const exact = await worker.fetch(upgrade("https://arsenal-chess.pages.dev"), restricted);
+    expect(exact.status).not.toBe(403);
+    const native = await worker.fetch(upgrade(), restricted);
+    expect(native.status).not.toBe(403);
   });
 });
 

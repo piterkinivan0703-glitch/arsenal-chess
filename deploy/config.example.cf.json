@@ -1,0 +1,52 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "arsenal-worker",
+  "main": "../packages/worker/src/index.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "SEASON_AUTO_ROLLOVER": "1",
+    "RATED_MATCH_TIMEOUT_MS": "45000",
+    "RECONNECT_GRACE_MS": "60000",
+    "ARMY_PHASE_MS": "60000",
+    "MATCH_TIMEOUT_MS": "45000",
+    "CLOCK_SYNC_MS": "5000",
+    "PUBLIC_URL": "https://arsenal-chess.pages.dev"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOM_DO",
+        "class_name": "RoomDO"
+      },
+      {
+        "name": "MATCHMAKING_DO",
+        "class_name": "MatchmakingQueueDO"
+      },
+      {
+        "name": "SESSION_DO",
+        "class_name": "SessionDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RoomDO",
+        "MatchmakingQueueDO",
+        "SessionDO"
+      ]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "arsenal-db",
+      "database_id": "ВСТАВЬТЕ-UUID-ИЗ-wrangler-d1-create",
+      "migrations_dir": "../packages/worker/migrations"
+    }
+  ]
+}

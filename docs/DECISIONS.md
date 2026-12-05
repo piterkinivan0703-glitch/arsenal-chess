@@ -141,3 +141,26 @@
   пересобирается движком (`applyTurn`) — пошаговое воспроизведение при
   детерминированной партии. Старые записи (только `finalState`) открываются
   как раньше. Доска read-only.
+- **D34. Один Origin-политика для живого деплоя.** `ALLOWED_ORIGINS` не задан —
+  принимать любые Origin (dev); задан — список + автоматически любой
+  `<имя>.<аккаунт>.pages.dev`. Причина: `history.pushState` не меняет Origin,
+  поэтому preview/alias-деплои того же сайта — это та же страница; без правила
+  приходилось бы передеплоивать Worker при каждом preview-URL. Отсутствие
+  заголовка Origin (Capacitor/нативные клиенты) допускается. Закреплено
+  тестами `originAllowed` в `packages/worker/src/admin.test.ts`.
+- **D35. Ссылка-приглашение не зависит от сборки.** `webLink` в `room_ready`
+  = `https://<PUBLIC_URL>/join/КОД`, если на Worker'е задан `PUBLIC_URL`;
+  иначе `null`, и клиент строит ссылку из своего `window.location.origin`
+  (`inviteWebLink` в `RoomLobby`). Деплой на любой `<project>.pages.dev`
+  работает без настройки; хардкод `https://arsenal.app/join/...` убран.
+  Deep link `/join/КОД` живёт на Pages через `_redirects`
+  (`/* → /index.html 200`, `deploy/redirects`).
+- **D36. Деплой — скриптом, а не рецептом в README.** `scripts/deploy-cloudflare.mjs`
+  (d1 → migrate → deploy-worker → secrets → build-frontend → pages → smoke)
+  закрывает шесть ловушек ручного деплоя: незаполненный `database_id`,
+  `secret put` без stdin, секреты до первого деплоя (пустой draft Worker),
+  деплой Pages в Preview из-за имени git-ветки (`--branch main` обязателен),
+  404 на `/join/КОД` без `_redirects`, разрыв WebSocket по Origin на
+  preview-URL. Секреты генерируются и передаются через stdin; реальный
+  `database_id` и сгенерированные значения хранятся в `deploy/config.cf.json`
+  и `deploy/deploy-state.json` — оба в `.gitignore`.

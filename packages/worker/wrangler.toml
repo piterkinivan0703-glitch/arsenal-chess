@@ -27,6 +27,9 @@ class_name = "SessionDO"
 tag = "v1"
 new_sqlite_classes = ["RoomDO", "MatchmakingQueueDO", "SessionDO"]
 
+# ВАЖНО: database_id — заглушка. После `npx wrangler d1 create arsenal-db`
+# вставьте сюда реальный UUID из вывода; иначе SDK ругается
+# «Couldn't find a D1 DB with the id 0000…», а деплой не привяжет базу.
 [[d1_databases]]
 binding = "DB"
 database_name = "arsenal-db"
