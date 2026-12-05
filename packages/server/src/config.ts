@@ -43,6 +43,18 @@ export interface ServerConfig {
   defaultWeightLimit: number;
   /** Строка подключения Postgres; null — хранение только в памяти. */
   databaseUrl: string | null;
+  /**
+   * Этап 5: ключ админ-API (ADMIN_KEY). null/пусто — админка отключена
+   * (404), чтобы её нельзя было случайно открыть на проде.
+   */
+  adminKey: string | null;
+  /** Таймаут поиска рейтинговой партии до фолбэка на бота, мс (45 с). */
+  ratedMatchTimeoutMs: number;
+  /**
+   * Автоматический переход сезона, когда истёк endDate (раз в 2 месяца).
+   * По умолчанию включён; на старте сезон можно также закрыть админ-командой.
+   */
+  seasonAutoRollover: boolean;
 }
 
 export function defaultConfig(): ServerConfig {
@@ -62,6 +74,9 @@ export function defaultConfig(): ServerConfig {
     roomTtlMs: 10 * 60_000,
     defaultWeightLimit: 24,
     databaseUrl: null,
+    adminKey: null,
+    ratedMatchTimeoutMs: 45_000,
+    seasonAutoRollover: true,
   };
 }
 
@@ -73,9 +88,10 @@ function parseIntEnv(value: string | undefined, fallback: number, min: number, m
 }
 
 /**
- * Разбор переменных окружения: PORT, DATABASE_URL, JWT_SECRET, ALLOWED_ORIGINS.
- * Остальные параметры имеют разумные значения по умолчанию и переопределяются
- * программно (ServerConfig) — в тестах и embed-сценариях.
+ * Разбор переменных окружения: PORT, HOST, DATABASE_URL, JWT_SECRET,
+ * ALLOWED_ORIGINS, ADMIN_KEY, RATED_MATCH_TIMEOUT_MS, SEASON_AUTO_ROLLOVER,
+ * RECONNECT_GRACE_MS. Остальные параметры имеют разумные значения по
+ * умолчанию и переопределяются программно (ServerConfig) — в тестах.
  */
 export function parseEnv(
   env: NodeJS.ProcessEnv,
@@ -98,6 +114,13 @@ export function parseEnv(
     allowedOrigins,
     databaseUrl:
       env.DATABASE_URL && env.DATABASE_URL.trim() !== "" ? env.DATABASE_URL.trim() : null,
+    adminKey: env.ADMIN_KEY && env.ADMIN_KEY.trim() !== "" ? env.ADMIN_KEY.trim() : null,
+    ratedMatchTimeoutMs: parseIntEnv(env.RATED_MATCH_TIMEOUT_MS, base.ratedMatchTimeoutMs, 100, 600_000),
+    graceMs: parseIntEnv(env.RECONNECT_GRACE_MS, base.graceMs, 0, 3_600_000),
+    seasonAutoRollover:
+      env.SEASON_AUTO_ROLLOVER === undefined
+        ? base.seasonAutoRollover
+        : !["0", "false", "no", "off"].includes(env.SEASON_AUTO_ROLLOVER.trim().toLowerCase()),
   };
 }
 

@@ -9,16 +9,39 @@ import Menu from './Menu';
 import OnlineGame from './OnlineGame';
 import RoomLobby from './RoomLobby';
 import type { OnlineGameMeta } from './RoomLobby';
+import RatedLobby from './RatedLobby';
+import Profile from './Profile';
+import Leaderboard from './Leaderboard';
 import Settings from './Settings';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
 import { makePreset } from './data';
 import { ArsenalClient } from './network';
-import { readOnlineSession } from './storage';
+import {
+  ensurePlayerId,
+  hasNickname,
+  readNickname,
+  readOnlineSession,
+  writeNickname,
+} from './storage';
+import type { ProfileMsgLike } from './Profile';
+import type { LeaderboardEntryView } from './network';
+import type { SeasonBannerData } from './SeasonBanner';
+import type { League } from '@arsenal/rating';
 import { DEFAULT_TITLE, TACTICIAN_TITLE, TITLE_KEY, TUTORIAL_KEY, isTutorialCompleted, readTitle, writeFlag } from './storage';
 
-type Screen = 'menu' | 'builder' | 'game' | 'online' | 'settings' | 'tutorial';
+type Screen =
+  | 'menu'
+  | 'builder'
+  | 'game'
+  | 'online'
+  | 'settings'
+  | 'tutorial'
+  /** Этап 5: рейтинговый режим, профиль, лидерборд. */
+  | 'rated'
+  | 'profile'
+  | 'leaderboard';
 type Mode = 'hotseat' | 'bot' | 'online';
 
 type State = {
@@ -45,6 +68,11 @@ type State = {
   captures: number;
   casts: number;
   previous: GameState | null;
+  /** Этап 5: сводка рейтинга игрока (меню/лобби) и сезон (баннер). */
+  ratingSummary: { rating: number; ratedGamesCount: number; league: League | null } | null;
+  season: SeasonBannerData | null;
+  /** Профиль, открытый из лидерборда (иначе — свой). */
+  viewedProfileId: string | null;
 };
 
 type Action =
@@ -72,7 +100,10 @@ type Action =
   | { type: 'botTurn'; turn: Turn | null }
   | { type: 'resign'; color: Color }
   | { type: 'toast'; value: string | null }
-  | { type: 'title'; value: string };
+  | { type: 'title'; value: string }
+  | { type: 'ratingSummary'; value: { rating: number; ratedGamesCount: number; league: League | null } | null }
+  | { type: 'season'; value: SeasonBannerData | null }
+  | { type: 'viewProfile'; value: string | null };
 
 const BOT_COLOR: Color = 'black';
 const BOT_WEIGHT_LIMIT = 24;
@@ -106,6 +137,9 @@ export const initialAppState: State = {
   captures: 0,
   casts: 0,
   previous: null,
+  ratingSummary: null,
+  season: null,
+  viewedProfileId: null,
 };
 
 const freshGameFields = {
@@ -270,6 +304,12 @@ export function appReducer(s: State, a: Action): State {
       return { ...s, toast: a.value, error: a.value ? s.error : null };
     case 'title':
       return { ...s, title: a.value };
+    case 'ratingSummary':
+      return { ...s, ratingSummary: a.value };
+    case 'season':
+      return { ...s, season: a.value };
+    case 'viewProfile':
+      return { ...s, viewedProfileId: a.value, screen: 'profile' };
   }
 }
 
@@ -288,6 +328,11 @@ export default function App() {
     return instance;
   }, []);
   const clientRef = useRef(client);
+  /** Этап 5: стабильный рейтинговый id (localStorage), ник и сводка. */
+  const playerIdRef = useRef<string>('');
+  if (!playerIdRef.current) playerIdRef.current = ensurePlayerId();
+  const playerId = playerIdRef.current;
+  const nicknameRef = useRef<string>(readNickname());
 
   // Deep link: ?code=XXXXXX и /join/XXXXXX — авто-вход в комнату.
   const deepLinkCode = useMemo(() => {
@@ -296,6 +341,77 @@ export default function App() {
     const m = window.location.pathname.match(/\/join\/(\d{6})/);
     return m ? m[1]! : null;
   }, []);
+
+  // Свежее состояние для подписчиков (эффект подписки живёт один раз).
+  const stateRef = useRef(s);
+  stateRef.current = s;
+
+  // Этап 5: подписка на сезон/профиль — сводка в меню и плашка сезона.
+  useEffect(() => {
+    const off = client.onMessage((msg) => {
+      if (msg.type === 'season_state') {
+        const prev = stateRef.current.season;
+        dispatch({
+          type: 'season',
+          value: prev
+            ? { ...prev, name: msg.season.name, endDate: msg.season.endDate }
+            : {
+                name: msg.season.name,
+                endDate: msg.season.endDate,
+                rating: null,
+                ratedGamesCount: 0,
+                league: null,
+              },
+        });
+      } else if (msg.type === 'profile' && msg.playerId === playerId) {
+        dispatch({
+          type: 'ratingSummary',
+          value: { rating: msg.rating, ratedGamesCount: msg.ratedGamesCount, league: msg.league },
+        });
+        dispatch({
+          type: 'season',
+          value: {
+            name: msg.season.name,
+            endDate: msg.season.endDate,
+            rating: msg.rating,
+            ratedGamesCount: msg.ratedGamesCount,
+            league: msg.league,
+          },
+        });
+      }
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+
+  // Этап 5: ник нужен для рейтинга; спрашиваем один раз и запоминаем.
+  useEffect(() => {
+    if (hasNickname()) {
+      nicknameRef.current = readNickname();
+      return;
+    }
+    const input = window.prompt('Как вас зовут в рейтинге?', 'Игрок');
+    const nick = (input ?? '').trim().slice(0, 24) || 'Игрок';
+    writeNickname(nick);
+    nicknameRef.current = nick;
+    client.requestProfile(playerId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (s.screen !== 'menu') return;
+    // Свежая сводка рейтинга и сезон для меню.
+    client.connect();
+    const refresh = () => {
+      client.requestProfile(playerId);
+    };
+    if (client.getStatus() === 'open') refresh();
+    const off = client.onStatus((status) => {
+      if (status === 'open') refresh();
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.screen, client, playerId]);
 
   useEffect(() => {
     const unlock = () => unlockAudio();
@@ -453,6 +569,13 @@ export default function App() {
           onHotseat={() => dispatch({ type: 'screen', value: 'builder' })}
           onOnline={() => dispatch({ type: 'screen', value: 'online' })}
           onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
+          onRated={() => dispatch({ type: 'screen', value: 'rated' })}
+          onProfile={() => {
+            dispatch({ type: 'viewProfile', value: playerId });
+          }}
+          onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
+          rating={s.ratingSummary}
+          season={s.season}
         />
       )}
 
@@ -477,6 +600,58 @@ export default function App() {
             dispatch({ type: 'exit' });
             clientRef.current.close();
           }}
+          onToast={(message) => dispatch({ type: 'toast', value: message })}
+        />
+      )}
+
+      {s.screen === 'rated' && !s.online && (
+        <RatedLobby
+          client={client}
+          playerId={playerId}
+          summary={
+            s.ratingSummary
+              ? {
+                  nickname: nicknameRef.current,
+                  rating: s.ratingSummary.rating,
+                  ratedGamesCount: s.ratingSummary.ratedGamesCount,
+                  league: s.ratingSummary.league,
+                }
+              : null
+          }
+          onExit={() => dispatch({ type: 'screen', value: 'menu' })}
+          onRatedGame={(meta) => dispatch({ type: 'onlineStart', meta })}
+          onToast={(message) => dispatch({ type: 'toast', value: message })}
+        />
+      )}
+
+      {s.screen === 'rated' && s.online && (
+        <OnlineGame
+          client={client}
+          meta={s.online}
+          onExit={() => {
+            dispatch({ type: 'exit' });
+            clientRef.current.close();
+          }}
+          onToast={(message) => dispatch({ type: 'toast', value: message })}
+        />
+      )}
+
+      {s.screen === 'profile' && (
+        <Profile
+          client={client}
+          playerId={s.viewedProfileId ?? playerId}
+          onExit={() => dispatch({ type: 'screen', value: 'menu' })}
+          onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
+          onToast={(message) => dispatch({ type: 'toast', value: message })}
+        />
+      )}
+
+      {s.screen === 'leaderboard' && (
+        <Leaderboard
+          client={client}
+          playerId={playerId}
+          onExit={() => dispatch({ type: 'screen', value: 'menu' })}
+          onProfile={(id) => dispatch({ type: 'viewProfile', value: id })}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
         />
       )}

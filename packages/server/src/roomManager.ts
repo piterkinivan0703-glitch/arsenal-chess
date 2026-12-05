@@ -16,12 +16,16 @@ export interface CreateRoomOptions {
   side?: Color;
   timeControl: TimeControl;
   limit: number;
+  /** Этап 5: режим комнаты (casual по умолчанию). */
+  mode?: "casual" | "rated";
 }
 
 export interface JoinRoomOptions {
   socketId: string;
   name: string;
   side?: Color;
+  /** Этап 5: идентичность рейтинга входящего. */
+  playerId?: string | null;
 }
 
 const RECENT_CODES_CAP = 1000;
@@ -51,18 +55,37 @@ export class RoomManager {
 
   createRoom(
     opts: CreateRoomOptions,
-    creator: { name: string; socketId: string },
+    creator: { name: string; socketId: string; playerId?: string | null },
   ): ManagerResult<{ room: Room; slot: RoomSlot }> {
     const code = this.nextCode();
     if (!code) return fail("INTERNAL", "Не удалось выделить код комнаты, попробуйте ещё раз.");
     const room = new Room(code, this.cfg, this.transport);
+    room.mode = opts.mode ?? "casual";
+    room.ratingLookup = this.ratingLookup;
     room.configure({ timeControl: opts.timeControl, limit: opts.limit });
     const color: Color = opts.side === "black" ? "black" : "white";
     const token = issueToken(this.cfg.jwtSecret, code, color);
-    const slot = room.addPlayer(color, { name: creator.name, socketId: creator.socketId, token });
+    const slot = room.addPlayer(color, {
+      name: creator.name,
+      socketId: creator.socketId,
+      token,
+      playerId: creator.playerId ?? null,
+    });
     this.rooms.set(code, room);
     return { ok: true, value: { room, slot } };
   }
+
+  /** Резолвер рейтинга для rated-комнат (проставляет server при старте). */
+  setRatingLookup(
+    lookup: ((playerId: string) => { rating: number; ratingDeviation: number; league: import("@arsenal/rating").League | null; ratedGamesCount: number } | undefined) | null,
+  ): void {
+    this.ratingLookup = lookup;
+    for (const room of this.rooms.values()) room.ratingLookup = lookup;
+  }
+
+  private ratingLookup:
+    | ((playerId: string) => { rating: number; ratingDeviation: number; league: import("@arsenal/rating").League | null; ratedGamesCount: number } | undefined)
+    | null = null;
 
   joinByCode(code: string, joiner: JoinRoomOptions): ManagerResult<{ room: Room; slot: RoomSlot; started: boolean }> {
     const room = this.rooms.get(code);
@@ -81,7 +104,12 @@ export class RoomManager {
     else if (blackFree) color = "black";
     if (!color) return fail("ROOM_FULL", "В комнате уже играют два игрока.");
     const token = issueToken(this.cfg.jwtSecret, code, color);
-    const slot = room.addPlayer(color, { name: joiner.name, socketId: joiner.socketId, token });
+    const slot = room.addPlayer(color, {
+      name: joiner.name,
+      socketId: joiner.socketId,
+      token,
+      playerId: joiner.playerId ?? null,
+    });
     const started = room.phase === "waiting";
     if (started) room.startArmyPhase(Date.now());
     return { ok: true, value: { room, slot, started } };

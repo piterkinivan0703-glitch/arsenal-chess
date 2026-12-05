@@ -11,6 +11,9 @@
       "path": "packages/bot"
     },
     {
+      "path": "packages/rating"
+    },
+    {
       "path": "packages/server"
     },
     {

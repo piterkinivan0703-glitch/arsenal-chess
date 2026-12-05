@@ -1,8 +1,23 @@
 import { useState } from "react";
 import { BOT_LEVELS, BOT_LEVEL_ORDER } from "@arsenal/bot";
 import type { BotLevel } from "@arsenal/bot";
+import {
+  LEAGUES,
+  calibrationGamesLeft,
+  leagueProgress,
+} from "@arsenal/rating";
+import type { League } from "@arsenal/rating";
+import SeasonBanner from "./SeasonBanner";
+import type { SeasonBannerData } from "./SeasonBanner";
 
-/** Главный экран: игра с ботом, хотсит, настройки. */
+/** Главный экран: игра с ботом, хотсит, рейтинг, друзья, настройки. */
+
+/** Карточка рейтинга в меню: лига, рейтинг, прогресс до следующей лиги. */
+export interface RatingSummary {
+  rating: number;
+  ratedGamesCount: number;
+  league: League | null;
+}
 
 type Props = {
   title: string;
@@ -10,9 +25,64 @@ type Props = {
   onHotseat: () => void;
   onOnline: () => void;
   onSettings: () => void;
+  /** Этап 5: рейтинговый режим. */
+  onRated: () => void;
+  onProfile: () => void;
+  onLeaderboard: () => void;
+  rating: RatingSummary | null;
+  season: SeasonBannerData | null;
 };
 
-export default function Menu({ title, onBotGame, onHotseat, onOnline, onSettings }: Props) {
+/** Полоса прогресса до следующей лиги (или калибровки). */
+export function LeagueMeter({ summary }: { summary: RatingSummary | null }) {
+  if (!summary) {
+    return (
+      <div className="league-meter">
+        <div className="league-meter-head">
+          <span className="eyebrow muted">ВАШ РЕЙТИНГ</span>
+          <span className="lobby-note small-note">нет данных</span>
+        </div>
+      </div>
+    );
+  }
+  const progress = leagueProgress(summary.rating, summary.ratedGamesCount);
+  const calibrated = summary.ratedGamesCount >= 10;
+  const info = calibrated && summary.league ? LEAGUES[summary.league] : null;
+  const next = progress.nextLeague ? LEAGUES[progress.nextLeague] : null;
+  return (
+    <div className="league-meter" aria-label="Прогресс рейтинга">
+      <div className="league-meter-head">
+        <span className="eyebrow muted">ВАШ РЕЙТИНГ</span>
+        <span className="league-meter-value" style={info ? { color: info.color } : undefined}>
+          {info ? `${info.icon} ${info.name}` : "◌ Калибровка"} <b>{Math.round(summary.rating)}</b>
+        </span>
+      </div>
+      <div className="league-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.progress * 100)}>
+        <i style={{ width: `${Math.round(progress.progress * 100)}%`, background: info?.color ?? "#8b8d86" }} />
+      </div>
+      <div className="league-meter-foot lobby-note small-note">
+        {!calibrated
+          ? `Калибровка: ещё ${calibrationGamesLeft({ ratedGamesCount: summary.ratedGamesCount })} из 10 партий`
+          : next
+            ? `До ${next.name}: ${progress.toNext} ${progress.toNext === 1 ? "очко" : "рейтинга"}`
+            : "Максимальная лига сезона"}
+      </div>
+    </div>
+  );
+}
+
+export default function Menu({
+  title,
+  onBotGame,
+  onHotseat,
+  onOnline,
+  onSettings,
+  onRated,
+  onProfile,
+  onLeaderboard,
+  rating,
+  season,
+}: Props) {
   const [picking, setPicking] = useState(false);
 
   return (
@@ -32,6 +102,18 @@ export default function Menu({ title, onBotGame, onHotseat, onOnline, onSettings
           <span className="eyebrow muted">ВАШ ТИТУЛ</span>
           <b>{title}</b>
         </div>
+        <div className="menu-rating">
+          <LeagueMeter summary={rating} />
+          <div className="menu-rating-links">
+            <button className="text-button" onClick={onProfile}>
+              Профиль и история →
+            </button>
+            <button className="text-button" onClick={onLeaderboard}>
+              Лидерборд →
+            </button>
+          </div>
+        </div>
+        <SeasonBanner season={season} />
       </section>
 
       <section className="menu-actions" aria-label="Режимы игры">
@@ -68,6 +150,19 @@ export default function Menu({ title, onBotGame, onHotseat, onOnline, onSettings
           <span className="menu-copy">
             <strong>Игра с друзьями</strong>
             <small>Комната по коду или быстрый матч</small>
+          </span>
+          <span className="menu-arrow" aria-hidden="true">
+            ↗
+          </span>
+        </button>
+
+        <button className="menu-card rated-card" onClick={onRated}>
+          <span className="menu-icon" aria-hidden="true">
+            ✦
+          </span>
+          <span className="menu-copy">
+            <strong>Рейтинг</strong>
+            <small>Glicko-2, лиги и место в сезоне · 5+3</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗

@@ -22,6 +22,9 @@ export interface OnlineSessionData {
   color: Color;
 }
 
+/** Этап 5: стабильный рейтинговый id и ник игрока (переживают перезагрузку). */
+export const PLAYER_ID_KEY = "arsenal.playerId";
+export const NICKNAME_KEY = "arsenal.nickname";
 export const DEFAULT_TITLE = "Новичок";
 export const TACTICIAN_TITLE = "Тактик";
 
@@ -42,6 +45,49 @@ export function writeFlag(key: string, value: string): void {
 }
 
 export const isTutorialCompleted = (): boolean => readFlag(TUTORIAL_KEY) === "true";
+
+// ——— этап 5: идентичность рейтинга ———
+
+function randomToken(length: number): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  try {
+    const bytes = new Uint8Array(length);
+    window.crypto.getRandomValues(bytes);
+    for (const b of bytes) out += alphabet[b % alphabet.length];
+  } catch {
+    for (let i = 0; i < length; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+/** playerId создаётся один раз и живёт в localStorage (рейтинг переживает F5). */
+export function ensurePlayerId(): string {
+  const existing = readFlag(PLAYER_ID_KEY);
+  if (existing && /^[A-Za-z0-9_.:-]{1,64}$/.test(existing)) return existing;
+  const created = `p_${randomToken(20)}`;
+  writeFlag(PLAYER_ID_KEY, created);
+  return created;
+}
+
+/**
+ * Есть ли у игрока сохранённый ник. `readNickname()` возвращает "Игрок"
+ * и когда ника нет, и когда игрок выбрал именно этот ник — по одному
+ * значению их не различить, поэтому спрашиваем мембранно.
+ */
+export function hasNickname(): boolean {
+  const nick = readFlag(NICKNAME_KEY);
+  return nick !== null && nick.trim().length > 0;
+}
+
+export function readNickname(): string {
+  const nick = readFlag(NICKNAME_KEY);
+  return nick && nick.trim().length > 0 ? nick.trim().slice(0, 32) : "Игрок";
+}
+
+export function writeNickname(nickname: string): void {
+  writeFlag(NICKNAME_KEY, nickname.trim().slice(0, 32));
+}
 
 export const readTitle = (): string => readFlag(TITLE_KEY) ?? DEFAULT_TITLE;
 

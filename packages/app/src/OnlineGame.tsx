@@ -4,7 +4,7 @@ import { previewCasts } from "@arsenal/rules-engine";
 import Game from "./Game";
 import type { OnlineView } from "./Game";
 import { ArsenalClient } from "./network";
-import type { ConnStatus, PlayersView, ServerMessage } from "./network";
+import type { ConnStatus, PlayersView, RatingDeltaView, ServerMessage } from "./network";
 import type { OnlineGameMeta } from "./RoomLobby";
 import { clearOnlineSession } from "./storage";
 
@@ -48,6 +48,14 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
   const [casts, setCasts] = useState<Cast[]>([]);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
   const [rematchAsked, setRematchAsked] = useState(false);
+  /** Этап 5: дельты рейтинга из game_over (только rated). */
+  const [ratingOutcome, setRatingOutcome] = useState<{
+    mine: RatingDeltaView | null;
+    opponent: RatingDeltaView | null;
+    searchPenaltyMs?: number;
+  } | null>(null);
+
+  const ratedMode = meta.mode === "rated";
 
   const myColor = meta.color;
   const opponent = players[myColor === "white" ? "black" : "white"];
@@ -98,6 +106,13 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         }
         case "game_over": {
           setEnded({ reason: msg.reason, winner: msg.winner });
+          if (msg.ratings || msg.rating) {
+            setRatingOutcome({
+              mine: msg.rating ?? msg.ratings?.[myColor] ?? null,
+              opponent: msg.ratings?.[myColor === "white" ? "black" : "white"] ?? null,
+              searchPenaltyMs: msg.searchPenaltyMs,
+            });
+          }
           break;
         }
         case "draw_offer": {
@@ -182,8 +197,29 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         client.drawDecline();
         setDrawIncoming(false);
       },
+      rated: ratedMode
+        ? {
+            myRating: players[myColor]?.rating ?? null,
+            myLeague: players[myColor]?.league ?? null,
+            opponentRating: opponent?.rating ?? null,
+            opponentLeague: opponent?.league ?? null,
+            onResign: () => client.resign(),
+            myDelta: ratingOutcome?.mine ?? null,
+            opponentDelta: ratingOutcome?.opponent ?? null,
+          }
+        : null,
     }),
-    [client, myColor, opponent, status, drawIncoming, drawOutgoing],
+    [
+      client,
+      myColor,
+      opponent,
+      players,
+      ratedMode,
+      ratingOutcome,
+      status,
+      drawIncoming,
+      drawOutgoing,
+    ],
   );
 
   if (!state) {
@@ -253,7 +289,16 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         }}
         bot={null}
         exitLabel="← Выйти"
+        // В rated выходить можно только подтверждённой сдачей: кнопка
+        // «Выйти» скрыта, чтобы случайный клик не стоил рейтинга.
+        hideExit={ratedMode}
       />
+      {ratingOutcome?.searchPenaltyMs ? (
+        <p className="lobby-note small-note rated-penalty-note">
+          Поиск рейтинговой игры недоступен {Math.round(ratingOutcome.searchPenaltyMs / 60_000)} мин
+          после выхода из партии.
+        </p>
+      ) : null}
       {/* Часы сервера: живые, между clock_sync тикают локально. */}
       <div className="online-clock-bar" aria-label="Время на обдумывание">
         {(["white", "black"] as const).map((color) => (

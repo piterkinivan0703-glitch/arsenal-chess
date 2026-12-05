@@ -3,12 +3,25 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../catalog" },
-    { "path": "../rules-engine" },
-    { "path": "../bot" }
+    {
+      "path": "../catalog"
+    },
+    {
+      "path": "../rules-engine"
+    },
+    {
+      "path": "../bot"
+    },
+    {
+      "path": "../rating"
+    }
   ]
 }
