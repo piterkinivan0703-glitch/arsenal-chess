@@ -1,0 +1,264 @@
+import {
+  COSMETIC_ITEMS,
+  DAILY_BONUS_GOLD,
+  GAME_GOLD_REWARDS,
+  STARTING_GOLD,
+  getCosmeticItem,
+} from './catalog';
+import type {
+  BoardPalette,
+  CaptureEffect,
+  CosmeticAccount,
+  CosmeticErrorCode,
+  CosmeticItem,
+  CosmeticResult,
+  CosmeticType,
+  DailyBonusResult,
+  Equipped,
+  FigureSet,
+  GameOutcome,
+  GameRewardResult,
+} from './types';
+import { COSMETIC_TYPES } from './types';
+
+/** Верхняя граница золота: защита от переполнения и мусорных значений. */
+export const MAX_GOLD = 1_000_000;
+
+const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** UTC-день в формате YYYY-MM-DD (единый «сброс» ежедневного бонуса). */
+export function utcDay(nowMs: number = Date.now()): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+export function createAccount(playerId: string, gold: number = STARTING_GOLD): CosmeticAccount {
+  return {
+    playerId,
+    gold: clampGold(gold),
+    owned: [],
+    equipped: {},
+    lastDailyBonus: null,
+  };
+}
+
+export function clampGold(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(MAX_GOLD, Math.max(0, Math.floor(value)));
+}
+
+export function owns(account: CosmeticAccount, itemId: string): boolean {
+  return account.owned.includes(itemId);
+}
+
+/** Экипированный предмет данного типа (или undefined). */
+export function equippedOf(account: CosmeticAccount, type: CosmeticType): CosmeticItem | undefined {
+  const id = account.equipped[type];
+  if (!id) return undefined;
+  const item = getCosmeticItem(id);
+  return item && item.type === type && owns(account, id) ? item : undefined;
+}
+
+export function goldForOutcome(outcome: GameOutcome): number {
+  return GAME_GOLD_REWARDS[outcome];
+}
+
+/** Награда за партию: победа +10, поражение +3, ничья +5. */
+export function awardGameGold(
+  account: CosmeticAccount,
+  outcome: GameOutcome,
+  _nowMs: number = Date.now(),
+): GameRewardResult {
+  const amount = goldForOutcome(outcome);
+  return {
+    account: { ...account, gold: clampGold(account.gold + amount) },
+    amount,
+  };
+}
+
+/** Ежедневный бонус +20: не чаще одного раза в UTC-день. */
+export function claimDailyBonus(
+  account: CosmeticAccount,
+  nowMs: number = Date.now(),
+): DailyBonusResult {
+  const today = utcDay(nowMs);
+  if (account.lastDailyBonus === today) return { account, amount: 0 };
+  return {
+    account: {
+      ...account,
+      gold: clampGold(account.gold + DAILY_BONUS_GOLD),
+      lastDailyBonus: today,
+    },
+    amount: DAILY_BONUS_GOLD,
+  };
+}
+
+function fail(
+  account: CosmeticAccount,
+  code: CosmeticErrorCode,
+  message: string,
+): CosmeticResult {
+  return { ok: false, account, code, message };
+}
+
+/** Покупка: проверяем каталог, дубликат и баланс. Золото списывается атомарно. */
+export function buyItem(account: CosmeticAccount, itemId: string): CosmeticResult {
+  const item = getCosmeticItem(itemId);
+  if (!item) return fail(account, 'UNKNOWN_ITEM', `Неизвестный предмет: ${itemId}`);
+  if (owns(account, item.id)) {
+    return fail(account, 'ALREADY_OWNED', 'Этот предмет уже куплен.');
+  }
+  if (account.gold < item.price) {
+    return fail(account, 'NOT_ENOUGH_GOLD', 'Недостаточно золота.');
+  }
+  return {
+    ok: true,
+    item,
+    account: {
+      ...account,
+      gold: clampGold(account.gold - item.price),
+      owned: [...account.owned, item.id],
+    },
+  };
+}
+
+/** Экипировка: только купленный предмет, по одному на тип. */
+export function equipItem(account: CosmeticAccount, itemId: string): CosmeticResult {
+  const item = getCosmeticItem(itemId);
+  if (!item) return fail(account, 'UNKNOWN_ITEM', `Неизвестный предмет: ${itemId}`);
+  if (!owns(account, item.id)) {
+    return fail(account, 'NOT_OWNED', 'Сначала купите предмет.');
+  }
+  return {
+    ok: true,
+    item,
+    account: { ...account, equipped: { ...account.equipped, [item.type]: item.id } },
+  };
+}
+
+/** Снять косметику типа (возврат к базовому виду). */
+export function unequipItem(account: CosmeticAccount, type: CosmeticType): CosmeticAccount {
+  const equipped: Equipped = { ...account.equipped };
+  delete equipped[type];
+  return { ...account, equipped };
+}
+
+/**
+ * Нормализация аккаунта из localStorage/сети: выбрасываем неизвестные id,
+ * дубли, чужие типы и невалидное золото. Никогда не бросает.
+ */
+export function normalizeAccount(
+  raw: unknown,
+  fallbackPlayerId?: string,
+): CosmeticAccount | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const playerId =
+    typeof obj.playerId === 'string' && ID_RE.test(obj.playerId)
+      ? obj.playerId
+      : fallbackPlayerId && ID_RE.test(fallbackPlayerId)
+        ? fallbackPlayerId
+        : null;
+  if (!playerId) return null;
+
+  const gold = typeof obj.gold === 'number' ? clampGold(obj.gold) : STARTING_GOLD;
+
+  const owned: string[] = [];
+  if (Array.isArray(obj.owned)) {
+    for (const value of obj.owned) {
+      if (typeof value !== 'string' || owned.includes(value)) continue;
+      const item = getCosmeticItem(value);
+      if (item) owned.push(item.id);
+    }
+  }
+
+  const equipped: Equipped = {};
+  if (typeof obj.equipped === 'object' && obj.equipped !== null && !Array.isArray(obj.equipped)) {
+    for (const type of COSMETIC_TYPES) {
+      const value = (obj.equipped as Record<string, unknown>)[type];
+      if (typeof value !== 'string' || !owned.includes(value)) continue;
+      const item = getCosmeticItem(value);
+      if (item && item.type === type) equipped[type] = item.id;
+    }
+  }
+
+  const lastDailyBonus =
+    typeof obj.lastDailyBonus === 'string' && DAY_RE.test(obj.lastDailyBonus)
+      ? obj.lastDailyBonus
+      : null;
+
+  return { playerId, gold, owned, equipped, lastDailyBonus };
+}
+
+/**
+ * Слияние локального и серверного аккаунтов (офлайн-прогресс не теряется):
+ * золото — максимум, покупки — объединение, экипировка — приоритет `local`,
+ * бонус — более поздняя дата.
+ */
+export function mergeAccounts(server: CosmeticAccount, local: CosmeticAccount): CosmeticAccount {
+  const owned = [...server.owned];
+  for (const id of local.owned) if (!owned.includes(id)) owned.push(id);
+  const equipped: Equipped = { ...server.equipped };
+  for (const type of COSMETIC_TYPES) {
+    const candidate = local.equipped[type];
+    if (candidate && owned.includes(candidate)) equipped[type] = candidate;
+  }
+  const lastDailyBonus =
+    (server.lastDailyBonus ?? '') >= (local.lastDailyBonus ?? '')
+      ? server.lastDailyBonus
+      : local.lastDailyBonus;
+  return {
+    playerId: server.playerId,
+    gold: Math.max(server.gold, local.gold),
+    owned,
+    equipped,
+    lastDailyBonus,
+  };
+}
+
+/** Косметика, которую понимает экран партии (Game.tsx). */
+export interface GameCosmetics {
+  board: BoardPalette | null;
+  boardId: string | null;
+  figures: FigureSet;
+  figureId: string | null;
+  effect: CaptureEffect;
+  effectId: string | null;
+}
+
+export const DEFAULT_GAME_COSMETICS: GameCosmetics = {
+  board: null,
+  boardId: null,
+  figures: 'classic',
+  figureId: null,
+  effect: 'particles',
+  effectId: null,
+};
+
+/** Превращает аккаунт в набор скинов для доски/фигур/эффекта взятия. */
+export function gameCosmetics(account: CosmeticAccount | null): GameCosmetics {
+  if (!account) return DEFAULT_GAME_COSMETICS;
+  const board = equippedOf(account, 'board_skin');
+  const figures = equippedOf(account, 'figure_skin');
+  const effect = equippedOf(account, 'capture_effect');
+  return {
+    board: board?.board ?? null,
+    boardId: board?.id ?? null,
+    figures: figures?.figures ?? 'classic',
+    figureId: figures?.id ?? null,
+    effect: effect?.effect ?? 'particles',
+    effectId: effect?.id ?? null,
+  };
+}
+
+/** Сколько предметов каждого типа продаётся (для вкладок «Коллекции»). */
+export function catalogCounts(): Record<CosmeticType, number> {
+  const counts: Record<CosmeticType, number> = {
+    board_skin: 0,
+    figure_skin: 0,
+    capture_effect: 0,
+    emoji_pack: 0,
+  };
+  for (const item of COSMETIC_ITEMS) counts[item.type] += 1;
+  return counts;
+}

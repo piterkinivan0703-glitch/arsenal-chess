@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { applyTurn, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
 import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } from '@arsenal/rules-engine';
 import { BOT_LEVELS } from '@arsenal/bot';
@@ -10,17 +10,26 @@ import OnlineGame from './OnlineGame';
 import RoomLobby from './RoomLobby';
 import type { OnlineGameMeta } from './RoomLobby';
 import RatedLobby from './RatedLobby';
-import Profile from './Profile';
-import Leaderboard from './Leaderboard';
+// Тяжёлые экраны грузятся по требованию: доска и партия остаются в основном бандле.
+const Profile = lazy(() => import('./Profile'));
+const Leaderboard = lazy(() => import('./Leaderboard'));
 import Settings from './Settings';
+import Collection from './Collection';
+import Legal from './Legal';
+import type { LegalKind } from './Legal';
+import { clearCosmeticAccount, loadCosmeticAccount, saveCosmeticAccount } from './cosmeticsStore';
+import { useI18n } from './i18n';
+import { trackEvent } from './analytics';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
 import { playEvents, setMuted, unlockAudio } from './audio';
+import { hapticForGame } from './native';
 import { makePreset } from './data';
 import { ArsenalClient } from './network';
 import {
   ensurePlayerId,
   hasNickname,
+  clearAccountData,
   readNickname,
   readOnlineSession,
   writeNickname,
@@ -29,6 +38,16 @@ import type { ProfileMsgLike } from './Profile';
 import type { LeaderboardEntryView } from './network';
 import type { SeasonBannerData } from './SeasonBanner';
 import type { League } from '@arsenal/rating';
+import {
+  awardGameGold,
+  buyItem,
+  claimDailyBonus,
+  equipItem,
+  gameCosmetics,
+  mergeAccounts,
+  unequipItem,
+} from '@arsenal/cosmetics';
+import type { CosmeticAccount, CosmeticItem, CosmeticType } from '@arsenal/cosmetics';
 import { DEFAULT_TITLE, TACTICIAN_TITLE, TITLE_KEY, TUTORIAL_KEY, isTutorialCompleted, readTitle, writeFlag } from './storage';
 
 type Screen =
@@ -41,7 +60,11 @@ type Screen =
   /** Этап 5: рейтинговый режим, профиль, лидерборд. */
   | 'rated'
   | 'profile'
-  | 'leaderboard';
+  | 'leaderboard'
+  /** Этап 6: косметический магазин и правовые страницы. */
+  | 'collection'
+  | 'privacy'
+  | 'terms';
 type Mode = 'hotseat' | 'bot' | 'online';
 
 type State = {
@@ -113,8 +136,17 @@ const presetArmies = (): Armies => ({
   black: makePreset('Классика', 'black'),
 });
 
+/** Прямой заход на /privacy или /terms (требование сторов: публичный URL). */
+function screenFromPath(): Screen | null {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  if (path === '/privacy') return 'privacy';
+  if (path === '/terms') return 'terms';
+  return null;
+}
+
 export const initialAppState: State = {
-  screen: isTutorialCompleted() ? 'menu' : 'tutorial',
+  screen: screenFromPath() ?? (isTutorialCompleted() ? 'menu' : 'tutorial'),
   mode: 'hotseat',
   botLevel: null,
   title: readTitle(),
@@ -314,6 +346,7 @@ export function appReducer(s: State, a: Action): State {
 }
 
 export default function App() {
+  const { t, lang } = useI18n();
   const [s, dispatch] = useReducer(appReducer, initialAppState);
 
   // Единственный WebSocket-клиент на всё приложение: живёт между экранами,
@@ -333,6 +366,116 @@ export default function App() {
   if (!playerIdRef.current) playerIdRef.current = ensurePlayerId();
   const playerId = playerIdRef.current;
   const nicknameRef = useRef<string>(readNickname());
+
+  // ——— Этап 6: золото и косметика (офлайн-прогресс + sync с сервером) ———
+  const [cosmetics, setCosmetics] = useState<CosmeticAccount>(() => loadCosmeticAccount(playerId));
+  const cosmeticsRef = useRef(cosmetics);
+  cosmeticsRef.current = cosmetics;
+  const applyCosmetics = (next: CosmeticAccount): void => {
+    cosmeticsRef.current = next;
+    saveCosmeticAccount(next);
+    setCosmetics(next);
+    if (client.getStatus() === 'open') client.syncCosmetics(next);
+  };
+
+  /**
+   * Удаление аккаунта: сервер удаляет User + связанные данные, затем чистим
+   * localStorage и перезагружаем приложение под новым игроком.
+   */
+  const deleteAccount = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      let offStatus: (() => void) | null = null;
+      const offMessage = client.onMessage((msg) => {
+        if (msg.type === 'account_deleted' && msg.playerId === playerId) finish(true);
+        else if (msg.type === 'error') finish(false);
+      });
+      const cleanup = (): void => {
+        offMessage();
+        offStatus?.();
+        window.clearTimeout(timer);
+      };
+      const finish = (ok: boolean): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (ok) {
+          clearAccountData();
+          clearCosmeticAccount();
+          dispatch({ type: 'toast', value: t('toasts.accountDeleted') });
+          window.setTimeout(() => window.location.reload(), 900);
+        }
+        resolve(ok);
+      };
+      const send = (): void => client.deleteAccount(playerId);
+      if (client.getStatus() === 'open') send();
+      else {
+        offStatus = client.onStatus((status) => {
+          if (status === 'open') send();
+        });
+        client.connect();
+      }
+      timer = window.setTimeout(() => finish(false), 6000);
+    });
+
+  // ——— Аналитика (этап 6): старт/конец партии и использование кастов ———
+  const gameStartedRef = useRef(false);
+  const lastGameStatusRef = useRef<string | null>(null);
+  const pendingCountRef = useRef(0);
+
+  useEffect(() => {
+    const game = s.game;
+    if (!game || (s.screen !== 'game' && s.screen !== 'online')) {
+      gameStartedRef.current = false;
+      lastGameStatusRef.current = null;
+      return;
+    }
+    if (!gameStartedRef.current) {
+      gameStartedRef.current = true;
+      trackEvent('game_start', { mode: s.mode ?? 'unknown', limit: s.limit });
+    }
+    if (lastGameStatusRef.current === 'ongoing' && game.status !== 'ongoing') {
+      trackEvent('game_end', {
+        mode: s.mode ?? 'unknown',
+        status: game.status,
+        halfmoves: game.totalHalfmoves,
+        captures: s.captures,
+        casts: s.casts,
+      });
+    }
+    lastGameStatusRef.current = game.status;
+  }, [s.game, s.screen, s.mode, s.limit, s.captures, s.casts]);
+
+  useEffect(() => {
+    if (s.pending.length > pendingCountRef.current) {
+      const cast = s.pending[s.pending.length - 1];
+      const piece = cast ? s.game?.pieces.find((item) => item.id === cast.pieceId) : undefined;
+      trackEvent('cast_used', {
+        piece: piece?.type ?? 'unknown',
+        castsInTurn: s.pending.length,
+      });
+    }
+    pendingCountRef.current = s.pending.length;
+  }, [s.pending, s.game]);
+
+  const openLegal = (kind: LegalKind): void => {
+    try {
+      window.history.pushState({}, '', kind === 'privacy' ? '/privacy' : '/terms');
+    } catch {
+      /* SPA без history API — страница всё равно откроется */
+    }
+    dispatch({ type: 'screen', value: kind });
+  };
+
+  const closeLegal = (): void => {
+    try {
+      window.history.replaceState({}, '', '/');
+    } catch {
+      /* игнорируем */
+    }
+    dispatch({ type: 'screen', value: 'settings' });
+  };
 
   // Deep link: ?code=XXXXXX и /join/XXXXXX — авто-вход в комнату.
   const deepLinkCode = useMemo(() => {
@@ -378,6 +521,21 @@ export default function App() {
             league: msg.league,
           },
         });
+      } else if (msg.type === 'cosmetics' && msg.playerId === playerId) {
+        // Серверная копия + офлайн-прогресс: max золота, union покупок.
+        const merged = mergeAccounts(
+          {
+            playerId: msg.playerId,
+            gold: msg.gold,
+            owned: msg.owned,
+            equipped: msg.equipped,
+            lastDailyBonus: msg.lastDailyBonus,
+          },
+          cosmeticsRef.current,
+        );
+        cosmeticsRef.current = merged;
+        saveCosmeticAccount(merged);
+        setCosmetics(merged);
       }
     });
     return off;
@@ -433,9 +591,51 @@ export default function App() {
     setMuted(s.mute);
   }, [s.mute]);
 
+  // Ежедневный бонус +20: один раз в UTC-день, в том числе офлайн.
+  useEffect(() => {
+    const result = claimDailyBonus(cosmeticsRef.current);
+    if (result.amount > 0) {
+      applyCosmetics(result.account);
+      dispatch({ type: 'toast', value: t('toasts.dailyBonus', { amount: result.amount }) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Синхронизация косметики при каждом подключении к серверу.
+  useEffect(() => {
+    const send = () => client.syncCosmetics(cosmeticsRef.current);
+    if (client.getStatus() === 'open') send();
+    const off = client.onStatus((status) => {
+      if (status === 'open') send();
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+
+  // Награда за завершённую офлайн-партию (бот/хотсит): +10 / +3 / +5.
+  const rewardedGameRef = useRef<GameState | null>(null);
+  useEffect(() => {
+    const game = s.game;
+    if (!game || game.status === 'ongoing' || rewardedGameRef.current === game) return;
+    rewardedGameRef.current = game;
+    const myColor = s.mode === 'online' && s.online ? s.online.color : 'white';
+    const outcome = game.winner === null ? 'draw' : game.winner === myColor ? 'win' : 'loss';
+    const result = awardGameGold(cosmeticsRef.current, outcome);
+    applyCosmetics(result.account);
+    dispatch({ type: 'toast', value: t('toasts.gameReward', { amount: result.amount }) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.game, s.mode, s.online]);
+
   useEffect(() => {
     if (s.events.length) playEvents(s.events, s.mute);
   }, [s.events, s.mute]);
+
+  // Этап 6: тактильный отклик в нативной сборке (в браузере — no-op).
+  useEffect(() => {
+    if (!s.events.length) return;
+    const ended = s.events.some((event) => event.type === 'gameEnd');
+    hapticForGame(s.events, ended, ended ? s.game?.winner === 'white' : undefined);
+  }, [s.events, s.game]);
 
   useEffect(() => {
     if (!s.toast) return;
@@ -524,37 +724,47 @@ export default function App() {
     writeFlag(TITLE_KEY, TACTICIAN_TITLE);
     dispatch({ type: 'title', value: TACTICIAN_TITLE });
     dispatch({ type: 'screen', value: 'menu' });
-    dispatch({ type: 'toast', value: `Титул «${TACTICIAN_TITLE}» получен` });
+    dispatch({ type: 'toast', value: t('toasts.titleEarned', { title: TACTICIAN_TITLE }) });
   };
 
   const skipTutorial = () => {
     writeFlag(TUTORIAL_KEY, 'true');
     dispatch({ type: 'screen', value: 'menu' });
-    dispatch({ type: 'toast', value: 'Обучение доступно в настройках' });
+    dispatch({ type: 'toast', value: t('toasts.tutorialAvailable') });
   };
 
   const headerLabel =
     s.screen === 'game' && s.mode === 'bot'
-      ? `ПАРТИЯ С БОТОМ · ${BOT_LEVELS[s.botLevel ?? 'novice'].name.toUpperCase()}`
+      ? t('header.bot', { level: t(`bot.${s.botLevel ?? 'novice'}.name`).toUpperCase() })
       : s.screen === 'online'
-        ? `ОНЛАЙН · КОМНАТА ${s.online?.code ?? ''}`
+        ? t('header.online', { code: s.online?.code ?? '' })
         : s.screen === 'tutorial'
-          ? 'ОБУЧЕНИЕ'
+          ? t('header.tutorial')
           : s.screen === 'menu'
-            ? 'ГЛАВНОЕ МЕНЮ'
-            : 'ЛОКАЛЬНАЯ ПАРТИЯ';
+            ? t('header.menu')
+            : s.screen === 'collection'
+              ? t('header.collection')
+              : s.screen === 'settings'
+                ? t('header.settings')
+                : s.screen === 'profile'
+                  ? t('header.profile')
+                  : s.screen === 'leaderboard'
+                    ? t('header.leaderboard')
+                    : s.screen === 'privacy' || s.screen === 'terms'
+                      ? t('header.settings')
+                      : t('header.local');
 
   return (
     <>
       <header className="header">
         <div className="brand">
-          <span>✳</span> АРСЕНАЛ <small> / CHESS REIMAGINED</small>
+          <span>✳</span> АРСЕНАЛ <small> {t('app.tagline')}</small>
         </div>
         <div className="header-right">
           {headerLabel} <span className="online-dot" />{' '}
           <button
-            aria-label={s.mute ? 'Включить звук' : 'Выключить звук'}
-            title="Звук (M)"
+            aria-label={s.mute ? t('header.soundOn') : t('header.soundOff')}
+            title={t('header.soundHint')}
             onClick={() => dispatch({ type: 'mute' })}
           >
             {s.mute ? '♪̸' : '♪'}
@@ -574,8 +784,10 @@ export default function App() {
             dispatch({ type: 'viewProfile', value: playerId });
           }}
           onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
+          onCollection={() => dispatch({ type: 'screen', value: 'collection' })}
           rating={s.ratingSummary}
           season={s.season}
+          gold={cosmetics.gold}
         />
       )}
 
@@ -601,6 +813,12 @@ export default function App() {
             clientRef.current.close();
           }}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
+          cosmetics={gameCosmetics(cosmetics)}
+          onGameEnd={(outcome) => {
+            const result = awardGameGold(cosmeticsRef.current, outcome);
+            applyCosmetics(result.account);
+            dispatch({ type: 'toast', value: t('toasts.gameReward', { amount: result.amount }) });
+          }}
         />
       )}
 
@@ -633,27 +851,37 @@ export default function App() {
             clientRef.current.close();
           }}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
+          cosmetics={gameCosmetics(cosmetics)}
+          onGameEnd={(outcome) => {
+            const result = awardGameGold(cosmeticsRef.current, outcome);
+            applyCosmetics(result.account);
+            dispatch({ type: 'toast', value: t('toasts.gameReward', { amount: result.amount }) });
+          }}
         />
       )}
 
       {s.screen === 'profile' && (
-        <Profile
-          client={client}
-          playerId={s.viewedProfileId ?? playerId}
-          onExit={() => dispatch({ type: 'screen', value: 'menu' })}
-          onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
-          onToast={(message) => dispatch({ type: 'toast', value: message })}
-        />
+        <Suspense fallback={<div className="screen-loading" role="status">{t('common.loading')}</div>}>
+          <Profile
+            client={client}
+            playerId={s.viewedProfileId ?? playerId}
+            onExit={() => dispatch({ type: 'screen', value: 'menu' })}
+            onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
+            onToast={(message) => dispatch({ type: 'toast', value: message })}
+          />
+        </Suspense>
       )}
 
       {s.screen === 'leaderboard' && (
-        <Leaderboard
-          client={client}
-          playerId={playerId}
-          onExit={() => dispatch({ type: 'screen', value: 'menu' })}
-          onProfile={(id) => dispatch({ type: 'viewProfile', value: id })}
-          onToast={(message) => dispatch({ type: 'toast', value: message })}
-        />
+        <Suspense fallback={<div className="screen-loading" role="status">{t('common.loading')}</div>}>
+          <Leaderboard
+            client={client}
+            playerId={playerId}
+            onExit={() => dispatch({ type: 'screen', value: 'menu' })}
+            onProfile={(id) => dispatch({ type: 'viewProfile', value: id })}
+            onToast={(message) => dispatch({ type: 'toast', value: message })}
+          />
+        </Suspense>
       )}
 
       {s.screen === 'builder' && (
@@ -708,7 +936,46 @@ export default function App() {
                 }
               : null
           }
-          exitLabel={s.mode === 'bot' ? '← В меню' : '← В конструктор'}
+          exitLabel={s.mode === 'bot' ? t('common.backMenu') : t('game.exit')}
+          cosmetics={gameCosmetics(cosmetics)}
+        />
+      )}
+
+      {s.screen === 'collection' && (
+        <Collection
+          account={cosmetics}
+          onBack={() => dispatch({ type: 'screen', value: 'menu' })}
+          onBuy={(item) => {
+            const result = buyItem(cosmeticsRef.current, item.id);
+            if (result.ok) {
+              applyCosmetics(result.account);
+              trackEvent('purchase', { item: item.id, type: item.type, price: item.price });
+              dispatch({ type: 'toast', value: t('toasts.bought', { name: lang === 'en' ? item.nameEn : item.name }) });
+            } else {
+              dispatch({ type: 'toast', value: result.message });
+            }
+          }}
+          onEquip={(item) => {
+            const result = equipItem(cosmeticsRef.current, item.id);
+            if (result.ok) {
+              applyCosmetics(result.account);
+              dispatch({ type: 'toast', value: t('toasts.equipped', { name: lang === 'en' ? item.nameEn : item.name }) });
+            } else {
+              dispatch({ type: 'toast', value: result.message });
+            }
+          }}
+          onUnequip={(type: CosmeticType) => {
+            applyCosmetics(unequipItem(cosmeticsRef.current, type));
+          }}
+          onClaimDaily={() => {
+            const result = claimDailyBonus(cosmeticsRef.current);
+            if (result.amount > 0) {
+              applyCosmetics(result.account);
+              dispatch({ type: 'toast', value: t('toasts.dailyBonus', { amount: result.amount }) });
+            } else {
+              dispatch({ type: 'toast', value: t('toasts.dailyClaimed') });
+            }
+          }}
         />
       )}
 
@@ -716,13 +983,21 @@ export default function App() {
         <Settings
           mute={s.mute}
           title={s.title || DEFAULT_TITLE}
+          gold={cosmetics.gold}
           toggleMute={() => dispatch({ type: 'mute' })}
           onBack={() => dispatch({ type: 'screen', value: 'menu' })}
           onReplayTutorial={() => dispatch({ type: 'screen', value: 'tutorial' })}
+          onPrivacy={() => openLegal('privacy')}
+          onTerms={() => openLegal('terms')}
+          onDeleteAccount={deleteAccount}
         />
       )}
 
       {s.screen === 'tutorial' && <Tutorial onComplete={completeTutorial} onSkip={skipTutorial} />}
+
+      {(s.screen === 'privacy' || s.screen === 'terms') && (
+        <Legal kind={s.screen} onBack={closeLegal} />
+      )}
 
       {s.error && (
         <div role="alert" className="toast" onClick={() => dispatch({ type: 'toast', value: null })}>

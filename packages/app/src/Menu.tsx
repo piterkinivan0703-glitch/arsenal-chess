@@ -8,6 +8,7 @@ import {
 } from "@arsenal/rating";
 import type { League } from "@arsenal/rating";
 import SeasonBanner from "./SeasonBanner";
+import { useI18n } from "./i18n";
 import type { SeasonBannerData } from "./SeasonBanner";
 
 /** Главный экран: игра с ботом, хотсит, рейтинг, друзья, настройки. */
@@ -29,18 +30,23 @@ type Props = {
   onRated: () => void;
   onProfile: () => void;
   onLeaderboard: () => void;
+  /** Этап 6: косметический магазин (только золото за игру). */
+  onCollection: () => void;
   rating: RatingSummary | null;
   season: SeasonBannerData | null;
+  /** Баланс «золота» для плашки в меню. */
+  gold: number;
 };
 
 /** Полоса прогресса до следующей лиги (или калибровки). */
 export function LeagueMeter({ summary }: { summary: RatingSummary | null }) {
+  const { t } = useI18n();
   if (!summary) {
     return (
       <div className="league-meter">
         <div className="league-meter-head">
-          <span className="eyebrow muted">ВАШ РЕЙТИНГ</span>
-          <span className="lobby-note small-note">нет данных</span>
+          <span className="eyebrow muted">{t("menu.ratingLabel")}</span>
+          <span className="lobby-note small-note">{t("menu.noData")}</span>
         </div>
       </div>
     );
@@ -50,11 +56,14 @@ export function LeagueMeter({ summary }: { summary: RatingSummary | null }) {
   const info = calibrated && summary.league ? LEAGUES[summary.league] : null;
   const next = progress.nextLeague ? LEAGUES[progress.nextLeague] : null;
   return (
-    <div className="league-meter" aria-label="Прогресс рейтинга">
+    <div className="league-meter" aria-label="Rating progress">
       <div className="league-meter-head">
-        <span className="eyebrow muted">ВАШ РЕЙТИНГ</span>
+        <span className="eyebrow muted">{t("menu.ratingLabel")}</span>
         <span className="league-meter-value" style={info ? { color: info.color } : undefined}>
-          {info ? `${info.icon} ${info.name}` : "◌ Калибровка"} <b>{Math.round(summary.rating)}</b>
+          {info && summary.league
+            ? `${info.icon} ${t(`league.${summary.league}`)}`
+            : `◌ ${t("common.calibration")}`}{" "}
+          <b>{Math.round(summary.rating)}</b>
         </span>
       </div>
       <div className="league-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.progress * 100)}>
@@ -62,10 +71,15 @@ export function LeagueMeter({ summary }: { summary: RatingSummary | null }) {
       </div>
       <div className="league-meter-foot lobby-note small-note">
         {!calibrated
-          ? `Калибровка: ещё ${calibrationGamesLeft({ ratedGamesCount: summary.ratedGamesCount })} из 10 партий`
-          : next
-            ? `До ${next.name}: ${progress.toNext} ${progress.toNext === 1 ? "очко" : "рейтинга"}`
-            : "Максимальная лига сезона"}
+          ? t("menu.calibrationLeft", {
+              count: calibrationGamesLeft({ ratedGamesCount: summary.ratedGamesCount }),
+            })
+          : next && progress.nextLeague
+            ? t("menu.toNext", {
+                league: t(`league.${progress.nextLeague}`),
+                count: progress.toNext,
+              })
+            : t("menu.maxLeague")}
       </div>
     </div>
   );
@@ -80,50 +94,54 @@ export default function Menu({
   onRated,
   onProfile,
   onLeaderboard,
+  onCollection,
   rating,
   season,
+  gold,
 }: Props) {
+  const { t } = useI18n();
   const [picking, setPicking] = useState(false);
 
   return (
     <main className="main-menu page">
       <section className="menu-hero">
-        <div className="eyebrow">ШАХМАТЫ-КОНСТРУКТОР · АРСЕНАЛ</div>
+        <div className="eyebrow">{t("menu.eyebrow")}</div>
         <h1>
-          Соберите армию.
+          {t("menu.headline1")}
           <br />
-          <em>Переиграйте правила.</em>
+          <em>{t("menu.headline2")}</em>
         </h1>
-        <p>
-          Мана, кулдауны, заморозка и дыхание дракона. Выберите противника и
-          проверьте свою тактику.
-        </p>
+        <p>{t("menu.intro")}</p>
         <div className="menu-title">
-          <span className="eyebrow muted">ВАШ ТИТУЛ</span>
+          <span className="eyebrow muted">{t("menu.titleLabel")}</span>
           <b>{title}</b>
+        </div>
+        <div className="menu-wallet" aria-label={`Золото: ${gold}`}>
+          <span aria-hidden="true">◉</span> <b>{gold}</b>
+          <small>{t("menu.walletHint")}</small>
         </div>
         <div className="menu-rating">
           <LeagueMeter summary={rating} />
           <div className="menu-rating-links">
             <button className="text-button" onClick={onProfile}>
-              Профиль и история →
+              {t("menu.profile")}
             </button>
             <button className="text-button" onClick={onLeaderboard}>
-              Лидерборд →
+              {t("menu.leaderboard")}
             </button>
           </div>
         </div>
         <SeasonBanner season={season} />
       </section>
 
-      <section className="menu-actions" aria-label="Режимы игры">
+      <section className="menu-actions" aria-label={t("menu.modes")}>
         <button className="menu-card featured" onClick={() => setPicking(true)}>
           <span className="menu-icon" aria-hidden="true">
             ✳
           </span>
           <span className="menu-copy">
-            <strong>Игра с ботом</strong>
-            <small>5 уровней: от новичка до гроссмейстера</small>
+            <strong>{t("menu.bot")}</strong>
+            <small>{t("menu.botSub")}</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗
@@ -135,8 +153,8 @@ export default function Menu({
             ⇄
           </span>
           <span className="menu-copy">
-            <strong>Хотсит</strong>
-            <small>Два игрока за одним устройством</small>
+            <strong>{t("menu.hotseat")}</strong>
+            <small>{t("menu.hotseatSub")}</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗
@@ -148,8 +166,8 @@ export default function Menu({
             ⚡
           </span>
           <span className="menu-copy">
-            <strong>Игра с друзьями</strong>
-            <small>Комната по коду или быстрый матч</small>
+            <strong>{t("menu.friends")}</strong>
+            <small>{t("menu.friendsSub")}</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗
@@ -161,8 +179,21 @@ export default function Menu({
             ✦
           </span>
           <span className="menu-copy">
-            <strong>Рейтинг</strong>
-            <small>Glicko-2, лиги и место в сезоне · 5+3</small>
+            <strong>{t("menu.rated")}</strong>
+            <small>{t("menu.ratedSub")}</small>
+          </span>
+          <span className="menu-arrow" aria-hidden="true">
+            ↗
+          </span>
+        </button>
+
+        <button className="menu-card collection-card" onClick={onCollection}>
+          <span className="menu-icon" aria-hidden="true">
+            🧰
+          </span>
+          <span className="menu-copy">
+            <strong>{t("menu.collection")}</strong>
+            <small>{t("menu.collectionSub")}</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗
@@ -174,8 +205,8 @@ export default function Menu({
             ⚙
           </span>
           <span className="menu-copy">
-            <strong>Настройки</strong>
-            <small>Звук, титул и повторное обучение</small>
+            <strong>{t("menu.settings")}</strong>
+            <small>{t("menu.settingsSub")}</small>
           </span>
           <span className="menu-arrow" aria-hidden="true">
             ↗
@@ -184,10 +215,10 @@ export default function Menu({
       </section>
 
       {picking && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label="Выбор уровня бота">
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={t("menu.chooseDifficulty")}>
           <div className="modal bot-modal">
-            <div className="eyebrow">ВЫБЕРИТЕ СЛОЖНОСТЬ</div>
-            <h2>Против кого играем?</h2>
+            <div className="eyebrow">{t("menu.chooseDifficulty")}</div>
+            <h2>{t("menu.againstWhom")}</h2>
             <div className="bot-levels">
               {BOT_LEVEL_ORDER.map((level) => {
                 const profile = BOT_LEVELS[level];
@@ -204,9 +235,9 @@ export default function Menu({
                       {profile.icon}
                     </span>
                     <span className="bot-level-copy">
-                      <strong>{profile.name}</strong>
-                      <small>{profile.description}</small>
-                      <span className="bot-difficulty" aria-label={`Сложность ${profile.difficulty} из 5`}>
+                      <strong>{t(`bot.${level}.name`)}</strong>
+                      <small>{t(`bot.${level}.description`)}</small>
+                      <span className="bot-difficulty" aria-label={t("menu.difficulty", { n: profile.difficulty })}>
                         {Array.from({ length: 5 }, (_, dot) => (
                           <i key={dot} className={dot < profile.difficulty ? "on" : ""} />
                         ))}
@@ -217,7 +248,7 @@ export default function Menu({
               })}
             </div>
             <button className="cancel-turn" onClick={() => setPicking(false)}>
-              Отмена
+              {t("common.cancel")}
             </button>
           </div>
         </div>

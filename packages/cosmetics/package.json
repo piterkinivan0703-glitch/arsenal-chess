@@ -1,0 +1,11 @@
+{
+  "name": "@arsenal/cosmetics",
+  "version": "0.6.0",
+  "description": "Косметика «Арсенала»: каталог скинов, золото и правила покупки/экипировки (этап 6)",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

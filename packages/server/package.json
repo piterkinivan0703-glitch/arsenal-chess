@@ -15,6 +15,7 @@
   "dependencies": {
     "@arsenal/bot": "*",
     "@arsenal/catalog": "*",
+    "@arsenal/cosmetics": "*",
     "@arsenal/rating": "*",
     "@arsenal/rules-engine": "*",
     "ws": "^8.18.0"

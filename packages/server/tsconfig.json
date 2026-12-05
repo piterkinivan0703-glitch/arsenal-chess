@@ -22,6 +22,9 @@
     },
     {
       "path": "../rating"
+    },
+    {
+      "path": "../cosmetics"
     }
   ]
 }

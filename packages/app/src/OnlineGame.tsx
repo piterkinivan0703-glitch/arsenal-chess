@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Cast, Color, GameEvent, GameState, Move } from "@arsenal/rules-engine";
 import { previewCasts } from "@arsenal/rules-engine";
 import Game from "./Game";
 import type { OnlineView } from "./Game";
 import { ArsenalClient } from "./network";
+import { useI18n } from "./i18n";
 import type { ConnStatus, PlayersView, RatingDeltaView, ServerMessage } from "./network";
 import type { OnlineGameMeta } from "./RoomLobby";
 import { clearOnlineSession } from "./storage";
+import type { GameCosmetics, GameOutcome } from "@arsenal/cosmetics";
+import { hapticForGame } from "./native";
 
 /**
  * Экран онлайн-партии (часть 2 этапа 4).
@@ -26,9 +29,14 @@ interface Props {
   meta: OnlineGameMeta;
   onExit: () => void;
   onToast: (message: string) => void;
+  /** Этап 6: экипированные скины (только внешний вид). */
+  cosmetics?: GameCosmetics | null;
+  /** Этап 6: награда золотом за завершённую партию. */
+  onGameEnd?: (outcome: GameOutcome) => void;
 }
 
-export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
+export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, onGameEnd }: Props) {
+  const { t } = useI18n();
   const [state, setState] = useState<GameState | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [previous, setPrevious] = useState<GameState | null>(null);
@@ -48,6 +56,8 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
   const [casts, setCasts] = useState<Cast[]>([]);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
   const [rematchAsked, setRematchAsked] = useState(false);
+  /** Награда золотом начисляется один раз на партию. */
+  const rewardedRef = useRef(false);
   /** Этап 5: дельты рейтинга из game_over (только rated). */
   const [ratingOutcome, setRatingOutcome] = useState<{
     mine: RatingDeltaView | null;
@@ -59,7 +69,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
 
   const myColor = meta.color;
   const opponent = players[myColor === "white" ? "black" : "white"];
-  const myName = players[myColor]?.name ?? "Вы";
+  const myName = players[myColor]?.name ?? t("online.youTitle");
 
   // ——— Подписка ———
 
@@ -75,6 +85,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
           setClock(msg.clock);
           setClockAt(Date.now());
           setPlayers(msg.players);
+          hapticForGame(msg.events);
           // Снимок отвечает на действие — сбрасываем локальную сборку хода.
           setSelected(null);
           setTargeting(false);
@@ -106,6 +117,13 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         }
         case "game_over": {
           setEnded({ reason: msg.reason, winner: msg.winner });
+          hapticForGame([], true, msg.winner === myColor);
+          if (!rewardedRef.current) {
+            rewardedRef.current = true;
+            onGameEnd?.(
+              msg.winner === null ? "draw" : msg.winner === myColor ? "win" : "loss",
+            );
+          }
           if (msg.ratings || msg.rating) {
             setRatingOutcome({
               mine: msg.rating ?? msg.ratings?.[myColor] ?? null,
@@ -121,7 +139,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         }
         case "draw_declined": {
           setDrawOutgoing(false);
-          onToast("Соперник отклонил ничью");
+          onToast(t("online.drawRejected"));
           break;
         }
         case "error": {
@@ -185,7 +203,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
     () => ({
       myColor,
       connection: status === "open" ? "green" : status === "closed" ? "red" : "yellow",
-      opponentName: opponent?.name ?? "Ожидание…",
+      opponentName: opponent?.name ?? t("online.waiting"),
       opponentConnected: opponent?.connected ?? false,
       drawIncoming,
       drawOutgoing,
@@ -230,7 +248,7 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
         </div>
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
-          <p>Синхронизация с сервером…</p>
+          <p>{t("online.sync")}</p>
         </section>
       </main>
     );
@@ -285,33 +303,33 @@ export default function OnlineGame({ client, meta, onExit, onToast }: Props) {
           if (rematchAsked) return;
           setRematchAsked(true);
           client.rematch();
-          onToast("Ждём согласия соперника на реванш…");
+          onToast(t("online.waitingRematch"));
         }}
         bot={null}
-        exitLabel="← Выйти"
+        cosmetics={cosmetics}
+        exitLabel={t("online.exit")}
         // В rated выходить можно только подтверждённой сдачей: кнопка
         // «Выйти» скрыта, чтобы случайный клик не стоил рейтинга.
         hideExit={ratedMode}
       />
       {ratingOutcome?.searchPenaltyMs ? (
         <p className="lobby-note small-note rated-penalty-note">
-          Поиск рейтинговой игры недоступен {Math.round(ratingOutcome.searchPenaltyMs / 60_000)} мин
-          после выхода из партии.
+          {t("online.searchPenalty", { minutes: Math.round(ratingOutcome.searchPenaltyMs / 60_000) })}
         </p>
       ) : null}
       {/* Часы сервера: живые, между clock_sync тикают локально. */}
-      <div className="online-clock-bar" aria-label="Время на обдумывание">
+      <div className="online-clock-bar" aria-label={t("online.thinking")}>
         {(["white", "black"] as const).map((color) => (
           <span
             key={color}
             className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
           >
-            {color === myColor ? "ВЫ" : (opponent?.name ?? "—").toUpperCase()} ·{" "}
+            {color === myColor ? t("online.you") : (opponent?.name ?? "—").toUpperCase()} ·{" "}
             {formatClock(displayedClock[color])}
           </span>
         ))}
         <span className="lobby-note small-note">
-          Комната {meta.code} · {myName} vs {opponent?.name ?? "—"}
+          {t("online.room", { code: meta.code, me: myName, opponent: opponent?.name ?? "—" })}
         </span>
       </div>
     </>

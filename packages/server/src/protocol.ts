@@ -9,6 +9,7 @@ import type {
 } from "@arsenal/rules-engine";
 import type { BotLevel } from "@arsenal/bot";
 import type { League } from "@arsenal/rating";
+import type { CosmeticType, Equipped } from "@arsenal/cosmetics";
 import type { TimeControl } from "./config";
 
 /**
@@ -123,6 +124,29 @@ export interface RatedQueueJoinMsg {
   nickname?: string;
 }
 
+/**
+ * Косметика (этап 6): клиент присылает свой earn-only прогресс, сервер
+ * сливает его со своей копией. Никаких платежей и влияния на геймплей.
+ */
+export interface CosmeticsSyncMsg {
+  type: "cosmetics_sync";
+  playerId: string;
+  /** Золото (0..1 000 000). */
+  gold: number;
+  /** Купленные предметы (id каталога). */
+  owned: string[];
+  /** Экипировка: не больше одного предмета на тип. */
+  equipped?: Equipped;
+  /** Последний ежедневный бонус, UTC YYYY-MM-DD. */
+  lastDailyBonus?: string | null;
+}
+
+/** Удаление аккаунта и всех связанных данных (Apple/Google requirement). */
+export interface AccountDeleteMsg {
+  type: "account_delete";
+  playerId: string;
+}
+
 export type ClientMessage =
   | RoomCreateMsg
   | RoomJoinMsg
@@ -142,6 +166,8 @@ export type ClientMessage =
   | { type: "profile_request"; playerId: string }
   | { type: "leaderboard_request"; seasonId?: string }
   | { type: "rating_history_request"; playerId: string }
+  | CosmeticsSyncMsg
+  | AccountDeleteMsg
   | { type: "ping" };
 
 // ————————————————————————————————————————————————
@@ -333,6 +359,16 @@ export interface SeasonStateMsg {
   reward: { seasonId: string; league: League; title: string; banner: string } | null;
 }
 
+/** Аккаунт косметики после слияния (этап 6). */
+export interface CosmeticsMsg {
+  type: "cosmetics";
+  playerId: string;
+  gold: number;
+  owned: string[];
+  equipped: Equipped;
+  lastDailyBonus: string | null;
+}
+
 export type ServerMessage =
   | RoomReadyMsg
   | RoomUpdateMsg
@@ -351,7 +387,9 @@ export type ServerMessage =
   | { type: "rematch_offer"; color: Color }
   | ProfileMsg
   | LeaderboardMsg
-  | SeasonStateMsg;
+  | SeasonStateMsg
+  | CosmeticsMsg
+  | { type: "account_deleted"; playerId: string };
 
 // ————————————————————————————————————————————————
 // Парсинг и валидация формы входящих сообщений
@@ -363,6 +401,15 @@ const CODE_RE = /^\d{6}$/;
 const MAX_NICK = 32;
 const MAX_ARMY = 16;
 const MAX_ID = 64;
+const MAX_OWNED = 64;
+const MAX_GOLD = 1_000_000;
+const COSMETIC_TYPE_SET: ReadonlySet<string> = new Set<CosmeticType>([
+  "board_skin",
+  "figure_skin",
+  "capture_effect",
+  "emoji_pack",
+]);
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type ParseResult =
   | { ok: true; msg: ClientMessage }
@@ -619,6 +666,65 @@ export function parseClientMessage(input: unknown): ParseResult {
           ...(nickname ? { nickname } : {}),
         },
       };
+    }
+    case "cosmetics_sync": {
+      const playerId = normalizeWirePlayerId(input.playerId);
+      if (!playerId) return fail("BAD_REQUEST", "Нужен корректный playerId.");
+      if (
+        typeof input.gold !== "number" ||
+        !Number.isFinite(input.gold) ||
+        input.gold < 0 ||
+        input.gold > MAX_GOLD
+      ) {
+        return fail("BAD_REQUEST", "Некорректное gold.");
+      }
+      if (!Array.isArray(input.owned) || input.owned.length > MAX_OWNED) {
+        return fail("BAD_REQUEST", "owned — массив до 64 предметов.");
+      }
+      const owned: string[] = [];
+      for (const value of input.owned) {
+        if (typeof value !== "string" || value.length === 0 || value.length > MAX_ID) {
+          return fail("BAD_REQUEST", "Некорректный id предмета.");
+        }
+        if (!owned.includes(value)) owned.push(value);
+      }
+      const equipped: Equipped = {};
+      if (input.equipped !== undefined) {
+        if (!isObj(input.equipped)) return fail("BAD_REQUEST", "Некорректный equipped.");
+        for (const [type, value] of Object.entries(input.equipped)) {
+          if (!COSMETIC_TYPE_SET.has(type)) {
+            return fail("BAD_REQUEST", "Неизвестный тип косметики.");
+          }
+          if (typeof value !== "string" || value.length === 0 || value.length > MAX_ID) {
+            return fail("BAD_REQUEST", "Некорректный id экипировки.");
+          }
+          equipped[type as CosmeticType] = value;
+        }
+      }
+      const lastDailyBonus = input.lastDailyBonus;
+      if (
+        lastDailyBonus !== undefined &&
+        lastDailyBonus !== null &&
+        (typeof lastDailyBonus !== "string" || !DAY_RE.test(lastDailyBonus))
+      ) {
+        return fail("BAD_REQUEST", "lastDailyBonus — дата YYYY-MM-DD или null.");
+      }
+      return {
+        ok: true,
+        msg: {
+          type: "cosmetics_sync",
+          playerId,
+          gold: Math.floor(input.gold),
+          owned,
+          equipped,
+          ...(lastDailyBonus !== undefined ? { lastDailyBonus } : {}),
+        },
+      };
+    }
+    case "account_delete": {
+      const playerId = normalizeWirePlayerId(input.playerId);
+      if (!playerId) return fail("BAD_REQUEST", "Нужен корректный playerId.");
+      return { ok: true, msg: { type: "account_delete", playerId } };
     }
     case "profile_request":
     case "rating_history_request": {
