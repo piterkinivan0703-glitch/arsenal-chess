@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LEAGUES } from "@arsenal/rating";
 import type { ArenaClientLike } from "./ratedTypes";
 import type { LeaderboardEntryView, ServerMessage } from "./network";
+import { useI18n } from "./i18n";
 
 /**
  * Leaderboard — топ-100 игроков текущего сезона (этап 5).
@@ -46,10 +47,11 @@ export function isMeVisible(
 }
 
 function LeagueTag({ league }: { league: string | null }) {
+  const { t } = useI18n();
   if (!league) return <span className="lb-league calibrating">◌</span>;
   const info = LEAGUES[league as keyof typeof LEAGUES];
   return (
-    <span className="lb-league" style={{ color: info.color }} title={info.name}>
+    <span className="lb-league" style={{ color: info.color }} title={t(`league.${league}`)}>
       {info.icon}
     </span>
   );
@@ -64,16 +66,17 @@ function Row({
   isMe: boolean;
   onProfile: (playerId: string) => void;
 }) {
+  const { t } = useI18n();
   return (
     <button
       className={`lb-row ${isMe ? "me" : ""}`}
       onClick={() => onProfile(row.playerId)}
-      title="Открыть профиль"
+      title={t("leaderboard.openProfile")}
     >
       <span className="lb-rank">{row.rank > 0 ? row.rank : "—"}</span>
       <LeagueTag league={row.league} />
       <span className="lb-nick">{row.nickname}</span>
-      <span className="lb-games small-note">{row.ratedGamesCount} п.</span>
+      <span className="lb-games small-note">{t("leaderboard.rowGames", { count: row.ratedGamesCount })}</span>
       <span className="lb-rating">{Math.round(row.rating)}</span>
       <span className="lb-rd small-note">RD {Math.round(row.ratingDeviation)}</span>
     </button>
@@ -81,6 +84,7 @@ function Row({
 }
 
 export default function Leaderboard({ client, playerId, onExit, onProfile, onToast }: Props) {
+  const { t, lang } = useI18n();
   const [tab, setTab] = useState<Tab>("season");
   const [data, setData] = useState<LeaderboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -122,58 +126,58 @@ export default function Leaderboard({ client, playerId, onExit, onProfile, onToa
     <main className="leaderboard page">
       <div className="screen-bar">
         <button className="text-button" onClick={onExit}>
-          ← В меню
+          {t("common.backMenu")}
         </button>
         <button className="text-button" onClick={() => onProfile(playerId)}>
-          Мой профиль →
+          {t("leaderboard.myProfile")}
         </button>
       </div>
 
       <section className="profile-heading">
-        <div className="eyebrow">ЛИДЕРБОРД СЕЗОНА</div>
+        <div className="eyebrow">{t("leaderboard.eyebrow")}</div>
         <h1>
-          {data?.season.name ?? "Топ-100"} <em>✦</em>
+          {data?.season.name ?? t("leaderboard.top")} <em>✦</em>
         </h1>
         <p className="lobby-note">
-          {data ? `До конца сезона: ${new Date(data.season.endDate).toLocaleDateString("ru-RU")}` : "Загрузка…"}
+          {data ? t("leaderboard.ends", { date: new Date(data.season.endDate).toLocaleDateString(lang === "en" ? "en-GB" : "ru-RU") }) : t("common.loading")}
         </p>
       </section>
 
-      <div className="lb-tabs" role="tablist" aria-label="Вкладки лидерборда">
+      <div className="lb-tabs" role="tablist" aria-label={t("leaderboard.tabs")}>
         <button role="tab" aria-selected={tab === "season"} className={tab === "season" ? "active" : ""} onClick={() => setTab("season")}>
-          Сезон · топ-100
+          {t("leaderboard.seasonTab")}
         </button>
         <button role="tab" aria-selected={tab === "friends"} className={tab === "friends" ? "active" : ""} onClick={() => setTab("friends")}>
-          Друзья
+          {t("leaderboard.friendsTab")}
         </button>
       </div>
 
       {loading && (
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
-          <p>Загружаем лидерборд…</p>
+          <p>{t("leaderboard.loading")}</p>
         </section>
       )}
 
       {!loading && tab === "friends" && (
         <p className="lobby-note friend-note">
-          Список друзей появится позже. Пока здесь — соперники из ваших последних рейтинговых партий.
+          {t("leaderboard.friendsNote")}
         </p>
       )}
 
       {!loading && (
-        <div className="lb-table" role="table" aria-label="Лидерборд">
+        <div className="lb-table" role="table" aria-label={t("leaderboard.aria")}>
           <div className="lb-head" role="row">
             <span>#</span>
             <span aria-hidden="true">◆</span>
-            <span>Игрок</span>
-            <span>Партии</span>
-            <span>Рейтинг</span>
+            <span>{t("leaderboard.player")}</span>
+            <span>{t("leaderboard.games")}</span>
+            <span>{t("leaderboard.rating")}</span>
             <span>RD</span>
           </div>
           {rows.length === 0 && (
             <p className="lobby-note lb-empty">
-              {tab === "friends" ? "Сыграйте рейтинговую партию — соперники появятся здесь." : "В сезоне ещё нет рейтинговых партий."}
+              {tab === "friends" ? t("leaderboard.emptyFriends") : t("leaderboard.emptySeason")}
             </p>
           )}
           {rows.map((row) => (
@@ -184,14 +188,14 @@ export default function Leaderboard({ client, playerId, onExit, onProfile, onToa
 
       {data?.me && !meVisible && (
         <div className="lb-sticky" role="status">
-          <span className="small-note">Ваша строка</span>
+          <span className="small-note">{t("leaderboard.yourRow")}</span>
           <Row row={data.me} isMe onProfile={onProfile} />
         </div>
       )}
       {data && !data.me && (
         <div className="lb-sticky" role="status">
           <span className="small-note">
-            Вас ещё нет в рейтинге: сыграйте партию в режиме «Рейтинг».
+            {t("leaderboard.notRanked")}
           </span>
         </div>
       )}

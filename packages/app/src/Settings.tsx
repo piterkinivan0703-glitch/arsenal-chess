@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from './i18n';
 
 /**
  * Настройки: звук, язык, титул, обучение, правовые страницы и удаление
@@ -32,6 +33,7 @@ export default function Settings({
   onTerms,
   onDeleteAccount,
 }: Props) {
+  const { t, lang, setLanguage } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export default function Settings({
     const ok = await onDeleteAccount();
     if (!ok) {
       setDeleting(false);
-      setError('Не удалось удалить аккаунт. Проверьте соединение и попробуйте снова.');
+      setError(t('settings.deleteError'));
     }
     // При успехе App очищает localStorage и перезагружает страницу.
   };
@@ -57,29 +59,29 @@ export default function Settings({
     <main className="settings-page page">
       <div className="game-heading">
         <div>
-          <div className="eyebrow">НАСТРОЙКИ</div>
+          <div className="eyebrow">{t("settings.eyebrow")}</div>
           <h1>
-            Всё <em>под рукой.</em>
+            {t("settings.headline1")} <em>{t("settings.headline2")}</em>
           </h1>
         </div>
-        <button className="text-button" onClick={onBack} aria-label="Вернуться в меню">
-          ← В меню
+        <button className="text-button" onClick={onBack} aria-label={t("common.backMenu")}>
+          {t("common.backMenu")}
         </button>
       </div>
 
       <div className="settings-list">
         <div className="settings-row">
           <div>
-            <strong>Звук</strong>
-            <small>Эффекты ходов, кастов и шаха</small>
+            <strong>{t("settings.sound")}</strong>
+            <small>{t("settings.soundDesc")}</small>
           </div>
           <label className="pass-toggle settings-toggle">
-            <span>{mute ? 'Выключен' : 'Включён'}</span>
+            <span>{mute ? t("settings.disabled") : t("settings.enabled")}</span>
             <input
               type="checkbox"
               checked={!mute}
               onChange={toggleMute}
-              aria-label={mute ? 'Включить звук' : 'Выключить звук'}
+              aria-label={mute ? t("header.soundOn") : t("header.soundOff")}
             />
             <i />
           </label>
@@ -87,59 +89,56 @@ export default function Settings({
 
         <div className="settings-row">
           <div>
-            <strong>Обучение</strong>
-            <small>8 шагов на реальном движке: мат, мана, КД, конструктор</small>
+            <strong>{t("settings.training")}</strong>
+            <small>{t("settings.trainingDesc")}</small>
           </div>
           <button className="primary settings-action" onClick={onReplayTutorial}>
-            Пройти обучение заново
+            {t("settings.retrain")}
           </button>
         </div>
 
         <div className="settings-row">
           <div>
-            <strong>Титул</strong>
-            <small>Награда за пройденное обучение и партии</small>
+            <strong>{t("settings.title")}</strong>
+            <small>{t("settings.titleDesc")}</small>
           </div>
           <b className="settings-title">{title}</b>
         </div>
 
         <div className="settings-row">
           <div>
-            <strong>Золото</strong>
-            <small>Только за игру: +10 победа, +3 поражение, +20 ежедневно</small>
+            <strong>{t("settings.gold")}</strong>
+            <small>{t("settings.goldDesc")}</small>
           </div>
           <b className="settings-gold">◉ {gold}</b>
         </div>
 
         <div className="settings-row settings-row-links">
           <div>
-            <strong>Правовая информация</strong>
-            <small>Что мы собираем и на каких условиях работает игра</small>
+            <strong>{t("settings.legal")}</strong>
+            <small>{t("settings.legalDesc")}</small>
           </div>
           <div className="settings-links">
             <button className="text-button" onClick={onPrivacy}>
-              Политика конфиденциальности →
+              {t("settings.privacy")}
             </button>
             <button className="text-button" onClick={onTerms}>
-              Условия использования →
+              {t("settings.terms")}
             </button>
           </div>
         </div>
 
         <div className="settings-row settings-row-danger">
           <div>
-            <strong>Удалить аккаунт</strong>
-            <small>
-              Безвозвратно удалит рейтинг, историю партий, золото и косметику на сервере и
-              устройстве.
-            </small>
+            <strong>{t("settings.deleteTitle")}</strong>
+            <small>{t("settings.deleteDesc")}</small>
           </div>
           <button
             className="text-button danger-button"
             onClick={() => setConfirming(true)}
-            aria-label="Удалить аккаунт"
+            aria-label={t("settings.deleteAction")}
           >
-            Удалить аккаунт
+            {t("settings.deleteAction")}
           </button>
         </div>
       </div>
@@ -154,12 +153,9 @@ export default function Settings({
             aria-describedby="delete-description"
           >
             <div className="modal-symbol">⚠</div>
-            <div className="eyebrow">УДАЛЕНИЕ АККАУНТА</div>
-            <h2 id="delete-title">Удалить всё безвозвратно?</h2>
-            <p id="delete-description">
-              Сервер удалит пользователя и связанные данные: рейтинг, историю партий, золото и
-              косметику. Отменить это действие нельзя.
-            </p>
+            <div className="eyebrow">{t("settings.deleteEyebrow")}</div>
+            <h2 id="delete-title">{t("settings.deleteQuestion")}</h2>
+            <p id="delete-description">{t("settings.deleteBody")}</p>
             {error && (
               <p className="delete-error" role="alert">
                 {error}
@@ -169,12 +165,12 @@ export default function Settings({
               className="primary danger-confirm"
               onClick={() => void confirmDelete()}
               disabled={deleting}
-              aria-label="Подтвердить удаление аккаунта"
+              aria-label={t("settings.deleteConfirm")}
             >
-              {deleting ? 'Удаляем…' : 'Удалить навсегда'} <span>↗</span>
+              {deleting ? t('settings.deleting') : t('settings.deleteConfirm')} <span>↗</span>
             </button>
             <button className="cancel-turn" onClick={closeModal} disabled={deleting}>
-              Отмена
+              {t("common.cancel")}
             </button>
           </div>
         </div>

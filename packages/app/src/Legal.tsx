@@ -1,3 +1,5 @@
+import { useI18n } from './i18n';
+
 /**
  * Правовые страницы для сторов: /privacy и /terms (этап 6).
  *
@@ -13,7 +15,7 @@ export type LegalKind = 'privacy' | 'terms';
 
 type Section = { title: string; paragraphs: string[] };
 
-const PRIVACY: Section[] = [
+const PRIVACY_RU: Section[] = [
   {
     title: 'Какие данные мы собираем',
     paragraphs: [
@@ -60,7 +62,7 @@ const PRIVACY: Section[] = [
   },
 ];
 
-const TERMS: Section[] = [
+const TERMS_RU: Section[] = [
   {
     title: 'Игра бесплатная',
     paragraphs: [
@@ -92,35 +94,123 @@ const TERMS: Section[] = [
   },
   {
     title: 'Контакты',
+    paragraphs: ['Поддержка: support@arsenal.app', 'Дата последнего обновления: 5 декабря 2026 года.'],
+  },
+];
+
+const PRIVACY_EN: Section[] = [
+  {
+    title: 'What we collect',
     paragraphs: [
-      'Поддержка: support@arsenal.app',
-      'Дата последнего обновления: 5 декабря 2026 года.',
+      'Email — only if you create an account. In this version the account can be anonymous: the game generates a local player ID.',
+      'Game statistics: games, results, Glicko-2 rating, league, move history (replays), gold and purchased cosmetics.',
+      'Connection metadata: request timing and the WebSocket session ID — so we can reconnect you to a game after a network drop.',
+    ],
+  },
+  {
+    title: 'Why we collect it',
+    paragraphs: [
+      'To run your account, rating, leaderboard, replays, reconnect and the cosmetic collection.',
+      'We never use your data for advertising and never build ad profiles.',
+    ],
+  },
+  {
+    title: 'Who receives data',
+    paragraphs: [
+      'We do not sell or share your data with third parties.',
+      'Data is stored on our server and in a Postgres database. Only the project team has access.',
+      'We may disclose data to authorities when required by law, limited to the minimum necessary.',
+    ],
+  },
+  {
+    title: 'Retention and deletion',
+    paragraphs: [
+      'Data is kept while the account exists. You can delete your account at any time: Settings → Delete account.',
+      'Deletion is permanent: rating, game history and cosmetics are removed together with the account. Local data on the device is cleared too.',
+    ],
+  },
+  {
+    title: 'Children',
+    paragraphs: [
+      'The game is intended for players aged 9+. We do not collect children’s data beyond what is minimally necessary to play.',
+      'If you are a parent and want to delete a child’s account, use the in-app settings or contact us.',
+    ],
+  },
+  {
+    title: 'Contact',
+    paragraphs: [
+      'Privacy questions: privacy@arsenal.app',
+      'Last updated: 5 December 2026.',
     ],
   },
 ];
 
+const TERMS_EN: Section[] = [
+  {
+    title: 'The game is free',
+    paragraphs: [
+      'Arsenal is free to play. All game modes are available without purchases.',
+      'Cosmetics are bought only with in-game gold earned by playing and daily login. There is no real money, no subscriptions and no loot boxes.',
+    ],
+  },
+  {
+    title: 'No pay-to-win',
+    paragraphs: [
+      'Pieces, abilities and stats are never sold. Cosmetics change appearance only: board colours, piece glyphs, capture effect and emoji.',
+      'Buying cosmetics never affects balance, mana, damage, matchmaking or rating.',
+    ],
+  },
+  {
+    title: 'Account and fair play',
+    paragraphs: [
+      'You are responsible for access to your device and account. Do not share your account with third parties.',
+      'Cheats, automation, rating manipulation and offensive nicknames are prohibited. Violations may lead to a ban.',
+      'You can delete your account in Settings — this is permanent.',
+    ],
+  },
+  {
+    title: 'Rating and seasons',
+    paragraphs: [
+      'Rating uses Glicko-2. The first 10 games are calibration. A season lasts about two months; at the end the rating is softly reset and your league is recorded as a reward.',
+      'The server is the source of truth: it decides the game result and rating, not the client.',
+    ],
+  },
+  {
+    title: 'Contact',
+    paragraphs: ['Support: support@arsenal.app', 'Last updated: 5 December 2026.'],
+  },
+];
+
 export default function Legal({ kind, onBack }: { kind: LegalKind; onBack: () => void }) {
+  const { t, lang } = useI18n();
   const isPrivacy = kind === 'privacy';
-  const sections = isPrivacy ? PRIVACY : TERMS;
+  const sections = isPrivacy
+    ? lang === 'en'
+      ? PRIVACY_EN
+      : PRIVACY_RU
+    : lang === 'en'
+      ? TERMS_EN
+      : TERMS_RU;
   return (
     <main className="legal-page page">
       <div className="game-heading">
         <div>
-          <div className="eyebrow">{isPrivacy ? 'ПРАВОВАЯ ИНФОРМАЦИЯ' : 'УСЛОВИЯ ИСПОЛЬЗОВАНИЯ'}</div>
+          <div className="eyebrow">
+            {isPrivacy ? t('legal.privacyEyebrow') : t('legal.termsEyebrow')}
+          </div>
           <h1>
-            {isPrivacy ? 'Политика' : 'Условия'} <em>{isPrivacy ? 'конфиденциальности.' : 'сервиса.'}</em>
+            {isPrivacy ? t('legal.privacyTitle1') : t('legal.termsTitle1')}{' '}
+            <em>{isPrivacy ? t('legal.privacyTitle2') : t('legal.termsTitle2')}</em>
           </h1>
         </div>
-        <button className="text-button" onClick={onBack} aria-label="Вернуться в настройки">
-          ← В настройки
+        <button className="text-button" onClick={onBack} aria-label={t('legal.back')}>
+          {t('legal.back')}
         </button>
       </div>
 
       <article className="legal-card">
         <p className="legal-lead">
-          {isPrivacy
-            ? 'Мы собираем минимум данных, необходимый для игры, и не передаём их третьим лицам.'
-            : 'Коротко: игра бесплатная, косметика — только за игровое золото, аккаунт можно удалить в любой момент.'}
+          {isPrivacy ? t('legal.privacyLead') : t('legal.termsLead')}
         </p>
         {sections.map((section) => (
           <section key={section.title} className="legal-section">

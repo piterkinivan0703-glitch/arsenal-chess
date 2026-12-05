@@ -4,6 +4,7 @@ import { previewCasts } from "@arsenal/rules-engine";
 import Game from "./Game";
 import type { OnlineView } from "./Game";
 import { ArsenalClient } from "./network";
+import { useI18n } from "./i18n";
 import type { ConnStatus, PlayersView, RatingDeltaView, ServerMessage } from "./network";
 import type { OnlineGameMeta } from "./RoomLobby";
 import { clearOnlineSession } from "./storage";
@@ -35,6 +36,7 @@ interface Props {
 }
 
 export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, onGameEnd }: Props) {
+  const { t } = useI18n();
   const [state, setState] = useState<GameState | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [previous, setPrevious] = useState<GameState | null>(null);
@@ -67,7 +69,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
 
   const myColor = meta.color;
   const opponent = players[myColor === "white" ? "black" : "white"];
-  const myName = players[myColor]?.name ?? "Вы";
+  const myName = players[myColor]?.name ?? t("online.youTitle");
 
   // ——— Подписка ———
 
@@ -137,7 +139,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         }
         case "draw_declined": {
           setDrawOutgoing(false);
-          onToast("Соперник отклонил ничью");
+          onToast(t("online.drawRejected"));
           break;
         }
         case "error": {
@@ -201,7 +203,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     () => ({
       myColor,
       connection: status === "open" ? "green" : status === "closed" ? "red" : "yellow",
-      opponentName: opponent?.name ?? "Ожидание…",
+      opponentName: opponent?.name ?? t("online.waiting"),
       opponentConnected: opponent?.connected ?? false,
       drawIncoming,
       drawOutgoing,
@@ -246,7 +248,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         </div>
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
-          <p>Синхронизация с сервером…</p>
+          <p>{t("online.sync")}</p>
         </section>
       </main>
     );
@@ -301,34 +303,33 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           if (rematchAsked) return;
           setRematchAsked(true);
           client.rematch();
-          onToast("Ждём согласия соперника на реванш…");
+          onToast(t("online.waitingRematch"));
         }}
         bot={null}
         cosmetics={cosmetics}
-        exitLabel="← Выйти"
+        exitLabel={t("online.exit")}
         // В rated выходить можно только подтверждённой сдачей: кнопка
         // «Выйти» скрыта, чтобы случайный клик не стоил рейтинга.
         hideExit={ratedMode}
       />
       {ratingOutcome?.searchPenaltyMs ? (
         <p className="lobby-note small-note rated-penalty-note">
-          Поиск рейтинговой игры недоступен {Math.round(ratingOutcome.searchPenaltyMs / 60_000)} мин
-          после выхода из партии.
+          {t("online.searchPenalty", { minutes: Math.round(ratingOutcome.searchPenaltyMs / 60_000) })}
         </p>
       ) : null}
       {/* Часы сервера: живые, между clock_sync тикают локально. */}
-      <div className="online-clock-bar" aria-label="Время на обдумывание">
+      <div className="online-clock-bar" aria-label={t("online.thinking")}>
         {(["white", "black"] as const).map((color) => (
           <span
             key={color}
             className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
           >
-            {color === myColor ? "ВЫ" : (opponent?.name ?? "—").toUpperCase()} ·{" "}
+            {color === myColor ? t("online.you") : (opponent?.name ?? "—").toUpperCase()} ·{" "}
             {formatClock(displayedClock[color])}
           </span>
         ))}
         <span className="lobby-note small-note">
-          Комната {meta.code} · {myName} vs {opponent?.name ?? "—"}
+          {t("online.room", { code: meta.code, me: myName, opponent: opponent?.name ?? "—" })}
         </span>
       </div>
     </>

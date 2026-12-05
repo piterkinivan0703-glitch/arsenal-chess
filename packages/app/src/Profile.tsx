@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { LEAGUES, calibrationGamesLeft, ratingToLeague } from "@arsenal/rating";
 import type { ArenaClientLike } from "./ratedTypes";
 import type { LeaderboardEntryView, RatedHistoryEntry, ServerMessage } from "./network";
-import ReplayViewer from "./ReplayViewer";
+import { useI18n } from "./i18n";
+const ReplayViewer = lazy(() => import("./ReplayViewer"));
 
 /**
  * Profile — профиль игрока с историей и реплеями (этап 5).
@@ -65,10 +66,11 @@ export function buildChartPoints(
 
 /** SVG line chart без внешних библиотек (~50 строк). */
 export function RatingChart({ history }: { history: Array<[number, number]> }) {
+  const { t } = useI18n();
   const { points, min, max, coords } = buildChartPoints(history);
   const last = coords[coords.length - 1];
   return (
-    <svg className="rating-chart" viewBox="0 0 640 180" role="img" aria-label="График рейтинга по времени">
+    <svg className="rating-chart" viewBox="0 0 640 180" role="img" aria-label={t("profile.chart")}>
       <defs>
         <linearGradient id="ratingFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#e5ad55" stopOpacity="0.28" />
@@ -98,33 +100,38 @@ export function RatingChart({ history }: { history: Array<[number, number]> }) {
   );
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, lang: "ru" | "en" = "ru"): string {
   try {
-    return new Date(iso).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
+    return new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
   } catch {
     return "—";
   }
 }
 
-const OUTCOME_LABEL: Record<RatedHistoryEntry["outcome"], string> = {
-  win: "Победа",
-  loss: "Поражение",
-  draw: "Ничья",
+const OUTCOME_KEY: Record<RatedHistoryEntry["outcome"], string> = {
+  win: "outcome.win",
+  loss: "outcome.loss",
+  draw: "outcome.draw",
 };
 
-const REASON_LABEL: Record<string, string> = {
-  checkmate: "мат",
-  resignation: "сдача",
-  timeout: "время",
-  disconnect: "отключение",
-  stalemate: "пат",
-  draw_agreement: "ничья по соглашению",
-  draw_repetition: "троекратное повторение",
-  draw_sixty: "60 полуходов",
-  draw_limit: "лимит партии",
+const REASON_KEY: Record<string, string> = {
+  checkmate: "reason.checkmate",
+  resignation: "reason.resignation",
+  timeout: "reason.timeout",
+  disconnect: "reason.disconnect",
+  stalemate: "reason.stalemate",
+  draw_agreement: "reason.draw_agreement",
+  draw_repetition: "reason.draw_repetition",
+  draw_sixty: "reason.draw_sixty",
+  draw_limit: "reason.draw_limit",
 };
 
 export default function Profile({ client, playerId, onExit, onLeaderboard, onToast }: Props) {
+  const { t, lang } = useI18n();
   const [profile, setProfile] = useState<ProfileMsgLike | null>(null);
   const [rank, setRank] = useState<number | null>(null);
   const [replay, setReplay] = useState<RatedHistoryEntry | null>(null);
@@ -175,12 +182,14 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
 
   if (replay) {
     return (
-      <ReplayViewer
-        title="Реплей рейтинговой партии"
-        data={replay.replay}
-        onExit={() => setReplay(null)}
-        onToast={onToast}
-      />
+      <Suspense fallback={<div className="screen-loading" role="status">{t("common.loading")}</div>}>
+        <ReplayViewer
+          title={t("profile.replayTitle")}
+          data={replay.replay}
+          onExit={() => setReplay(null)}
+          onToast={onToast}
+        />
+      </Suspense>
     );
   }
 
@@ -188,24 +197,24 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
     <main className="profile page">
       <div className="screen-bar">
         <button className="text-button" onClick={onExit}>
-          ← В меню
+          {t("common.backMenu")}
         </button>
         <button className="text-button" onClick={onLeaderboard}>
-          Лидерборд →
+          {t("menu.leaderboard")}
         </button>
       </div>
 
       <section className="profile-heading">
-        <div className="eyebrow">ПРОФИЛЬ ИГРОКА</div>
+        <div className="eyebrow">{t("profile.eyebrow")}</div>
         <h1>
-          {profile?.nickname ?? "Загрузка"} <em>{stats?.league ? stats.league.icon : "◌"}</em>
+          {profile?.nickname ?? t("common.loading")} <em>{stats?.league ? stats.league.icon : "◌"}</em>
         </h1>
       </section>
 
       {loading && (
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
-          <p>Загружаем профиль…</p>
+          <p>{t("profile.loading")}</p>
         </section>
       )}
 
@@ -220,14 +229,14 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
                 <div>
                   <strong className="player-nick">{profile.nickname}</strong>
                   <span className="player-league" style={stats?.league ? { color: stats.league.color } : undefined}>
-                    {stats?.league ? stats.league.name : "Калибровка"}
-                    {rank !== null && <small> · #{rank} в сезоне</small>}
+                    {profile.league ? t(`league.${profile.league}`) : t("common.calibration")}
+                    {rank !== null && <small> · {t("profile.rank", { rank })}</small>}
                   </span>
                 </div>
               </div>
               <div className="player-stats">
                 <div>
-                  <small>РЕЙТИНГ</small>
+                  <small>{t("profile.rating")}</small>
                   <b>{Math.round(profile.rating)}</b>
                 </div>
                 <div>
@@ -235,29 +244,33 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
                   <b>{Math.round(profile.ratingDeviation)}</b>
                 </div>
                 <div>
-                  <small>ВИНРЕЙТ</small>
+                  <small>{t("profile.winrate")}</small>
                   <b>{Math.round(profile.winrate * 100)}%</b>
                 </div>
                 <div>
-                  <small>ПАРТИЙ</small>
+                  <small>{t("profile.games")}</small>
                   <b>{profile.games}</b>
                 </div>
               </div>
               {profile.ratedGamesCount < 10 && (
                 <div className="calibration-note">
-                  Калибровка: {calibrationGamesLeft({ ratedGamesCount: profile.ratedGamesCount })} из 10 партий — лига
-                  появится после калибровки.
+                  {t("profile.calibration", {
+                    left: calibrationGamesLeft({ ratedGamesCount: profile.ratedGamesCount }),
+                  })}
                   <div className="league-bar">
                     <i style={{ width: `${Math.round(profile.calibrationProgress * 100)}%` }} />
                   </div>
                 </div>
               )}
               <span className="player-season small-note">
-                {profile.season.name} · до {formatDate(profile.season.endDate)}
+                {t("profile.seasonEnd", {
+                  name: profile.season.name,
+                  date: formatDate(profile.season.endDate, lang),
+                })}
               </span>
               {profile.lastSeasonReward ? (
                 <div className="season-reward-note">
-                  <span className="eyebrow muted">НАГРАДА ПРОШЛОГО СЕЗОНА</span>
+                  <span className="eyebrow muted">{t("profile.lastReward")}</span>
                   <span>
                     {profile.lastSeasonReward.banner} {profile.lastSeasonReward.title} ·{" "}
                     {Math.round(profile.lastSeasonReward.rating)}
@@ -268,8 +281,8 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
 
             <section className="chart-card">
               <div className="card-title">
-                <div className="eyebrow muted">ГРАФИК РЕЙТИНГА</div>
-                <span className="small-note tiny">последние {profile.ratingHistory.length} точек</span>
+                <div className="eyebrow muted">{t("profile.chart")}</div>
+                <span className="small-note tiny">{t("profile.chartPoints", { count: profile.ratingHistory.length })}</span>
               </div>
               <RatingChart history={profile.ratingHistory} />
             </section>
@@ -277,19 +290,19 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
 
           <section className="history-section">
             <div className="card-title">
-              <h2>Последние партии</h2>
-              <span className="small-note tiny">до 20 партий</span>
+              <h2>{t("profile.recent")}</h2>
+              <span className="small-note tiny">{t("profile.upTo20")}</span>
             </div>
             {profile.history.length === 0 && (
-              <p className="lobby-note">Пока нет рейтинговых партий. Начните с кнопки «Рейтинг» в меню.</p>
+              <p className="lobby-note">{t("profile.empty")}</p>
             )}
             <div className="history-list">
               {profile.history.map((entry) => (
                 <div key={entry.id} className={`history-row ${entry.outcome}`}>
-                  <span className={`history-outcome ${entry.outcome}`}>{OUTCOME_LABEL[entry.outcome]}</span>
+                  <span className={`history-outcome ${entry.outcome}`}>{t(OUTCOME_KEY[entry.outcome])}</span>
                   <span className="history-opp">
                     <b>{entry.opponent.nickname}</b>
-                    <small>{Math.round(entry.opponent.rating)} · {REASON_LABEL[entry.reason] ?? entry.reason}</small>
+                    <small>{Math.round(entry.opponent.rating)} · {REASON_KEY[entry.reason] ? t(REASON_KEY[entry.reason]!) : entry.reason}</small>
                   </span>
                   <span className={`history-delta ${entry.ratingDelta >= 0 ? "plus" : "minus"}`}>
                     {entry.ratingDelta >= 0 ? "+" : ""}
@@ -298,9 +311,9 @@ export default function Profile({ client, playerId, onExit, onLeaderboard, onToa
                   <span className="history-rating">
                     {Math.round(entry.ratingBefore)} → <b>{Math.round(entry.ratingAfter)}</b>
                   </span>
-                  <span className="history-date">{formatDate(entry.createdAt)}</span>
+                  <span className="history-date">{formatDate(entry.createdAt, lang)}</span>
                   <button className="text-button" onClick={() => setReplay(entry)}>
-                    ▶ Смотреть реплей
+                    {t("profile.watchReplay")}
                   </button>
                 </div>
               ))}

@@ -6,6 +6,7 @@ import Game from "./Game";
 import TutorialOverlay from "./TutorialOverlay";
 import { makePreset } from "./data";
 import { tutorialSteps } from "./tutorialSteps";
+import { trackEvent } from "./analytics";
 
 /**
  * Интерактивное обучение: 8 шагов на реальном движке в режиме песочницы.
@@ -24,6 +25,10 @@ const firstArmy = (index: number): ArmyUnit[] => tutorialSteps[index]?.builder?.
 export default function Tutorial({ onComplete, onSkip }: Props) {
   const [index, setIndex] = useState(0);
   const step = tutorialSteps[index]!;
+
+  useEffect(() => {
+    trackEvent("tutorial_step", { step: index + 1, total: tutorialSteps.length });
+  }, [index]);
 
   const [game, setGame] = useState<GameState | null>(() => firstState(0));
   const [pending, setPending] = useState<Cast[]>([]);

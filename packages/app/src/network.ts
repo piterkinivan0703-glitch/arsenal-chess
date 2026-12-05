@@ -8,6 +8,7 @@ import type {
 } from "@arsenal/rules-engine";
 import type { BotLevel } from "@arsenal/bot";
 import type { CosmeticAccount, CosmeticType, Equipped } from "@arsenal/cosmetics";
+import { trackEvent } from "./analytics";
 
 /**
  * WebSocket-клиент «Арсенала» для онлайн-режима.
@@ -338,6 +339,7 @@ export class ArsenalClient {
       this.lastSeen = Date.now();
       this.startHeartbeat();
       if (this.session) {
+        trackEvent("reconnect", { phase: "attempt" });
         this.rawSend({ type: "reconnect", roomId: this.session.roomId, token: this.session.token });
       }
       while (this.outbox.length > 0) {
@@ -356,6 +358,7 @@ export class ArsenalClient {
       if (msg.type === "room_ready") {
         this.session = { roomId: msg.roomId, code: msg.code, token: msg.token, color: msg.color };
       } else if (msg.type === "reconnected") {
+        trackEvent("reconnect", { phase: "success" });
         // Токен клиент уже знает (им и реконнектился); обновляем привязку.
         this.session = {
           roomId: msg.roomId,

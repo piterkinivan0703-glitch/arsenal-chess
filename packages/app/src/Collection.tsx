@@ -11,6 +11,7 @@ import type {
   CosmeticType,
 } from '@arsenal/cosmetics';
 import Glyph from './Glyph';
+import { useI18n } from './i18n';
 
 /**
  * «Коллекция» — косметический магазин (этап 6).
@@ -31,23 +32,22 @@ type Props = {
 
 type Tab = {
   type: CosmeticType;
-  label: string;
+  labelKey: string;
   icon: string;
-  hint: string;
 };
 
 const TABS: Tab[] = [
-  { type: 'board_skin', label: 'Доски', icon: '▦', hint: 'Цвета полей в партии' },
-  { type: 'figure_skin', label: 'Фигуры', icon: '✦', hint: 'Глифы фигур' },
-  { type: 'capture_effect', label: 'Эффекты', icon: '💥', hint: 'Анимация взятия' },
-  { type: 'emoji_pack', label: 'Эмодзи', icon: '🙂', hint: 'Реакции в коллекции' },
+  { type: 'board_skin', labelKey: 'collection.boards', icon: '▦' },
+  { type: 'figure_skin', labelKey: 'collection.figures', icon: '✦' },
+  { type: 'capture_effect', labelKey: 'collection.effects', icon: '💥' },
+  { type: 'emoji_pack', labelKey: 'collection.emoji', icon: '🙂' },
 ];
 
-const RARITY: Record<CosmeticItem['rarity'], { label: string; className: string }> = {
-  common: { label: 'Обычный', className: 'rarity-common' },
-  rare: { label: 'Редкий', className: 'rarity-rare' },
-  epic: { label: 'Эпический', className: 'rarity-epic' },
-  legendary: { label: 'Легендарный', className: 'rarity-legendary' },
+const RARITY: Record<CosmeticItem['rarity'], { labelKey: string; className: string }> = {
+  common: { labelKey: 'collection.rarityCommon', className: 'rarity-common' },
+  rare: { labelKey: 'collection.rarityRare', className: 'rarity-rare' },
+  epic: { labelKey: 'collection.rarityEpic', className: 'rarity-epic' },
+  legendary: { labelKey: 'collection.rarityLegendary', className: 'rarity-legendary' },
 };
 
 function BoardPreview({ item }: { item: CosmeticItem }) {
@@ -117,6 +117,7 @@ export default function Collection({
   onUnequip,
   onClaimDaily,
 }: Props) {
+  const { t, lang } = useI18n();
   const [tab, setTab] = useState<CosmeticType>('board_skin');
   const items = itemsOfType(tab);
   const dailyReady = account.lastDailyBonus !== utcDay();
@@ -125,42 +126,39 @@ export default function Collection({
     <main className="collection-page page">
       <div className="game-heading">
         <div>
-          <div className="eyebrow">КОЛЛЕКЦИЯ · ТОЛЬКО КОСМЕТИКА</div>
+          <div className="eyebrow">{t("collection.eyebrow")}</div>
           <h1>
-            Стиль <em>без преимуществ.</em>
+            {t("collection.headline1")} <em>{t("collection.headline2")}</em>
           </h1>
         </div>
-        <button className="text-button" onClick={onBack} aria-label="Вернуться в меню">
-          ← В меню
+        <button className="text-button" onClick={onBack} aria-label={t("common.backMenu")}>
+          {t("common.backMenu")}
         </button>
       </div>
 
-      <section className="wallet-bar" aria-label="Кошелёк">
+      <section className="wallet-bar" aria-label={t("settings.gold")}>
         <div className="wallet-balance">
           <span className="wallet-coin" aria-hidden="true">
             ◉
           </span>
           <span>
-            <small>ЗОЛОТО</small>
+            <small>{t("collection.gold")}</small>
             <b>{account.gold}</b>
           </span>
         </div>
-        <p className="wallet-note">
-          Золото нельзя купить за деньги: +10 за победу, +3 за поражение, +20 за
-          ежедневный вход. Косметика не влияет на геймплей.
-        </p>
+        <p className="wallet-note">{t("collection.note")}</p>
         <button
           type="button"
           className="primary wallet-daily"
           onClick={onClaimDaily}
           disabled={!dailyReady}
-          aria-label={dailyReady ? 'Получить ежедневный бонус 20 золота' : 'Бонус на сегодня уже получен'}
+          aria-label={dailyReady ? t('collection.claimAria', { count: DAILY_BONUS_GOLD }) : t('collection.claimedAria')}
         >
-          {dailyReady ? `Забрать +${DAILY_BONUS_GOLD} ◉` : 'Бонус получен ✓'}
+          {dailyReady ? t('collection.claim', { count: DAILY_BONUS_GOLD }) : t('collection.claimed')}
         </button>
       </section>
 
-      <div className="collection-tabs" role="tablist" aria-label="Типы косметики">
+      <div className="collection-tabs" role="tablist" aria-label={t("collection.tabs")}>
         {TABS.map((entry) => (
           <button
             key={entry.type}
@@ -172,7 +170,7 @@ export default function Collection({
             onClick={() => setTab(entry.type)}
           >
             <span aria-hidden="true">{entry.icon}</span>
-            {entry.label}
+            {t(entry.labelKey)}
             <small>{itemsOfType(entry.type).length}</small>
           </button>
         ))}
@@ -182,12 +180,15 @@ export default function Collection({
         className="cosmetic-grid"
         id={`cosmetic-panel-${tab}`}
         role="tabpanel"
-        aria-label={TABS.find((entry) => entry.type === tab)?.label}
+        aria-label={t(TABS.find((entry) => entry.type === tab)?.labelKey ?? 'collection.tabs')}
       >
         {items.map((item) => {
           const owned = account.owned.includes(item.id);
           const equipped = account.equipped[item.type] === item.id;
           const rarity = RARITY[item.rarity];
+          const rarityLabel = t(rarity.labelKey);
+          const itemName = lang === 'en' ? item.nameEn : item.name;
+          const itemDescription = lang === 'en' ? item.descriptionEn : item.description;
           const affordable = account.gold >= item.price;
           return (
             <article
@@ -199,20 +200,20 @@ export default function Collection({
                 <Preview item={item} />
               </div>
               <div className="cosmetic-body">
-                <span className={`cosmetic-rarity ${rarity.className}`}>{rarity.label}</span>
-                <strong className="cosmetic-name">{item.name}</strong>
-                <small className="cosmetic-description">{item.description}</small>
+                <span className={`cosmetic-rarity ${rarity.className}`}>{rarityLabel}</span>
+                <strong className="cosmetic-name">{itemName}</strong>
+                <small className="cosmetic-description">{itemDescription}</small>
                 <div className="cosmetic-foot">
                   {equipped ? (
                     <>
-                      <span className="cosmetic-status">Экипировано ✓</span>
+                      <span className="cosmetic-status">{t("collection.equipped")}</span>
                       <button
                         type="button"
                         className="text-button"
                         onClick={() => onUnequip(item.type)}
-                        aria-label={`Снять ${item.name}`}
+                        aria-label={t("collection.unequipAria", { name: itemName })}
                       >
-                        Снять
+                        {t("collection.unequip")}
                       </button>
                     </>
                   ) : owned ? (
@@ -220,9 +221,9 @@ export default function Collection({
                       type="button"
                       className="primary cosmetic-action"
                       onClick={() => onEquip(item)}
-                      aria-label={`Экипировать ${item.name}`}
+                      aria-label={t("collection.equipAria", { name: itemName })}
                     >
-                      Экипировать <span>↗</span>
+                      {t("collection.equip")} <span>↗</span>
                     </button>
                   ) : (
                     <button
@@ -232,11 +233,11 @@ export default function Collection({
                       disabled={!affordable}
                       aria-label={
                         affordable
-                          ? `Купить ${item.name} за ${item.price} золота`
-                          : `Недостаточно золота для покупки ${item.name}`
+                          ? t('collection.buyAria', { name: itemName, price: item.price })
+                          : t('collection.noGoldAria', { name: itemName })
                       }
                     >
-                      ◉ {item.price} <span>{affordable ? 'Купить' : 'Мало золота'}</span>
+                      ◉ {item.price} <span>{affordable ? t('collection.buy') : t('collection.notEnough')}</span>
                     </button>
                   )}
                 </div>
@@ -247,8 +248,7 @@ export default function Collection({
       </section>
 
       <p className="collection-footnote">
-        Всего предметов в каталоге: {COSMETIC_ITEMS.length}. Новые наборы появятся в
-        следующих сезонах — их тоже можно будет получить только за игру.
+        {t("collection.footnote", { count: COSMETIC_ITEMS.length })}
       </p>
     </main>
   );
