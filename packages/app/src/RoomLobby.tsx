@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
-import Builder from "./Builder";
+import Builder, { addUnitToArmy, getArmyPickStatus } from "./Builder";
+import CodexDialog from "./CodexDialog";
+import { BookIcon } from "./Encyclopedia";
 import Glyph from "./Glyph";
+import { useI18n } from "./i18n";
+import type { Translate } from "./Encyclopedia";
 import { makePreset, mirror } from "./data";
 import {
   clearOnlineSession,
@@ -71,6 +75,44 @@ interface RoomState {
 
 type View = "entry" | "waiting" | "queue" | "army" | "reveal-wait" | "reveal";
 
+/** Верхняя панель фазы расстановки: связь, таймер и кнопка «Кодекс». */
+export function ArmyPhaseBar({
+  status,
+  connDot,
+  secondsLeft,
+  onOpenCodex,
+  t,
+}: {
+  status: ConnStatus;
+  connDot: string;
+  secondsLeft: number;
+  onOpenCodex: () => void;
+  t: Translate;
+}) {
+  return (
+    <div className="army-phase-bar">
+      <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+      <b>Выбор армии вслепую</b>
+      <span className={secondsLeft <= 10 ? "army-timer danger" : "army-timer"}>
+        {secondsLeft} с
+      </span>
+      <button
+        type="button"
+        className="codex-open-btn"
+        data-testid="lobby-codex-open"
+        title={t("codex.subtitle")}
+        onClick={onOpenCodex}
+      >
+        <BookIcon size={14} />
+        <span>{t("codex.title")}</span>
+      </button>
+      <span className="lobby-note small-note">
+        Если не успеете — сервер возьмёт пресет «Классика»
+      </span>
+    </div>
+  );
+}
+
 interface Props {
   client: ArsenalClient;
   /** Код из deep link (arsenal://join?code= / /join/CODE). */
@@ -81,6 +123,8 @@ interface Props {
 }
 
 export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast }: Props) {
+  const { t } = useI18n();
+  const [codexOpen, setCodexOpen] = useState(false);
   const [view, setView] = useState<View>("entry");
   const [room, setRoom] = useState<RoomState | null>(null);
   const [status, setStatus] = useState<ConnStatus>(client.getStatus());
@@ -533,26 +577,24 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   if (view === "army") {
     return (
       <div className="lobby-army-wrap">
-        <div className="army-phase-bar">
-          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
-          <b>Выбор армии вслепую</b>
-          <span className={secondsLeft <= 10 ? "army-timer danger" : "army-timer"}>
-            {secondsLeft} с
-          </span>
-          <span className="lobby-note small-note">
-            Если не успеете — сервер возьмёт пресет «Классика»
-          </span>
-        </div>
+        <ArmyPhaseBar
+          status={status}
+          connDot={connDot}
+          secondsLeft={secondsLeft}
+          onOpenCodex={() => setCodexOpen(true)}
+          t={t}
+        />
         {armyError && <div className="lobby-error bar">{armyError}</div>}
         <Builder
           armies={builderArmies}
           limit={limit}
           side={myColor}
           lockSide
+          codexReadOnly={armySubmitted}
           setSide={() => {}}
           setLimit={setLimit}
           setArmy={(color, units) => {
-            if (color === myColor) setMyArmy(units);
+            if (color === myColor && !armySubmitted) setMyArmy(units);
           }}
           start={submitArmy}
         />
@@ -564,6 +606,20 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             {armySubmitted ? "Армия отправлена…" : "Отправить армию"} <span>↗</span>
           </button>
         </div>
+        {codexOpen && (
+          <CodexDialog
+            onClose={() => setCodexOpen(false)}
+            onPick={
+              armySubmitted
+                ? undefined
+                : (id) => {
+                    const next = addUnitToArmy(myArmy, id, myColor, limit);
+                    if (next) setMyArmy(next);
+                  }
+            }
+            getPickStatus={(id) => getArmyPickStatus(myArmy, id, myColor, limit)}
+          />
+        )}
       </div>
     );
   }
