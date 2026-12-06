@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { appReducer, initialAppState } from "./App";
-import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets } from "./armyPresetsStore";
+import { setLanguage } from "./i18n";
+import { STANDARD_PRESET_ID, createPreset, getStandardArmy, loadPresets, savePresets } from "./armyPresetsStore";
 
 /**
  * Редьюсер App: выбор пресета, открытие Builder с колодой, «создать новую»
@@ -10,6 +11,8 @@ import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets } from "
 
 beforeEach(() => {
   window.localStorage.clear();
+  // jsdom-навигатор английский: тосты проверяем на детерминированном русском.
+  setLanguage("ru");
 });
 
 describe("App: пресеты армий в редьюсере", () => {
@@ -86,5 +89,118 @@ describe("App: пресеты армий в редьюсере", () => {
     const state = appReducer({ ...initialAppState, selectedPresetId: null }, { type: "botStart", level: "novice" });
     expect(state.game).not.toBeNull();
     expect(state.armies.black.length).toBeGreaterThan(0);
+  });
+});
+
+describe("App: сохранение армии из Builder (баг «нельзя сохранить пресет»)", () => {
+  it("«Создать новую» → сборка → «Сохранить как новый» → пресет в списке, возврат к «Моим армиям»", () => {
+    savePresets([getStandardArmy()]);
+    // 1) экран «Мои армии» → «Создать новую»
+    let state = appReducer(initialAppState, { type: "editPreset", id: null, empty: true });
+    expect(state.screen).toBe("builder");
+    expect(state.armies[state.side]).toEqual([]);
+
+    // 2) игрок собирает армию (как это делает Builder через setArmy)
+    const pieces = [
+      { id: "commander", position: "e1" },
+      { id: "pawn", position: "a1" },
+      { id: "pawn", position: "b1" },
+      { id: "pawn", position: "c1" },
+      { id: "pawn", position: "d1" },
+      { id: "archer", position: "g1" },
+      { id: "knight", position: "b2" },
+      { id: "shieldbearer", position: "c2" },
+      { id: "priest", position: "d2" },
+    ];
+    state = appReducer(state, {
+      type: "army",
+      color: state.side,
+      value: pieces.map((piece) => ({ type: piece.id, square: piece.position })),
+    });
+
+    // 3) «Сохранить как новый» → модалка имени → подтверждение
+    state = appReducer(state, { type: "createPresetPieces", pieces, name: "Моя новая" });
+
+    // 4) пресет существует в localStorage, экран — «Мои армии», выбран новый
+    const stored = loadPresets().find((preset) => preset.name === "Моя новая");
+    expect(stored).toBeDefined();
+    expect(stored!.pieces).toHaveLength(pieces.length);
+    expect(stored!.isDefault).toBe(false);
+    expect(state.screen).toBe("presets");
+    expect(state.selectedPresetId).toBe(stored!.id);
+    expect(state.toast).toBe("Новый пресет создан");
+  });
+
+  it("«Редактировать» → изменения → «Сохранить в пресет» обновляют существующий пресет", () => {
+    const custom = createPreset("Правка", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    let state = appReducer(initialAppState, { type: "editPreset", id: custom.id });
+    expect(state.screen).toBe("builder");
+    expect(state.builderPresetId).toBe(custom.id);
+
+    const pieces = [
+      { id: "commander", position: "e1" },
+      { id: "archer", position: "g1" },
+      { id: "knight", position: "b2" },
+    ];
+    state = appReducer(state, { type: "savePresetPieces", pieces });
+
+    const stored = loadPresets().find((preset) => preset.id === custom.id)!;
+    expect(stored.pieces).toEqual(pieces);
+    expect(stored.name).toBe("Правка");
+    expect(loadPresets()).toHaveLength(2);
+    expect(state.screen).toBe("presets");
+    expect(state.selectedPresetId).toBe(custom.id);
+  });
+
+  it("сохранение стандартной армии создаёт копию, стандарт не перезаписывается", () => {
+    const standard = getStandardArmy();
+    savePresets([standard]);
+    let state = appReducer(initialAppState, { type: "editPreset", id: standard.id });
+    state = appReducer(state, {
+      type: "savePresetPieces",
+      pieces: [{ id: "commander", position: "e1" }],
+      name: "Стандартная (копия)",
+    });
+    const presets = loadPresets();
+    expect(presets).toHaveLength(2);
+    expect(presets.find((preset) => preset.id === STANDARD_PRESET_ID)!.pieces).toEqual(standard.pieces);
+    const copy = presets.find((preset) => !preset.isDefault)!;
+    expect(copy.name).toBe("Стандартная (копия)");
+    expect(state.screen).toBe("presets");
+  });
+
+  it("11-й пресет не создаётся: показывается лимит", () => {
+    const list = [getStandardArmy()];
+    for (let i = 1; i < 10; i += 1) list.push(createPreset(`A${i}`, []));
+    savePresets(list);
+    const state = appReducer(initialAppState, { type: "createPresetPieces", pieces: [], name: "Лишняя" });
+    expect(loadPresets()).toHaveLength(10);
+    expect(loadPresets().some((preset) => preset.name === "Лишняя")).toBe(false);
+    expect(state.toast).toContain("Достигнут лимит (10)");
+  });
+
+  it("армия не теряется: после сохранения и выхода в меню пресет на месте", () => {
+    savePresets([getStandardArmy()]);
+    let state = appReducer(initialAppState, { type: "editPreset", id: null, empty: true });
+    const pieces = [
+      { id: "commander", position: "e1" },
+      { id: "dragon", position: "h1" },
+    ];
+    state = appReducer(state, { type: "createPresetPieces", pieces, name: "С драконом" });
+    state = appReducer(state, { type: "screen", value: "menu" });
+    const stored = loadPresets().find((preset) => preset.name === "С драконом")!;
+    expect(stored.pieces).toEqual(pieces);
+  });
+
+  it("«Играть» — отдельное действие: сохранение не меняет экран на игру", () => {
+    savePresets([getStandardArmy()]);
+    let state = appReducer(initialAppState, { type: "editPreset", id: null, empty: true });
+    state = appReducer(state, { type: "createPresetPieces", pieces: [{ id: "commander", position: "e1" }], name: "X" });
+    expect(state.screen).toBe("presets");
+    expect(state.game).toBeNull();
+    // Явный старт — только через отдельное действие.
+    state = appReducer(state, { type: "screen", value: "builder" });
+    expect(state.game).toBeNull();
   });
 });

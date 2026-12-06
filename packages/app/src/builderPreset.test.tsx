@@ -126,43 +126,67 @@ describe("Builder: пресеты армий", () => {
     expect(loadPresets()).toHaveLength(2);
   });
 
-  it("сохранение стандартной армии создаёт копию (не перезаписывает стандарт)", () => {
+  it("сохранение стандартной армии предлагает копию (один колбэк с именем копии)", () => {
     loadPresets();
     const h = makeHarness();
-    const created: string[] = [];
+    const saved: Array<{ name?: string }> = [];
     const el = mountBuilder(h, {
       presetId: STANDARD_PRESET_ID,
-      onSavePreset: noop,
-      onCreatePreset: (_pieces: unknown, name: string) => created.push(name),
+      onSavePreset: (_pieces: unknown, name?: string) => saved.push({ name }),
     });
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-preset"]')!.click());
-    const presets = loadPresets();
-    expect(presets).toHaveLength(2);
-    const copy = presets.find((preset) => !preset.isDefault)!;
-    expect(copy.name).toContain("копия");
-    expect(copy.isDefault).toBe(false);
-    expect(created).toHaveLength(1);
-    // Стандарт не изменился.
-    const standard = presets.find((preset) => preset.id === STANDARD_PRESET_ID)!;
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.name).toContain("копия");
+    // Стандарт не изменился: Builder сам его не перезаписывает.
+    const standard = loadPresets().find((preset) => preset.id === STANDARD_PRESET_ID)!;
+    expect(standard.isDefault).toBe(true);
     expect(standard.pieces).toHaveLength(getStandardArmy().pieces.length);
   });
 
-  it("«Сохранить как новый» открывает модалку, создаёт пресет с именем", () => {
+  it("«Сохранить как новый»: модалка имени → пресет создан в localStorage", () => {
     loadPresets();
     const h = makeHarness();
-    const created: Array<{ name: string }> = [];
-    const el = mountBuilder(h, {
-      onCreatePreset: (_pieces: unknown, name: string) => created.push({ name }),
-    });
+    const el = mountBuilder(h, { onSavePreset: noop });
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.click());
     const modal = el.querySelector('[data-testid="builder-new-preset-name"]') as HTMLInputElement | null;
     expect(modal).not.toBeNull();
     act(() => setInput(modal!, "Новая колода"));
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-new-preset-confirm"]')!.click());
-    expect(created).toEqual([{ name: "Новая колода" }]);
     const stored = loadPresets().find((preset) => preset.name === "Новая колода");
     expect(stored).toBeDefined();
     expect(stored!.isDefault).toBe(false);
+    expect(stored!.pieces.length).toBe(h.armies.white.length);
+  });
+
+  it("«Сохранить как новый» сообщает имя наружу, если передан onCreatePreset", () => {
+    loadPresets();
+    const created: string[] = [];
+    const el = mountBuilder(makeHarness(), {
+      onCreatePreset: (_pieces: unknown, name: string) => created.push(name),
+    });
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.click());
+    const modal = el.querySelector<HTMLInputElement>('[data-testid="builder-new-preset-name"]')!;
+    act(() => setInput(modal, "Внешняя"));
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-new-preset-confirm"]')!.click());
+    expect(created).toEqual(["Внешняя"]);
+  });
+
+  it("кнопка «Играть» отдельная: сохранение НЕ запускает партию", () => {
+    loadPresets();
+    let started = 0;
+    const h = makeHarness();
+    const el = mountBuilder(h, { onSavePreset: noop, start: () => (started += 1) });
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.click());
+    const modal = el.querySelector<HTMLInputElement>('[data-testid="builder-new-preset-name"]')!;
+    act(() => setInput(modal, "Без старта"));
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-new-preset-confirm"]')!.click());
+    expect(started).toBe(0);
+    expect(loadPresets().some((preset) => preset.name === "Без старта")).toBe(true);
+    // Партия стартует только по явной кнопке.
+    const play = el.querySelector<HTMLButtonElement>('[data-testid="builder-play"]')!;
+    expect(play.textContent).toContain("Играть");
+    act(() => play.click());
+    expect(started).toBe(1);
   });
 
   it("«Сохранить как новый» недоступно при 10 пресетах", () => {
