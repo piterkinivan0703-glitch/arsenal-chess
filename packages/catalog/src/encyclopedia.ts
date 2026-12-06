@@ -193,7 +193,11 @@ export function getEntry(id: string): EncyclopediaEntry | undefined {
   return byId.get(id);
 }
 
-/** Клетки обычных взятий: если не заданы отдельно — совпадают с ходом. */
-export function attackPatternOf(entry: EncyclopediaEntry): PatternOffset[] {
+/** Клетки обычных взятий по id фигуры или самой записи: если не заданы отдельно — совпадают с ходом. */
+export function attackPatternOf(id: string): PatternOffset[];
+export function attackPatternOf(entry: EncyclopediaEntry): PatternOffset[];
+export function attackPatternOf(entryOrId: string | EncyclopediaEntry): PatternOffset[] {
+  const entry = typeof entryOrId === "string" ? byId.get(entryOrId) : entryOrId;
+  if (!entry) return [];
   return entry.attackPattern ?? entry.movementPattern;
 }
