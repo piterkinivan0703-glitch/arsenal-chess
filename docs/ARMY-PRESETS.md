@@ -114,14 +114,14 @@ onCreatePreset?: (pieces, name) => void;
 
 | Файл | Что проверяет |
 | --- | --- |
-| `armyPresetsStore.test.ts` | стандарт, CRUD, лимит 10, защита стандарта, выбор, подгонка под лимит (30) |
+| `armyPresetsStore.test.ts` | стандарт, CRUD, лимит 10, защита стандарта, выбор, подгонка под лимит (36), legacy 30/40 |
 | `ArmyPresets.test.tsx` | сетка/карточки, бейджи, переименование, удаление, лимит, RU/EN, `PresetPicker` (24) |
 | `builderPreset.test.tsx` | загрузка `presetId`, сохранение в пресет, копия стандарта, «как новый» (9) |
 | `roomLobbyPreset.test.tsx` | авто-загрузка колоды, «Сменить армию», блокировка после отправки (8) |
 | `menuPreset.test.tsx` | кнопка «Мои армии», выбор и сохранение, быстрый выбор (8) |
 | `appPreset.test.ts` | reducer: `selectPreset`, `editPreset`, `hotseatStart`, `botStart` + сохранение из Builder (13) |
 | `builderSaveFlow.test.tsx` | сквозной сценарий в реальном `App`: создать/сохранить/вернуться + режимы бота (8) |
-| `menuBotMode.test.tsx` | модалка режимов бота 24/30/40/50, передача лимита, RU/EN (14) |
+| `menuBotMode.test.tsx` | модалка режимов бота 24/36/50, передача лимита, RU/EN (13) |
 
 Итого: `npm run typecheck`, `npm run build`, `npm test` — **54 файла, 748 тестов**.
 
@@ -163,15 +163,16 @@ FS) `import { PresetPicker } from "./ArmyPresets"` резолвился в
 
 ## 6c. Режимы бота с лимитом веса и рекомендации пресетов
 
-Игра с ботом теперь начинается с выбора **формата армии** (лимит веса),
-отдельного от сложности бота:
+Игра с ботом начинается с выбора **типа колоды** (лимит веса армии),
+отдельного от сложности бота. Режимов три — как типов колод:
 
-| Режим | `bot_mode.*` | Лимит |
-| --- | --- | --- |
-| Новичок | `bot_mode.novice` | 24 |
-| Любитель | `bot_mode.amateur` | 30 |
-| Опытный | `bot_mode.expert` | 40 |
-| Мастер | `bot_mode.master` | 50 |
+| Режим | `bot_mode.*` | Лимит | Колода |
+| --- | --- | --- | --- |
+| Новичок | `bot_mode.novice` | 24 | лёгкая: только базовые фигуры |
+| Опытный | `bot_mode.expert` | 36 | средняя: почти полный арсенал |
+| Мастер | `bot_mode.master` | 50 | тяжёлая: полный арсенал без ограничений |
+
+(Ранее было четыре режима 24/30/40/50; «Любитель» убран, «Опытный» теперь 36.)
 
 Порядок: «Игра с ботом» → (быстрый выбор колоды, если их несколько) → модалка
 режима (`bot_mode.title`, `bot_mode.select`) → модалка сложности → партия.
@@ -180,8 +181,10 @@ FS) `import { PresetPicker } from "./ArmyPresets"` резолвился в
 ### `weightLimit` у пресета
 
 `ArmyPreset.weightLimit: number` — лимит, под который собиралась армия.
-`DEFAULT_WEIGHT_LIMIT = 50`, `WEIGHT_LIMITS = [24, 30, 40, 50]`,
-`normalizeWeightLimit()` (неизвестное значение → 50).
+`DEFAULT_WEIGHT_LIMIT = 50`, `WEIGHT_LIMITS = [24, 36, 50]`,
+`LEGACY_WEIGHT_LIMITS = [30, 40]`, `KNOWN_WEIGHT_LIMITS` — оба списка.
+`normalizeWeightLimit()` пропускает известные значения (актуальные 24/36/50 и
+старые 30/40 — пресеты после апдейта не меняются), неизвестные → 50.
 Старые пресеты без поля при загрузке получают **50** (обратная совместимость).
 `createPresetFromPieces(name, pieces, weightLimit)` и
 `savePiecesToPreset(id, pieces, copyName?, weightLimit?)` записывают лимит.

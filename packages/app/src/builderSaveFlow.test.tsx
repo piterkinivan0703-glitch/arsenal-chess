@@ -205,8 +205,8 @@ describe("App: сохранение пресета из Builder (сквозно�
 });
 
 describe("App: режимы бота → рекомендации пресетов → Builder", () => {
-  it("«Игра с ботом» → «Любитель» (30) → пресеты под 30 рекомендуются, тяжёлые заблокированы", () => {
-    // Колода под 30 и стандартная (50).
+  it("«Игра с ботом» → «Опытный» (36) → пресеты под 36 рекомендуются, тяжёлые заблокированы", () => {
+    // Колода под 36 и стандартная (50).
     const match = createPreset("Под 30", [
       { id: "commander", position: "e1" },
       { id: "pawn", position: "a1" },
@@ -216,19 +216,19 @@ describe("App: режимы бота → рекомендации пресето
       { id: "shieldbearer", position: "c2" },
       { id: "priest", position: "d2" },
       { id: "striker", position: "f1" },
-    ], { weightLimit: 30 });
+    ], { weightLimit: 36 });
     savePresets([getStandardArmy(), match]);
 
     const el = mountApp();
-    // Меню → «Игра с ботом» → (быстрый выбор колоды) → режим «Любитель».
+    // Меню → «Игра с ботом» → (быстрый выбор колоды) → режим «Опытный» (36).
     click(el.querySelector('[data-tutorial-target="menu-bot"]'));
     skipQuickPick(el);
-    click(byTestId(el, "bot-mode-amateur"));
+    click(byTestId(el, "bot-mode-expert"));
     click(el.querySelector(".bot-level-card"));
-    // Игра с ботом стартует с лимитом 30.
+    // Игра с ботом стартует с лимитом 36.
     expect(el.querySelector(".game-board")).not.toBeNull();
 
-    // «Мои армии» из меню — рекомендации под текущий режим (30).
+    // «Мои армии» из меню — рекомендации под текущий режим (36).
     exitToMenu(el);
     click(byTestId(el, "menu-army-presets"));
 
@@ -260,13 +260,13 @@ describe("App: режимы бота → рекомендации пресето
     expect(lightCard.getAttribute("data-too-heavy")).toBeNull();
   });
 
-  it("сохранение из Builder под режимом 30 записывает weightLimit=30", () => {
+  it("сохранение из Builder под режимом 36 записывает weightLimit=36", () => {
     savePresets([getStandardArmy()]);
     const el = mountApp();
-    // Включаем режим 30 через меню «Игра с ботом» → «Любитель» → любая сложность.
+    // Включаем режим 30/36 через меню «Игра с ботом» → «Опытный» → любая сложность.
     click(el.querySelector('[data-tutorial-target="menu-bot"]'));
     skipQuickPick(el);
-    click(byTestId(el, "bot-mode-amateur"));
+    click(byTestId(el, "bot-mode-expert"));
     click(el.querySelector(".bot-level-card"));
     // Партия с ботом началась — выходим в меню (режим 30 остаётся в state).
     exitToMenu(el);
@@ -279,11 +279,11 @@ describe("App: режимы бота → рекомендации пресето
     click(classic);
     click(byTestId(el, "builder-save-new"));
     const input = byTestId<HTMLInputElement>(el, "builder-new-preset-name")!;
-    setInput(input, "Под режим 30");
+    setInput(input, "Под режим 36");
     click(byTestId(el, "builder-new-preset-confirm"));
 
-    const stored = loadPresets().find((preset) => preset.name === "Под режим 30")!;
+    const stored = loadPresets().find((preset) => preset.name === "Под режим 36")!;
     expect(stored).toBeDefined();
-    expect(stored.weightLimit).toBe(30);
+    expect(stored.weightLimit).toBe(36);
   });
 });

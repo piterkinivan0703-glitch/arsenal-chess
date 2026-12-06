@@ -216,11 +216,11 @@ describe("RoomLobby: пресеты армий", () => {
 describe("RoomLobby: лимит веса режима", () => {
   it("тяжёлый пресет блокируется в пикере, лёгкий выбирается", () => {
     const heavy = createPreset("Тяжёлая", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
-    const light = createPreset("Лёгкая", [{ id: "commander", position: "e1" }], { weightLimit: 30 });
+    const light = createPreset("Лёгкая", [{ id: "commander", position: "e1" }], { weightLimit: 36 });
     savePresets([getStandardArmy(), heavy, light]);
     const fake = fakeClient();
-    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID, weightLimit: 30 });
-    act(() => fake.emit(roomReady({ limit: 30 })));
+    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID, weightLimit: 36 });
+    act(() => fake.emit(roomReady({ limit: 36 })));
     act(() => document.querySelector<HTMLButtonElement>('[data-testid="lobby-change-army"]')!.click());
 
     const heavyCard = document.querySelector<HTMLButtonElement>(
@@ -246,10 +246,10 @@ describe("RoomLobby: лимит веса режима", () => {
     const fake = fakeClient();
     mountLobby(fake, {
       selectedPresetId: STANDARD_PRESET_ID,
-      weightLimit: 30,
+      weightLimit: 36,
       onToast: (message: string) => toasts.push(message),
     });
-    act(() => fake.emit(roomReady({ limit: 30 })));
+    act(() => fake.emit(roomReady({ limit: 36 })));
     act(() => document.querySelector<HTMLButtonElement>('[data-testid="lobby-change-army"]')!.click());
     // Кнопка disabled (jsdom не кликает disabled-элементы), поэтому проверяем
     // сам обработчик: even if вызван, тяжёлый пресет не применяется.

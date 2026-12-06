@@ -32,6 +32,8 @@ import {
   updatePreset,
   WEIGHT_LIMITS,
   DEFAULT_WEIGHT_LIMIT,
+  KNOWN_WEIGHT_LIMITS,
+  LEGACY_WEIGHT_LIMITS,
 } from "./armyPresetsStore";
 import { defaultCatalog } from "@arsenal/catalog";
 import { validateArmy } from "@arsenal/rules-engine";
@@ -397,12 +399,12 @@ describe("armyPresetsStore: weightLimit пресета", () => {
   it("savePiecesToPreset сохраняет переданный лимит", () => {
     const custom = createPreset("Свой", pieces, { weightLimit: 50 });
     savePresets([getStandardArmy(), custom]);
-    const result = savePiecesToPreset(custom.id, pieces, undefined, 30);
-    expect(result!.preset.weightLimit).toBe(30);
-    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(30);
+    const result = savePiecesToPreset(custom.id, pieces, undefined, 36);
+    expect(result!.preset.weightLimit).toBe(36);
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(36);
   });
 
-  it("savePiecesToPreset без лимита не трогает прежний", () => {
+  it("savePiecesToPreset без лимита не трогает прежний (в т.ч. legacy 40)", () => {
     const custom = createPreset("Свой", pieces, { weightLimit: 40 });
     savePresets([getStandardArmy(), custom]);
     savePiecesToPreset(custom.id, pieces);
@@ -412,25 +414,39 @@ describe("armyPresetsStore: weightLimit пресета", () => {
   it("updatePreset меняет weightLimit и нормализует его", () => {
     const custom = createPreset("Свой", pieces);
     savePresets([getStandardArmy(), custom]);
-    updatePreset(custom.id, { weightLimit: 40 });
-    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(40);
+    updatePreset(custom.id, { weightLimit: 36 });
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(36);
     updatePreset(custom.id, { weightLimit: 33 });
     expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(50);
   });
 
-  it("normalizeWeightLimit пропускает только 24/30/40/50", () => {
+  it("normalizeWeightLimit пропускает режимы 24/36/50 и старые 30/40", () => {
+    // Актуальные режимы.
     expect(normalizeWeightLimit(24)).toBe(24);
+    expect(normalizeWeightLimit(36)).toBe(36);
+    expect(normalizeWeightLimit(50)).toBe(50);
+    // Старые пресеты (30/40) читаются как есть, чтобы не «прыгать» после апдейта.
     expect(normalizeWeightLimit(30)).toBe(30);
     expect(normalizeWeightLimit(40)).toBe(40);
-    expect(normalizeWeightLimit(50)).toBe(50);
-    expect(normalizeWeightLimit(36)).toBe(50);
+    // Неизвестные значения → лимит по умолчанию.
+    expect(normalizeWeightLimit(33)).toBe(50);
     expect(normalizeWeightLimit(undefined)).toBe(50);
     expect(normalizeWeightLimit(null)).toBe(50);
+    expect(normalizeWeightLimit("36")).toBe(36);
     expect(normalizeWeightLimit("30")).toBe(30);
   });
 
-  it("WEIGHT_LIMITS содержит 24/30/40/50", () => {
-    expect([...WEIGHT_LIMITS]).toEqual([24, 30, 40, 50]);
+  it("WEIGHT_LIMITS содержит три типа колод: 24/36/50", () => {
+    expect([...WEIGHT_LIMITS]).toEqual([24, 36, 50]);
+    expect(WEIGHT_LIMITS).toHaveLength(3);
     expect(DEFAULT_WEIGHT_LIMIT).toBe(50);
+    // 30 и 40 остались только как legacy-лимиты.
+    expect((WEIGHT_LIMITS as readonly number[]).includes(30)).toBe(false);
+    expect((WEIGHT_LIMITS as readonly number[]).includes(40)).toBe(false);
+    expect([...LEGACY_WEIGHT_LIMITS]).toEqual([30, 40]);
+  });
+
+  it("KNOWN_WEIGHT_LIMITS = режимы + legacy", () => {
+    expect([...KNOWN_WEIGHT_LIMITS]).toEqual([24, 36, 50, 30, 40]);
   });
 });

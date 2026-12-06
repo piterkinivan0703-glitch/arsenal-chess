@@ -8,7 +8,7 @@ import { WEIGHT_LIMITS, type WeightLimit } from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 
 /**
- * Режимы игры с ботом: модалка с четырьмя лимитами веса (24/30/40/50),
+ * Режимы игры с ботом: модалка с тремя лимитами веса (24/36/50),
  * передача лимита наружу вместе со сложностью, RU/EN.
  */
 
@@ -70,43 +70,47 @@ describe("Menu: режимы игры с ботом", () => {
     expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
   });
 
-  it("показывает 4 режима с лимитами 24/30/40/50", () => {
+  it("показывает 3 режима с лимитами 24/36/50", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
     const modes = [...el.querySelectorAll<HTMLElement>('[data-testid^="bot-mode-"]')].filter(
       (node) => node.getAttribute("data-testid") !== "bot-mode-modal",
     );
-    expect(modes).toHaveLength(4);
-    expect(modes.map((node) => Number(node.getAttribute("data-weight-limit")))).toEqual([24, 30, 40, 50]);
+    expect(modes).toHaveLength(3);
+    expect(modes.map((node) => Number(node.getAttribute("data-weight-limit")))).toEqual([24, 36, 50]);
   });
 
-  it("BOT_MODES сопоставляет режимы с лимитами", () => {
-    expect(BOT_MODE_ORDER).toEqual(["novice", "amateur", "expert", "master"]);
+  it("BOT_MODES соответствует трём типам колод: 24 / 36 / 50", () => {
+    expect(BOT_MODE_ORDER).toEqual(["novice", "expert", "master"]);
     expect(BOT_MODES.novice.limit).toBe(24);
-    expect(BOT_MODES.amateur.limit).toBe(30);
-    expect(BOT_MODES.expert.limit).toBe(40);
+    expect(BOT_MODES.expert.limit).toBe(36);
     expect(BOT_MODES.master.limit).toBe(50);
-    expect([...WEIGHT_LIMITS]).toEqual([24, 30, 40, 50]);
+    expect([...WEIGHT_LIMITS]).toEqual([24, 36, 50]);
+    // Режимов «Любитель» (30) и старого «Опытного» (40) больше нет.
+    expect(Object.keys(BOT_MODES)).toHaveLength(3);
+    expect((BOT_MODES as Record<string, unknown>).amateur).toBeUndefined();
   });
 
-  it("названия режимов локализованы (Новичок/Любитель/Опытный/Мастер)", () => {
+  it("названия режимов локализованы (Новичок/Опытный/Мастер)", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
     expect(text(card(el, "bot-mode-novice")!)).toContain("Новичок");
-    expect(text(card(el, "bot-mode-amateur")!)).toContain("Любитель");
     expect(text(card(el, "bot-mode-expert")!)).toContain("Опытный");
     expect(text(card(el, "bot-mode-master")!)).toContain("Мастер");
-    // Подписи лимита.
+    // Подписи лимита: 24 / 36 / 50.
     expect(text(el)).toContain("Лимит 24");
+    expect(text(el)).toContain("Лимит 36");
     expect(text(el)).toContain("Лимит 50");
+    // «Любителя» (30) больше нет.
+    expect(text(el)).not.toContain("Любитель");
   });
 
-  it("«Любитель» → выбор сложности → onBotMode получает лимит 30", () => {
+  it("«Опытный» → выбор сложности → onBotMode получает лимит 36", () => {
     const onBotMode = vi.fn();
     const onBotGame = vi.fn();
     const el = mountMenu({ onBotMode, onBotGame });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
-    act(() => card(el, "bot-mode-amateur")!.click());
+    act(() => card(el, "bot-mode-expert")!.click());
     // Открылась модалка сложности бота.
     expect(el.querySelector(".bot-modal")).not.toBeNull();
     expect(el.querySelector('[data-testid="bot-mode-modal"]')).toBeNull();
@@ -115,14 +119,13 @@ describe("Menu: режимы игры с ботом", () => {
     expect(onBotMode).toHaveBeenCalledTimes(1);
     const [level, limit] = onBotMode.mock.calls[0] as [string, WeightLimit];
     expect(typeof level).toBe("string");
-    expect(limit).toBe(30);
+    expect(limit).toBe(36);
     expect(onBotGame).toHaveBeenCalledWith(level);
   });
 
   it.each([
     ["novice", 24],
-    ["amateur", 30],
-    ["expert", 40],
+    ["expert", 36],
     ["master", 50],
   ])("режим %s передаёт лимит %i", (mode, limit) => {
     const onBotMode = vi.fn();
@@ -159,19 +162,21 @@ describe("Menu: режимы игры с ботом", () => {
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
     expect(text(el)).toContain("Bot game mode");
     expect(text(el)).toContain("Novice");
-    expect(text(el)).toContain("Amateur");
     expect(text(el)).toContain("Expert");
     expect(text(el)).toContain("Master");
-    expect(text(el)).toContain("Limit 30");
+    expect(text(el)).toContain("Limit 24");
+    expect(text(el)).toContain("Limit 36");
+    expect(text(el)).toContain("Limit 50");
+    expect(text(el)).not.toContain("Amateur");
     expect(text(el)).not.toContain("Любитель");
   });
 
   it("карточка режима показывает подсказку о лимите веса", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
-    const badge = card(el, "bot-mode-amateur")!.querySelector(".bot-mode-limit")!;
-    expect(badge.getAttribute("aria-label")).toContain("Вес армии до 30");
-    expect(badge.textContent).toContain("Лимит 30");
+    const badge = card(el, "bot-mode-expert")!.querySelector(".bot-mode-limit")!;
+    expect(badge.getAttribute("aria-label")).toContain("Вес армии до 36");
+    expect(badge.textContent).toContain("Лимит 36");
   });
 
   it("модалка режимов доступна по клавиатуре (кнопки, не div)", () => {
