@@ -2,18 +2,17 @@ import { useState } from "react";
 import { BOT_LEVELS, BOT_LEVEL_ORDER } from "@arsenal/bot";
 
 /**
- * Режимы игры с ботом: лимит веса армии (24/30/40/50) — отдельно от сложности
- * бота. Лимит влияет на то, какие пресеты рекомендуются.
+ * Режимы игры с ботом: три типа колоды по лимиту веса армии — 24 / 36 / 50.
+ * Лимит выбирается отдельно от сложности бота и влияет на рекомендации пресетов.
  */
-export type BotMode = "novice" | "amateur" | "expert" | "master";
+export type BotMode = "novice" | "expert" | "master";
 
-export const BOT_MODE_ORDER: BotMode[] = ["novice", "amateur", "expert", "master"];
+export const BOT_MODE_ORDER: BotMode[] = ["novice", "expert", "master"];
 
 export const BOT_MODES: Record<BotMode, { limit: WeightLimit; sub: string; icon: string }> = {
   novice: { limit: WEIGHT_LIMITS[0], sub: "bot_mode.noviceSub", icon: "❖" },
-  amateur: { limit: WEIGHT_LIMITS[1], sub: "bot_mode.amateurSub", icon: "◈" },
-  expert: { limit: WEIGHT_LIMITS[2], sub: "bot_mode.expertSub", icon: "✦" },
-  master: { limit: WEIGHT_LIMITS[3], sub: "bot_mode.masterSub", icon: "✵" },
+  expert: { limit: WEIGHT_LIMITS[1], sub: "bot_mode.expertSub", icon: "✦" },
+  master: { limit: WEIGHT_LIMITS[2], sub: "bot_mode.masterSub", icon: "✵" },
 };
 import type { BotLevel } from "@arsenal/bot";
 import {
@@ -410,7 +409,10 @@ export default function Menu({
                     className="bot-level-card"
                     onClick={() => {
                       // Пресет уже выбран при открытии модалки режима.
-                      const limit = chosenMode ? BOT_MODES[chosenMode].limit : WEIGHT_LIMITS[3];
+                      // Без явного режима — самый свободный лимит (Мастер, 50).
+                      const limit: WeightLimit = chosenMode
+                        ? BOT_MODES[chosenMode].limit
+                        : BOT_MODES.master.limit;
                       setPicking(false);
                       setChosenMode(null);
                       onBotMode?.(level, limit);

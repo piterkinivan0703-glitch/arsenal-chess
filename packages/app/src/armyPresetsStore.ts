@@ -49,14 +49,26 @@ export interface ArmyPreset {
 /** Лимит веса по умолчанию: и для старых пресетов, и для Builder без режима. */
 export const DEFAULT_WEIGHT_LIMIT = 50;
 
-/** Допустимые лимиты режимов с ботом (от лёгкого к тяжёлому). */
-export const WEIGHT_LIMITS = [24, 30, 40, 50] as const;
+/**
+ * Допустимые лимиты режимов с ботом (от лёгкого к тяжёлому) — по одному
+ * типу колоды на режим: лёгкая 24, средняя 36, тяжёлая 50.
+ */
+export const WEIGHT_LIMITS = [24, 36, 50] as const;
 export type WeightLimit = (typeof WEIGHT_LIMITS)[number];
+
+/**
+ * Лимиты прошлых версий (30 и 40). Такие пресеты уже лежат в localStorage,
+ * поэтому загрузка их сохраняет, но в режимы бота они больше не входят.
+ */
+export const LEGACY_WEIGHT_LIMITS = [30, 40] as const;
+
+/** Все лимиты, которые допускаются при чтении/записи пресета. */
+export const KNOWN_WEIGHT_LIMITS: readonly number[] = [...WEIGHT_LIMITS, ...LEGACY_WEIGHT_LIMITS];
 
 /** Приводит произвольное число к известному лимиту (иначе — 50). */
 export function normalizeWeightLimit(value: unknown): number {
   const n = Number(value);
-  return (WEIGHT_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_WEIGHT_LIMIT;
+  return KNOWN_WEIGHT_LIMITS.includes(n) ? n : DEFAULT_WEIGHT_LIMIT;
 }
 
 /* ── Безопасный localStorage (приватный режим, квоты) ─────────────────────── */
