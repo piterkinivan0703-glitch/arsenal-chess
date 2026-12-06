@@ -110,21 +110,29 @@ describe("Menu: «Мои армии»", () => {
     expect(onHotseat).toHaveBeenCalledTimes(1);
   });
 
-  it("выбор колоды в модалке сохраняется и ведёт к выбору режима бота", () => {
+  it("«Игра с ботом» сразу открывает выбор режима — без выбора колоды", () => {
     const custom = createPreset("Моя", [{ id: "commander", position: "e1" }]);
     savePresets([getStandardArmy(), custom]);
-    const onBotGame = vi.fn();
-    const el = mountMenu({ onBotGame });
+    const el = mountMenu({ onBotGame: vi.fn() });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
-    // Модалка быстрого выбора колоды (несколько пресетов).
-    expect(el.querySelectorAll('[data-testid="preset-picker-card"]').length).toBe(2);
+    // Первый шаг — режим (24/36/50). Быстрого выбора колоды здесь быть не должно.
+    expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+  });
+
+  it("хотсит с несколькими колодами по-прежнему спрашивает колоду", () => {
+    const custom = createPreset("Моя", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    const onHotseat = vi.fn();
+    const el = mountMenu({ onHotseat });
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(2);
     act(() =>
       el
         .querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${custom.id}"]`)!
         .click(),
     );
-    // Затем — выбор режима с ботом (лимит веса), сложность идёт после него.
-    expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
+    expect(onHotseat).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
   });
 

@@ -267,24 +267,43 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
     expect(pill.getAttribute("data-weight-class")).toBe("light");
   });
 
-  it("класс «Тяжёлая армия» при лимите 50", () => {
-    const h = harnessWith([...base]);
+  it("класс «Тяжёлая армия» по фактическому весу (40/50)", () => {
+    // База 16 + дракон 8 + маг льда 5 ×3 + жрец 4 = 43? Считаем: 16+8+5+5+5+4 = 43.
+    const heavy = [
+      ...base,
+      { type: "dragon", square: "h1" },
+      { type: "iceMage", square: "h2" },
+      { type: "iceMage", square: "g2" },
+      { type: "iceMage", square: "f2" },
+    ];
+    const h = harnessWith(heavy);
     const el = mountBuilder(h, { weightLimit: 50 });
     const pill = el.querySelector('[data-testid="builder-army-class"]')!;
-    expect(pill.textContent).toContain("Тяжёлая армия (16/50)");
+    // Вес 16+8+5+5+5 = 39 → тяжёлая.
+    expect(pill.textContent).toContain("Тяжёлая армия (39/50)");
     expect(pill.getAttribute("data-weight-class")).toBe("heavy");
   });
 
-  it("сохранение автоматически записывает weightClass по лимиту режима", () => {
+  it("класс в шапке считается по весу армии, а не по лимиту режима", () => {
+    // Лёгкая армия (16) под тяжёлым лимитом 50 — всё равно «Лёгкая».
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { weightLimit: 50 });
+    const pill = el.querySelector('[data-testid="builder-army-class"]')!;
+    expect(pill.textContent).toContain("Лёгкая армия (16/50)");
+    expect(pill.getAttribute("data-weight-class")).toBe("light");
+  });
+
+  it("сохранение записывает лимит режима и класс по весу армии", () => {
     const custom = createPreset("Моя", [{ id: "commander", position: "e1" }], { weightLimit: 24 });
     savePresets([getStandardArmy(), custom]);
+    // Армия весом 16 (лёгкая) сохраняется под лимит 36.
     const h = harnessWith([...base]);
-    // Сохраняем под лимитом 36 → класс medium.
     const el = mountBuilder(h, { weightLimit: 36, presetId: custom.id, onSavePreset: noop });
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-preset"]')!.click());
     const stored = loadPresets().find((preset) => preset.id === custom.id)!;
     expect(stored.weightLimit).toBe(36);
-    expect(stored.weightClass).toBe("medium");
+    // Класс — по весу 16, а не по лимиту 36.
+    expect(stored.weightClass).toBe("light");
   });
 
   it("«Сохранить как новый» с onCreatePreset не искажает класс в Builder", () => {

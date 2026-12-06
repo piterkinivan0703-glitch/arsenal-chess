@@ -243,7 +243,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   const enterArmyPhase = useCallback(
     (r: RoomState) => {
       // Приоритет: выбранный пресет → сохранённая прошлая армия → «Классика».
-      // Пресет подгоняется под лимит комнаты (стандартный весит 26, лимит 24).
+      // Пресет подгоняется под лимит комнаты (тяжёлый пресет в лёгкой комнате).
       const fromPreset = presetArmyForLimit(chosenPreset, r.limit, r.color, weightOf);
       const saved = readLastArmy();
       const preset =

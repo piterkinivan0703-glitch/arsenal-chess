@@ -13,6 +13,7 @@ import {
   getWeightClassLabel,
   loadPresets,
   normalizeName,
+  pieceWeightOf,
   recommendedWeightRange,
   setSelectedPresetId,
   updatePreset,
@@ -39,7 +40,7 @@ export interface ArmyPresetsProps {
   onCreate?: (preset: ArmyPreset) => void;
   onBack?: () => void;
   side?: Color;
-  /** Весовая база для подписи «26/50» (вес по каталогу не зависит от лимита). */
+  /** Весовая база для подписи «вес/50» (вес по каталогу не зависит от лимита). */
   weightLimit?: number;
   /**
    * Лимит веса выбранного режима (24/36/50). Включает рекомендации:
@@ -58,8 +59,7 @@ export function recommendedRangeForLimit(limit: number): { min: number; max: num
   return recommendedWeightRange(limit);
 }
 
-const weightOf = (type: string): number =>
-  defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
+const weightOf = pieceWeightOf;
 
 export function presetWeight(preset: ArmyPreset): number {
   return preset.pieces.reduce((sum, piece) => sum + weightOf(piece.id), 0);
@@ -206,7 +206,8 @@ export function PresetCard({
     hasMode && !tooHeavy && range !== null && weight >= range.min && weight <= range.max;
   // «Подходит»: в пределах лимита, но вне рекомендуемого диапазона.
   const suitable = hasMode && !recommended && !tooHeavy;
-  const weightClass = preset.weightClass ?? weightClassOf(preset.weightLimit);
+  // Класс — по фактическому весу армии (поле тоже выводится из веса).
+  const weightClass = weight > 0 ? weightClassOf(weight) : (preset.weightClass ?? weightClassOf(preset.weightLimit));
 
   return (
     <article
@@ -590,7 +591,7 @@ export function PresetPicker({
             const recommended =
               hasMode && !tooHeavy && range !== null && weight >= range.min && weight <= range.max;
             const suitable = hasMode && !recommended && !tooHeavy;
-            const weightClass = preset.weightClass ?? weightClassOf(preset.weightLimit);
+            const weightClass = weight > 0 ? weightClassOf(weight) : (preset.weightClass ?? weightClassOf(preset.weightLimit));
             return (
               <button
                 key={preset.id}

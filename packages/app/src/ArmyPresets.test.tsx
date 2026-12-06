@@ -69,8 +69,13 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     expect(cards(el)).toHaveLength(1);
     expect(cards(el)[0]!.getAttribute("data-preset-id")).toBe(STANDARD_PRESET_ID);
     expect(text(cards(el)[0]!)).toContain("Стандартная");
-    expect(text(cards(el)[0]!)).toContain("26/50");
-    expect(text(cards(el)[0]!)).toContain("12 фигур");
+    expect(text(cards(el)[0]!)).toContain("23/50");
+    expect(text(cards(el)[0]!)).toContain("11 фигур");
+    // Стандартная армия — лёгкая (вес 23 ≤ 24), зелёный бейдж.
+    const classBadge = cards(el)[0]!.querySelector('[data-testid="preset-class-badge"]')!;
+    expect(classBadge.getAttribute("data-weight-class")).toBe("light");
+    expect(classBadge.textContent).toContain("Лёгкая");
+    expect(classBadge.className).toContain("light");
     expect(text(el)).toContain(`1 из ${MAX_PRESETS}`);
   });
 
@@ -136,14 +141,14 @@ describe("ArmyPresets: экран «Мои армии»", () => {
   it("в карточке 6 превью-глифов и подпись «ещё +6»", () => {
     const el = mount(createElement(ArmyPresets));
     expect(cards(el)[0]!.querySelectorAll(".preset-mini")).toHaveLength(PREVIEW_GLYPHS);
-    expect(text(el)).toContain("ещё +6");
+    expect(text(el)).toContain(`ещё +${getStandardArmy().pieces.length - PREVIEW_GLYPHS}`);
   });
 
   it("previewPieces и presetWeight считают по стандарту", () => {
     const standard = getStandardArmy();
     expect(previewPieces(standard).shown).toHaveLength(PREVIEW_GLYPHS);
     expect(previewPieces(standard).extra).toBe(standard.pieces.length - PREVIEW_GLYPHS);
-    expect(presetWeight(standard)).toBe(26);
+    expect(presetWeight(standard)).toBe(23);
   });
 
   it("показывает статистику побед и поражений", () => {
@@ -350,24 +355,38 @@ describe("PresetPicker: модалка выбора армии", () => {
 });
 
 describe("ArmyPresets: рекомендации по диапазону веса", () => {
-  /** Стандартный состав весит 26 — годится как «средняя» армия. */
+  /** Стандартный состав весит 23 — база для наборов нужного веса. */
   const STANDARD_PIECES = getStandardArmy().pieces;
 
+  /** Набор фигур с точным весом: стандарт (23) + дракон (8) → 31. */
+  function piecesWeighing(target: "light" | "medium" | "heavy") {
+    if (target === "light") return STANDARD_PIECES; // 23
+    if (target === "medium") {
+      // 23 + дракон 8 = 31 (диапазон 25–36).
+      return [...STANDARD_PIECES, { id: "dragon", position: "h2" }];
+    }
+    // 23 + дракон 8 + маг льда 5 + жрец 4 = 40 (диапазон 37–50) — нет, вес 40 ≤ 50.
+    return [
+      ...STANDARD_PIECES,
+      { id: "dragon", position: "h2" },
+      { id: "iceMage", position: "g2" },
+      { id: "priest", position: "f2" },
+    ];
+  }
+
   /**
-   * Армии с реальным весом:
-   * — medium 26 (стандартный состав под лимит 36) → «Рекомендуется» под 36;
-   * — light 16 (стандарт без мага льда/жреца/кристалла) → «Подходит» под 36;
-   * — heavy 26 под лимит 50 → блокировка под 36 (пресет собран под другой режим).
+   * Три армии по классам:
+   * — light 23 (стандартный состав) → «Рекомендуется» под режим 24;
+   * — medium 31 (стандарт + дракон) → «Рекомендуется» под режим 36;
+   * — heavy 40 (стандарт + дракон + маг льда + жрец) → «Рекомендуется» под 50
+   *   и блокировка под 36/24 (пресет собран под более тяжёлый режим).
    */
   function seedRangePresets() {
-    const withoutHeavy = STANDARD_PIECES.filter(
-      (piece) => !["iceMage", "priest", "manaCrystal", "striker"].includes(piece.id),
-    );
-    const medium = createPreset("Средняя 26", STANDARD_PIECES, { weightLimit: 36 });
-    const light = createPreset("Лёгкая 16", withoutHeavy, { weightLimit: 24 });
-    const heavy = createPreset("Тяжёлая 26 под 50", STANDARD_PIECES, { weightLimit: 50 });
-    savePresets([medium, light, heavy]);
-    return { medium, light, heavy, lightWeight: 16 };
+    const light = createPreset("Лёгкая 23", piecesWeighing("light"), { weightLimit: 24 });
+    const medium = createPreset("Средняя 31", piecesWeighing("medium"), { weightLimit: 36 });
+    const heavy = createPreset("Тяжёлая 40", piecesWeighing("heavy"), { weightLimit: 50 });
+    savePresets([light, medium, heavy]);
+    return { light, medium, heavy };
   }
 
   it("диапазоны режимов: 24 → 1–24, 36 → 25–36, 50 → 37–50", () => {
@@ -378,7 +397,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
     expect(recommendedRangeForLimit(30)).toEqual({ min: 25, max: 36 });
   });
 
-  it("под режим 36 армия весом 26 помечена «Рекомендуется» (зелёный)", () => {
+  it("под режим 36 армия весом 31 помечена «Рекомендуется» (зелёный)", () => {
     const { medium } = seedRangePresets();
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 36 }));
     const card = el.querySelector<HTMLElement>(`[data-preset-id="${medium.id}"]`)!;
@@ -389,7 +408,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
     expect(badge.className).toContain("recommended");
   });
 
-  it("под режим 36 лёгкая армия (16) — «Подходит» (жёлтый), без рекомендации", () => {
+  it("под режим 36 лёгкая армия (23) — «Подходит» (жёлтый), без рекомендации", () => {
     const { light } = seedRangePresets();
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 36 }));
     const card = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
@@ -402,7 +421,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
     expect(card.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!.disabled).toBe(false);
   });
 
-  it("под режим 24 лёгкая армия (16) рекомендуется, пресет под 36 — блокируется", () => {
+  it("под режим 24 лёгкая армия (23) рекомендуется, пресет под 36 — блокируется", () => {
     const { light, medium } = seedRangePresets();
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 24 }));
     const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
@@ -413,16 +432,19 @@ describe("ArmyPresets: рекомендации по диапазону веса
     expect(mediumCard.getAttribute("data-recommended")).toBeNull();
   });
 
-  it("под режим 50 лёгкие армии — «Подходит», стандартная (26) — тоже", () => {
-    const { light, medium } = seedRangePresets();
+  it("под режим 50 легкая (23) и средняя (31) — «Подходит», тяжёлая (40) рекомендуется", () => {
+    const { light, medium, heavy } = seedRangePresets();
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 50 }));
     const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
     const mediumCard = el.querySelector<HTMLElement>(`[data-preset-id="${medium.id}"]`)!;
-    // Вес 16/26 < 37 → не рекомендованы (диапазон 50-го режима — 37–50), но выбирать можно.
+    const heavyCard = el.querySelector<HTMLElement>(`[data-preset-id="${heavy.id}"]`)!;
+    // Вес 23/31 < 37 → не рекомендованы (диапазон 50-го режима — 37–50), но выбирать можно.
     expect(lightCard.getAttribute("data-suitable")).toBe("true");
     expect(mediumCard.getAttribute("data-suitable")).toBe("true");
     expect(lightCard.getAttribute("data-recommended")).toBeNull();
     expect(mediumCard.getAttribute("data-too-heavy")).toBeNull();
+    // Тяжёлая армия весом 40 попадает в диапазон тяжёлого режима.
+    expect(heavyCard.getAttribute("data-recommended")).toBe("true");
   });
 
   it("без recommendedWeightLimit бейджей рекомендаций нет", () => {
@@ -460,8 +482,13 @@ describe("ArmyPresets: рекомендации по диапазону веса
   });
 
   it("армия тяжелее лимита режима тоже блокируется (вес > 36)", () => {
-    // Пресет помечен лимитом 36, но армия весит 26 + дракон 8 + маг льда 5 = 39 > 36.
-    const overweightPieces = [...STANDARD_PIECES, { id: "dragon", position: "h2" }, { id: "iceMage", position: "g2" }];
+    // Пресет помечен лимитом 36, но армия весит 23 + дракон 8 + маг льда 5 + жрец 4 = 40 > 36.
+    const overweightPieces = [
+      ...STANDARD_PIECES,
+      { id: "dragon", position: "h2" },
+      { id: "iceMage", position: "g2" },
+      { id: "priest", position: "f2" },
+    ];
     const overweight = createPreset("Перевес", overweightPieces, { weightLimit: 36 });
     savePresets([getStandardArmy(), overweight]);
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 36 }));
@@ -545,16 +572,17 @@ describe("ArmyPresets: рекомендации по диапазону веса
     expect(cards(el)).toHaveLength(total);
   });
 
-  it("фильтр без подходящих показывает подсказку", () => {
-    // Под режим 24 оставляем только пресеты под 36 и 50 — тяжёлых не останется.
-    const match = createPreset("Под 36", [{ id: "commander", position: "e1" }], { weightLimit: 36 });
-    const heavy = createPreset("Тяжёлая 50", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
-    savePresets([match, heavy]);
+  it("фильтр «только подходящие» оставляет стандарт и скрывает тяжёлые", () => {
+    const heavy = createPreset("Под 50", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
+    savePresets([getStandardArmy(), heavy]);
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 24 }));
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="army-presets-filter"]')!.click());
-    expect(cards(el)).toHaveLength(0);
-    expect(el.querySelector('[data-testid="army-presets-filtered-empty"]')).not.toBeNull();
-    expect(text(el)).toContain("Нет армий под этот лимит");
+    // Единственная доступная — стандартная лёгкая армия (вес 23).
+    expect(cards(el)).toHaveLength(1);
+    expect(cards(el)[0]!.getAttribute("data-preset-id")).toBe(STANDARD_PRESET_ID);
+    expect(cards(el)[0]!.getAttribute("data-too-heavy")).toBeNull();
+    // Тяжёлый пресет скрыт.
+    expect(el.querySelector(`[data-preset-id="${heavy.id}"]`)).toBeNull();
   });
 
   it("фильтра нет, если режим не выбран", () => {
@@ -571,8 +599,9 @@ describe("ArmyPresets: рекомендации по диапазону веса
   });
 
   it("PresetPicker помечает рекомендуемый и блокирует тяжёлый", () => {
-    const standard = getStandardArmy(); // weightLimit 50 → под 36 блокируется
-    const match = createPreset("Под 36", getStandardArmy().pieces, { weightLimit: 36 });
+    // Стандарт теперь лёгкий (24), поэтому «тяжёлый» задаём пресетом под 50.
+    const standard = createPreset("Под 50", piecesWeighing("heavy"), { weightLimit: 50 });
+    const match = createPreset("Под 36", piecesWeighing("medium"), { weightLimit: 36 });
     const el = mount(
       createElement(PresetPicker, {
         presets: [standard, match],

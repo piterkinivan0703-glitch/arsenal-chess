@@ -263,7 +263,8 @@ export default function Menu({
       </section>
 
       <section className="menu-actions" aria-label={t("menu.modes")}>
-        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => startWithPreset(selectedPresetId, () => setModePick(true))}>
+        {/* Бот: сразу шаг 1 — режим. Армию выбираем только на шаге 3. */}
+        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => setModePick(true)}>
           <span className="menu-icon" aria-hidden="true">
             ✳
           </span>
