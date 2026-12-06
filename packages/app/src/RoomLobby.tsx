@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 import Builder, { addUnitToArmy, getArmyPickStatus } from "./Builder";
 import CodexDialog from "./CodexDialog";
-import { BookIcon } from "./Encyclopedia";
+import BookIcon from "./CodexIcon";
 import Glyph from "./Glyph";
 import { useI18n } from "./i18n";
 import type { Translate } from "./Encyclopedia";

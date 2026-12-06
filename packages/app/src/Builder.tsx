@@ -5,7 +5,7 @@ import type { Armies, ArmyUnit, Color } from '@arsenal/rules-engine';
 import { colorName, def, defs, descriptions, makePreset, mirror, presetNames, squares } from './data';
 import Glyph from './Glyph';
 import CodexDialog from './CodexDialog';
-import { BookIcon } from './Encyclopedia';
+import BookIcon from './CodexIcon';
 import type { PickAvailability } from './Encyclopedia';
 import { useI18n } from './i18n';
 

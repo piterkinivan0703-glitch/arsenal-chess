@@ -11,7 +11,7 @@ import { def, squares } from './data';
 import { useI18n } from './i18n';
 import Glyph from './Glyph';
 import CodexDialog from './CodexDialog';
-import { BookIcon } from './Encyclopedia';
+import BookIcon from './CodexIcon';
 import { codexPieceId, createLongPressTracker, resolveSquareClick } from './boardInspect';
 
 /** Всё, что нужно экрану партии, чтобы играть против бота (необязательное). */
