@@ -10,7 +10,7 @@ vi.hoisted(() => {
 });
 
 import App from "./App";
-import { STANDARD_PRESET_ID, loadPresets } from "./armyPresetsStore";
+import { STANDARD_PRESET_ID, createPreset, getStandardArmy, loadPresets, savePresets } from "./armyPresetsStore";
 import { TUTORIAL_KEY } from "./storage";
 import { setLanguage } from "./i18n";
 
@@ -36,9 +36,24 @@ function mountApp(): HTMLElement {
 const byTestId = <T extends HTMLElement>(el: ParentNode, id: string): T | null =>
   el.querySelector<T>(`[data-testid="${id}"]`);
 
-function click(el: Element | null): void {
+function click(el: Element | null | undefined): void {
   expect(el).not.toBeNull();
   act(() => (el as HTMLElement).click());
+}
+
+
+/** Выход из партии в главное меню. */
+function exitToMenu(el: HTMLElement): void {
+  const exit = [...el.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+    (button.textContent ?? "").includes("В меню"),
+  );
+  if (exit) act(() => exit.click());
+}
+
+/** Если открылся быстрый выбор колоды (несколько пресетов) — идём дальше. */
+function skipQuickPick(el: HTMLElement): void {
+  const playWithLast = [...el.querySelectorAll<HTMLButtonElement>(".preset-picker-actions .primary")][0];
+  if (playWithLast) act(() => playWithLast.click());
 }
 
 function setInput(input: HTMLInputElement, value: string): void {
@@ -186,5 +201,89 @@ describe("App: сохранение пресета из Builder (сквозно�
     const copy = presets.find((preset) => !preset.isDefault)!;
     expect(copy.name).toContain("копия");
     expect(copy.pieces).toHaveLength(0);
+  });
+});
+
+describe("App: режимы бота → рекомендации пресетов → Builder", () => {
+  it("«Игра с ботом» → «Любитель» (30) → пресеты под 30 рекомендуются, тяжёлые заблокированы", () => {
+    // Колода под 30 и стандартная (50).
+    const match = createPreset("Под 30", [
+      { id: "commander", position: "e1" },
+      { id: "pawn", position: "a1" },
+      { id: "pawn", position: "b1" },
+      { id: "archer", position: "g1" },
+      { id: "knight", position: "b2" },
+      { id: "shieldbearer", position: "c2" },
+      { id: "priest", position: "d2" },
+      { id: "striker", position: "f1" },
+    ], { weightLimit: 30 });
+    savePresets([getStandardArmy(), match]);
+
+    const el = mountApp();
+    // Меню → «Игра с ботом» → (быстрый выбор колоды) → режим «Любитель».
+    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
+    skipQuickPick(el);
+    click(byTestId(el, "bot-mode-amateur"));
+    click(el.querySelector(".bot-level-card"));
+    // Игра с ботом стартует с лимитом 30.
+    expect(el.querySelector(".game-board")).not.toBeNull();
+
+    // «Мои армии» из меню — рекомендации под текущий режим (30).
+    exitToMenu(el);
+    click(byTestId(el, "menu-army-presets"));
+
+    const recommended = el.querySelectorAll('[data-testid="preset-recommended-badge"]');
+    expect(recommended).toHaveLength(1);
+    expect(recommended[0]!.closest("[data-preset-id]")!.getAttribute("data-preset-id")).toBe(match.id);
+
+    const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    expect(standardCard.getAttribute("data-too-heavy")).toBe("true");
+    expect(standardCard.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!.disabled).toBe(true);
+  });
+
+  it("режим «Мастер» (50): стандартная армия рекомендуется, лёгкая — нет", () => {
+    const light = createPreset("Под 24", [{ id: "commander", position: "e1" }], { weightLimit: 24 });
+    savePresets([getStandardArmy(), light]);
+    const el = mountApp();
+    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
+    skipQuickPick(el);
+    click(byTestId(el, "bot-mode-master"));
+    click(el.querySelector(".bot-level-card"));
+    // После партии — снова «Мои армии».
+    exitToMenu(el);
+    click(byTestId(el, "menu-army-presets"));
+
+    const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    expect(standardCard.getAttribute("data-recommended")).toBe("true");
+    const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
+    expect(lightCard.getAttribute("data-recommended")).toBeNull();
+    expect(lightCard.getAttribute("data-too-heavy")).toBeNull();
+  });
+
+  it("сохранение из Builder под режимом 30 записывает weightLimit=30", () => {
+    savePresets([getStandardArmy()]);
+    const el = mountApp();
+    // Включаем режим 30 через меню «Игра с ботом» → «Любитель» → любая сложность.
+    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
+    skipQuickPick(el);
+    click(byTestId(el, "bot-mode-amateur"));
+    click(el.querySelector(".bot-level-card"));
+    // Партия с ботом началась — выходим в меню (режим 30 остаётся в state).
+    exitToMenu(el);
+    // Создаём новую колоду и сохраняем.
+    click(byTestId(el, "menu-army-presets"));
+    click(byTestId(el, "army-preset-create"));
+    const classic = [...el.querySelectorAll<HTMLButtonElement>(".preset-row button")].find((button) =>
+      (button.textContent ?? "").includes("Классика"),
+    );
+    click(classic);
+    click(byTestId(el, "builder-save-new"));
+    const input = byTestId<HTMLInputElement>(el, "builder-new-preset-name")!;
+    setInput(input, "Под режим 30");
+    click(byTestId(el, "builder-new-preset-confirm"));
+
+    const stored = loadPresets().find((preset) => preset.name === "Под режим 30")!;
+    expect(stored).toBeDefined();
+    expect(stored.weightLimit).toBe(30);
   });
 });

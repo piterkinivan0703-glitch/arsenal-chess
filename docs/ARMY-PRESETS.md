@@ -120,9 +120,10 @@ onCreatePreset?: (pieces, name) => void;
 | `roomLobbyPreset.test.tsx` | авто-загрузка колоды, «Сменить армию», блокировка после отправки (8) |
 | `menuPreset.test.tsx` | кнопка «Мои армии», выбор и сохранение, быстрый выбор (8) |
 | `appPreset.test.ts` | reducer: `selectPreset`, `editPreset`, `hotseatStart`, `botStart` + сохранение из Builder (13) |
-| `builderSaveFlow.test.tsx` | сквозной сценарий в реальном `App`: создать/сохранить/вернуться (5) |
+| `builderSaveFlow.test.tsx` | сквозной сценарий в реальном `App`: создать/сохранить/вернуться + режимы бота (8) |
+| `menuBotMode.test.tsx` | модалка режимов бота 24/30/40/50, передача лимита, RU/EN (14) |
 
-Итого: `npm run typecheck`, `npm run build`, `npm test` — **53 файла, 697 тестов**.
+Итого: `npm run typecheck`, `npm run build`, `npm test` — **54 файла, 748 тестов**.
 
 ## 6a. Case-sensitivity: почему домен называется `armyPresetsStore.ts`
 
@@ -159,6 +160,50 @@ FS) `import { PresetPicker } from "./ArmyPresets"` резолвился в
 - `armyPresetsStore.ts`: `savePiecesToPreset()` и `createPresetFromPieces()` —
   сохранение с немедленной записью (лимит 10 соблюдается).
 - Из Builder можно вернуться к списку (`data-testid="builder-back-presets"`).
+
+## 6c. Режимы бота с лимитом веса и рекомендации пресетов
+
+Игра с ботом теперь начинается с выбора **формата армии** (лимит веса),
+отдельного от сложности бота:
+
+| Режим | `bot_mode.*` | Лимит |
+| --- | --- | --- |
+| Новичок | `bot_mode.novice` | 24 |
+| Любитель | `bot_mode.amateur` | 30 |
+| Опытный | `bot_mode.expert` | 40 |
+| Мастер | `bot_mode.master` | 50 |
+
+Порядок: «Игра с ботом» → (быстрый выбор колоды, если их несколько) → модалка
+режима (`bot_mode.title`, `bot_mode.select`) → модалка сложности → партия.
+Редьюсер `setModeWeightLimit` запоминает лимит в `state.modeWeightLimit`.
+
+### `weightLimit` у пресета
+
+`ArmyPreset.weightLimit: number` — лимит, под который собиралась армия.
+`DEFAULT_WEIGHT_LIMIT = 50`, `WEIGHT_LIMITS = [24, 30, 40, 50]`,
+`normalizeWeightLimit()` (неизвестное значение → 50).
+Старые пресеты без поля при загрузке получают **50** (обратная совместимость).
+`createPresetFromPieces(name, pieces, weightLimit)` и
+`savePiecesToPreset(id, pieces, copyName?, weightLimit?)` записывают лимит.
+
+### Рекомендации на экране «Мои армии»
+
+Проп `recommendedWeightLimit` включает режим рекомендаций:
+
+- бейдж **«Рекомендуется»** у пресетов с `weightLimit === лимита режима`;
+- сортировка: подходящие — первыми;
+- кнопка **«Показать только подходящие»** (`army_presets.onlyMatching`);
+- пресеты с `weightLimit > лимита` получают красное предупреждение
+  «Вес армии превышает лимит режима» и **не выбираются**
+  («Армия слишком тяжёлая для этого режима»);
+- то же в `PresetPicker` (бейдж + `disabled`) и в `RoomLobby`.
+
+### Builder
+
+Проп `weightLimit` (по умолчанию 50). В панели пресетов показано
+«Лимит: вес/лимит режима» (`data-testid="builder-mode-limit"`). При перевесе
+кнопки «Сохранить в пресет» / «Сохранить как новый» получают `disabled` и текст
+«Превышен лимит веса». Сохранение пишет `weightLimit` режима в пресет.
 
 ## 7. Ручная проверка
 

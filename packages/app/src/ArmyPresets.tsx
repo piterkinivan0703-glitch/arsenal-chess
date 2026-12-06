@@ -4,6 +4,7 @@ import type { Color } from "@arsenal/rules-engine";
 import Glyph from "./Glyph";
 import { useI18n } from "./i18n";
 import {
+  DEFAULT_WEIGHT_LIMIT,
   MAX_PRESETS,
   PRESET_NAME_MAX,
   type ArmyPreset,
@@ -34,6 +35,11 @@ export interface ArmyPresetsProps {
   side?: Color;
   /** Весовая база для подписи «26/50» (вес по каталогу не зависит от лимита). */
   weightLimit?: number;
+  /**
+   * Лимит веса выбранного режима (24/30/40/50). Включает рекомендации:
+   * бейдж «Рекомендуется», сортировку, фильтр и блокировку тяжёлых армий.
+   */
+  recommendedWeightLimit?: number;
 }
 
 const weightOf = (type: string): number =>
@@ -142,6 +148,7 @@ export function PresetCard({
   selected,
   side = "white",
   weightLimit = 50,
+  recommendedWeightLimit,
   onSelect,
   onEdit,
   onDelete,
@@ -151,6 +158,8 @@ export function PresetCard({
   selected: boolean;
   side?: Color;
   weightLimit?: number;
+  /** Лимит режима: пресеты с этим weightLimit помечаются «Рекомендуется». */
+  recommendedWeightLimit?: number;
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -161,12 +170,19 @@ export function PresetCard({
   const count = preset.pieces.length;
   const piecesLabel =
     count === 1 ? t("army_presets.pieces_one", { count }) : t("army_presets.pieces", { count });
+  // Рекомендация и «слишком тяжёлая» — только когда экран открыт под режим.
+  const recommended = recommendedWeightLimit !== undefined && preset.weightLimit === recommendedWeightLimit;
+  const tooHeavy = recommendedWeightLimit !== undefined && preset.weightLimit > recommendedWeightLimit;
 
   return (
     <article
-      className={`preset-card${selected ? " selected" : ""}${preset.isDefault ? " standard" : ""}`}
+      className={`preset-card${selected ? " selected" : ""}${preset.isDefault ? " standard" : ""}${
+        recommended ? " recommended" : ""
+      }${tooHeavy ? " too-heavy" : ""}`}
       data-testid="army-preset-card"
       data-preset-id={preset.id}
+      data-recommended={recommended ? "true" : undefined}
+      data-too-heavy={tooHeavy ? "true" : undefined}
       aria-label={`${preset.name}${preset.isDefault ? ` · ${t("army_presets.standard")}` : ""}`}
     >
       <header className="preset-card-head">
@@ -176,6 +192,11 @@ export function PresetCard({
           <EditableName preset={preset} onRename={onRename} />
         )}
         <span className="preset-badges">
+          {recommended && (
+            <span className="preset-badge recommended" data-testid="preset-recommended-badge">
+              {t("army_presets.recommended")}
+            </span>
+          )}
           {preset.isDefault && <span className="preset-badge standard">{t("army_presets.standard")}</span>}
           {selected && <span className="preset-badge selected">{t("army_presets.selectedBadge")}</span>}
         </span>
@@ -194,6 +215,10 @@ export function PresetCard({
           <dt>◆</dt>
           <dd>{piecesLabel}</dd>
         </div>
+        <div>
+          <dt>{t("army_presets.modeLimit")}</dt>
+          <dd data-testid="preset-weight-limit">{t("army_presets.weight", { weight: preset.weightLimit, limit: 50 })}</dd>
+        </div>
         {preset.stats && (
           <div>
             <dt>⚔</dt>
@@ -202,8 +227,21 @@ export function PresetCard({
         )}
       </dl>
 
+      {tooHeavy && (
+        <p className="preset-warning" role="alert" data-testid="preset-too-heavy">
+          ⚠ {t("army_presets.tooHeavy")}
+        </p>
+      )}
+
       <div className="preset-actions">
-        <button type="button" className="primary preset-select" onClick={onSelect}>
+        <button
+          type="button"
+          className={`primary preset-select${tooHeavy ? " blocked" : ""}`}
+          data-testid="preset-select"
+          disabled={tooHeavy}
+          title={tooHeavy ? t("army_presets.tooHeavyBlocked") : undefined}
+          onClick={onSelect}
+        >
           {t("army_presets.select")}
         </button>
         <button type="button" className="text-button preset-edit" onClick={onEdit}>
@@ -232,10 +270,15 @@ export default function ArmyPresets({
   onBack,
   side = "white",
   weightLimit = 50,
+  recommendedWeightLimit,
 }: ArmyPresetsProps) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<string | null>(selectedPresetId);
   const [confirming, setConfirming] = useState<ArmyPreset | null>(null);
+  /** «Показать только подходящие» — фильтр по лимиту режима. */
+  const [onlyMatching, setOnlyMatching] = useState(false);
+  /** Сообщение о заблокированном выборе слишком тяжёлой армии. */
+  const [blockedToast, setBlockedToast] = useState<string | null>(null);
 
   // Стартовый список — из localStorage (ленивый инициализатор, без setState
   // в рендере: SSR и тесты сразу видят карточки).
@@ -244,7 +287,29 @@ export default function ArmyPresets({
   const atLimit = presets.length >= MAX_PRESETS;
   const chosenId = selected ?? getDefaultPreset(presets).id;
 
+  /** Пресет тяжелее лимита режима — выбирать нельзя. */
+  const isTooHeavy = (preset: ArmyPreset): boolean =>
+    recommendedWeightLimit !== undefined && preset.weightLimit > recommendedWeightLimit;
+
+  /** Подходит ли пресет под лимит режима. */
+  const isMatching = (preset: ArmyPreset): boolean =>
+    recommendedWeightLimit !== undefined && preset.weightLimit === recommendedWeightLimit;
+
+  // Сортировка: сначала подходящие под режим, затем остальные (стабильная).
+  const sortedPresets = recommendedWeightLimit === undefined
+    ? presets
+    : [...presets].sort((a, b) => Number(isMatching(b)) - Number(isMatching(a)));
+  // Фильтр «только подходящие».
+  const visiblePresets =
+    recommendedWeightLimit !== undefined && onlyMatching
+      ? sortedPresets.filter((preset) => preset.weightLimit === recommendedWeightLimit)
+      : sortedPresets;
+
   const handleSelect = (preset: ArmyPreset): void => {
+    if (isTooHeavy(preset)) {
+      setBlockedToast(t("army_presets.tooHeavyBlocked"));
+      return;
+    }
     setSelected(preset.id);
     setSelectedPresetId(preset.id);
     if (onSelect) onSelect(preset);
@@ -284,6 +349,7 @@ export default function ArmyPresets({
       createdAt: Date.now(),
       updatedAt: Date.now(),
       isDefault: false,
+      weightLimit: weightLimit ?? DEFAULT_WEIGHT_LIMIT,
     });
   };
 
@@ -313,6 +379,17 @@ export default function ArmyPresets({
       </div>
 
       <div className="army-presets-toolbar">
+        {recommendedWeightLimit !== undefined && (
+          <button
+            type="button"
+            className={`text-button army-presets-filter${onlyMatching ? " active" : ""}`}
+            data-testid="army-presets-filter"
+            aria-pressed={onlyMatching}
+            onClick={() => setOnlyMatching((value) => !value)}
+          >
+            {onlyMatching ? t("army_presets.showAll") : t("army_presets.onlyMatching")}
+          </button>
+        )}
         <button
           type="button"
           className="primary army-presets-create"
@@ -329,12 +406,18 @@ export default function ArmyPresets({
         <p className="army-presets-empty">{t("army_presets.empty")}</p>
       ) : (
         <section className="army-presets-grid" aria-label={t("army_presets.title")}>
-          {presets.map((preset) => (
+          {visiblePresets.length === 0 && (
+            <p className="army-presets-empty" data-testid="army-presets-filtered-empty">
+              {t("army_presets.noMatching")}
+            </p>
+          )}
+          {visiblePresets.map((preset) => (
             <PresetCard
               key={preset.id}
               preset={preset}
               side={side}
               weightLimit={weightLimit}
+              recommendedWeightLimit={recommendedWeightLimit}
               selected={preset.id === chosenId}
               onSelect={() => handleSelect(preset)}
               onEdit={() => handleEdit(preset)}
@@ -343,6 +426,12 @@ export default function ArmyPresets({
             />
           ))}
         </section>
+      )}
+
+      {blockedToast && (
+        <div className="tutorial-flash warn" role="alert" data-testid="preset-blocked-toast">
+          {blockedToast}
+        </div>
       )}
 
       {confirming && !confirming.isDefault && (
@@ -379,6 +468,7 @@ export function PresetPicker({
   selectedPresetId,
   side = "white",
   weightLimit = 50,
+  recommendedWeightLimit,
   title,
   hint,
   locked = false,
@@ -393,6 +483,8 @@ export function PresetPicker({
   selectedPresetId?: string | null;
   side?: Color;
   weightLimit?: number;
+  /** Лимит режима: подходящие пресеты получают бейдж «Рекомендуется». */
+  recommendedWeightLimit?: number;
   title?: string;
   hint?: string;
   locked?: boolean;
@@ -415,23 +507,37 @@ export function PresetPicker({
         <div className="preset-picker-list">
           {presets.map((preset) => {
             const weight = presetWeight(preset);
+            const recommended =
+              recommendedWeightLimit !== undefined && preset.weightLimit === recommendedWeightLimit;
+            const tooHeavy = recommendedWeightLimit !== undefined && preset.weightLimit > recommendedWeightLimit;
             return (
               <button
                 key={preset.id}
                 type="button"
-                className={`preset-picker-card${preset.id === selectedPresetId ? " active" : ""}`}
+                className={`preset-picker-card${preset.id === selectedPresetId ? " active" : ""}${
+                  recommended ? " recommended" : ""
+                }${tooHeavy ? " too-heavy" : ""}`}
                 data-testid="preset-picker-card"
                 data-preset-id={preset.id}
-                disabled={locked}
+                data-recommended={recommended ? "true" : undefined}
+                data-too-heavy={tooHeavy ? "true" : undefined}
+                disabled={locked || tooHeavy}
+                title={tooHeavy ? t("army_presets.tooHeavyBlocked") : undefined}
                 onClick={() => onPick(preset)}
               >
                 <span className="preset-picker-head">
                   <strong>{preset.name}</strong>
-                  {preset.isDefault && <span className="preset-badge standard">{t("army_presets.standard")}</span>}
+                  <span className="preset-picker-badges">
+                    {recommended && (
+                      <span className="preset-badge recommended">{t("army_presets.recommended")}</span>
+                    )}
+                    {preset.isDefault && <span className="preset-badge standard">{t("army_presets.standard")}</span>}
+                  </span>
                 </span>
                 <PresetPreview preset={preset} side={side} />
                 <span className="preset-picker-meta">
                   {t("army_presets.weight", { weight, limit: weightLimit })} ·{" "}
+                  {t("army_presets.modeLimit")} {preset.weightLimit} ·{" "}
                   {preset.pieces.length === 1
                     ? t("army_presets.pieces_one", { count: preset.pieces.length })
                     : t("army_presets.pieces", { count: preset.pieces.length })}

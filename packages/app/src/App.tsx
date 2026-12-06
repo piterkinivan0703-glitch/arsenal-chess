@@ -56,6 +56,7 @@ import {
   getSelectedPresetId,
   loadPresets,
   MAX_PRESETS,
+  normalizeWeightLimit,
   presetArmyForLimit,
   piecesToArmy,
   savePiecesToPreset,
@@ -112,6 +113,8 @@ type State = {
   season: SeasonBannerData | null;
   /** Профиль, открытый из лидерборда (иначе — свой). */
   viewedProfileId: string | null;
+  /** Лимит веса выбранного режима (24/30/40/50) — для рекомендаций пресетов. */
+  modeWeightLimit: number;
   /** Пресеты армий: выбранная колода и draft для Builder «создать новую». */
   selectedPresetId: string | null;
   builderPresetId: string | null;
@@ -156,7 +159,11 @@ type Action =
   /** «Сохранить в пресет» из Builder: пишет состав и возвращает к списку. */
   | { type: 'savePresetPieces'; pieces: Array<{ id: string; position: string }>; name?: string }
   /** «Сохранить как новый» из Builder: создаёт пресет и возвращает к списку. */
-  | { type: 'createPresetPieces'; pieces: Array<{ id: string; position: string }>; name: string };
+  | { type: 'createPresetPieces'; pieces: Array<{ id: string; position: string }>; name: string }
+  /** Выбран режим с ботом (лимит веса) — запоминаем для рекомендаций. */
+  | { type: 'setModeWeightLimit'; value: number }
+  /** Открыть «Мои армии» под лимит режима. */
+  | { type: 'presetsForMode'; value: number };
 
 const BOT_COLOR: Color = 'black';
 const BOT_WEIGHT_LIMIT = 24;
@@ -204,6 +211,7 @@ export const initialAppState: State = {
   ratingSummary: null,
   season: null,
   viewedProfileId: null,
+  modeWeightLimit: 50,
   selectedPresetId: getSelectedPresetId(),
   builderPresetId: null,
   builderEmptyArmy: false,
@@ -260,9 +268,18 @@ export function appReducer(s: State, a: Action): State {
         error: null,
       };
     }
+    case 'setModeWeightLimit':
+      return { ...s, modeWeightLimit: normalizeWeightLimit(a.value) };
+    case 'presetsForMode':
+      return {
+        ...s,
+        screen: 'presets',
+        modeWeightLimit: normalizeWeightLimit(a.value),
+        error: null,
+      };
     case 'savePresetPieces': {
       if (!s.builderPresetId) return s;
-      const saved = savePiecesToPreset(s.builderPresetId, a.pieces, a.name);
+      const saved = savePiecesToPreset(s.builderPresetId, a.pieces, a.name, s.modeWeightLimit);
       if (!saved) return s;
       return {
         ...s,
@@ -274,7 +291,7 @@ export function appReducer(s: State, a: Action): State {
       };
     }
     case 'createPresetPieces': {
-      const created = createPresetFromPieces(a.name, a.pieces);
+      const created = createPresetFromPieces(a.name, a.pieces, s.modeWeightLimit);
       if (!created) {
         return { ...s, toast: `Достигнут лимит (${MAX_PRESETS})` };
       }
@@ -895,6 +912,12 @@ export default function App() {
         <Menu
           title={s.title || DEFAULT_TITLE}
           onBotGame={(level) => dispatch({ type: 'botStart', level })}
+          onBotMode={(level, weightLimit) => {
+            // Режим бота: лимит веса определяет и арену, и рекомендации пресетов.
+            dispatch({ type: 'setModeWeightLimit', value: weightLimit });
+            dispatch({ type: 'botStart', level });
+          }}
+          onOpenPresetsForMode={(weightLimit) => dispatch({ type: 'presetsForMode', value: weightLimit })}
           onHotseat={() => dispatch({ type: 'hotseatStart' })}
           onOnline={() => dispatch({ type: 'screen', value: 'online' })}
           onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
@@ -917,6 +940,7 @@ export default function App() {
         <RoomLobby
           client={client}
           selectedPresetId={s.selectedPresetId}
+          weightLimit={s.modeWeightLimit}
           initialCode={deepLinkCode}
           onExit={() => {
             client.close();
@@ -1027,6 +1051,7 @@ export default function App() {
             side={s.side}
             presetId={s.builderPresetId ?? undefined}
             emptyArmy={s.builderEmptyArmy}
+            weightLimit={s.modeWeightLimit}
             setSide={(value) => dispatch({ type: 'side', value })}
             setLimit={(value) => dispatch({ type: 'limit', value })}
             setArmy={(color, value) => dispatch({ type: 'army', color, value })}
@@ -1118,6 +1143,7 @@ export default function App() {
         <ArmyPresets
           selectedPresetId={s.selectedPresetId}
           side={s.side}
+          recommendedWeightLimit={s.modeWeightLimit}
           onSelect={(preset) => {
             dispatch({ type: 'selectPreset', id: preset.id });
             dispatch({ type: 'screen', value: 'menu' });

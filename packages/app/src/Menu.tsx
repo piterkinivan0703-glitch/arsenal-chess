@@ -1,5 +1,20 @@
 import { useState } from "react";
 import { BOT_LEVELS, BOT_LEVEL_ORDER } from "@arsenal/bot";
+
+/**
+ * Режимы игры с ботом: лимит веса армии (24/30/40/50) — отдельно от сложности
+ * бота. Лимит влияет на то, какие пресеты рекомендуются.
+ */
+export type BotMode = "novice" | "amateur" | "expert" | "master";
+
+export const BOT_MODE_ORDER: BotMode[] = ["novice", "amateur", "expert", "master"];
+
+export const BOT_MODES: Record<BotMode, { limit: WeightLimit; sub: string; icon: string }> = {
+  novice: { limit: WEIGHT_LIMITS[0], sub: "bot_mode.noviceSub", icon: "❖" },
+  amateur: { limit: WEIGHT_LIMITS[1], sub: "bot_mode.amateurSub", icon: "◈" },
+  expert: { limit: WEIGHT_LIMITS[2], sub: "bot_mode.expertSub", icon: "✦" },
+  master: { limit: WEIGHT_LIMITS[3], sub: "bot_mode.masterSub", icon: "✵" },
+};
 import type { BotLevel } from "@arsenal/bot";
 import {
   LEAGUES,
@@ -11,6 +26,7 @@ import SeasonBanner from "./SeasonBanner";
 import CodexDialog from "./CodexDialog";
 import CodexIcon from "./CodexIcon";
 import { useI18n } from "./i18n";
+import { WEIGHT_LIMITS, type WeightLimit } from "./armyPresetsStore";
 import { PresetPicker } from "./ArmyPresets";
 import {
   type ArmyPreset,
@@ -87,6 +103,10 @@ type Props = {
   selectedPresetId?: string | null;
   /** Колбэк выбора пресета (например, из быстрой модалки перед игрой). */
   onSelectPreset?: (id: string) => void;
+  /** Режим бота выбран: сложность + лимит веса армии. */
+  onBotMode?: (level: BotLevel, weightLimit: WeightLimit) => void;
+  /** Открыть «Мои армии» под конкретный лимит (рекомендации). */
+  onOpenPresetsForMode?: (weightLimit: WeightLimit) => void;
   rating: RatingSummary | null;
   season: SeasonBannerData | null;
   /** Баланс «золота» для плашки в меню. */
@@ -153,12 +173,17 @@ export default function Menu({
   onArmyPresets,
   selectedPresetId: selectedPresetIdProp = null,
   onSelectPreset,
+  onBotMode,
+  onOpenPresetsForMode,
   rating,
   season,
   gold,
 }: Props) {
   const { t } = useI18n();
   const [picking, setPicking] = useState(false);
+  // Выбор режима с ботом: сначала лимит веса, затем сложность.
+  const [modePick, setModePick] = useState(false);
+  const [chosenMode, setChosenMode] = useState<BotMode | null>(null);
   const [codexOpen, setCodexOpen] = useState(false);
   // Колоды: список и текущий выбор (localStorage, ключ selectedPresetId).
   const [presets, setPresets] = useState<ArmyPreset[]>(() => loadPresets());
@@ -221,7 +246,7 @@ export default function Menu({
       </section>
 
       <section className="menu-actions" aria-label={t("menu.modes")}>
-        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => startWithPreset(selectedPresetId, () => setPicking(true))}>
+        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => startWithPreset(selectedPresetId, () => setModePick(true))}>
           <span className="menu-icon" aria-hidden="true">
             ✳
           </span>
@@ -328,6 +353,49 @@ export default function Menu({
         </div>
       </section>
 
+      {modePick && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={t("bot_mode.title")}>
+          <div className="modal bot-mode-modal" data-testid="bot-mode-modal">
+            <div className="modal-symbol">⛨</div>
+            <div className="eyebrow">{t("bot_mode.title")}</div>
+            <h2>{t("bot_mode.select")}</h2>
+            <p>{t("bot_mode.subtitle")}</p>
+            <div className="bot-modes">
+              {BOT_MODE_ORDER.map((mode) => {
+                const profile = BOT_MODES[mode];
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    className="bot-mode-card"
+                    data-testid={`bot-mode-${mode}`}
+                    data-weight-limit={profile.limit}
+                    onClick={() => {
+                      setModePick(false);
+                      setChosenMode(mode);
+                      setPicking(true);
+                    }}
+                  >
+                    <span className="bot-mode-icon" aria-hidden="true">
+                      {profile.icon}
+                    </span>
+                    <span className="bot-mode-copy">
+                      <strong>{t(`bot_mode.${mode}`)}</strong>
+                      <small>{t(profile.sub)}</small>
+                    </span>
+                    <span className="bot-mode-limit" aria-label={t("bot_mode.weightHint", { limit: profile.limit })}>
+                      {t("bot_mode.weightBadge", { limit: profile.limit })}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" className="cancel-turn" onClick={() => setModePick(false)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
       {picking && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={t("menu.chooseDifficulty")}>
           <div className="modal bot-modal">
@@ -341,8 +409,11 @@ export default function Menu({
                     key={level}
                     className="bot-level-card"
                     onClick={() => {
-                      // Пресет уже выбран при открытии модалки сложности.
+                      // Пресет уже выбран при открытии модалки режима.
+                      const limit = chosenMode ? BOT_MODES[chosenMode].limit : WEIGHT_LIMITS[3];
                       setPicking(false);
+                      setChosenMode(null);
+                      onBotMode?.(level, limit);
                       onBotGame(level);
                     }}
                   >
@@ -362,7 +433,7 @@ export default function Menu({
                 );
               })}
             </div>
-            <button className="cancel-turn" onClick={() => setPicking(false)}>
+            <button className="cancel-turn" onClick={() => { setPicking(false); setChosenMode(null); }}>
               {t("common.cancel")}
             </button>
           </div>

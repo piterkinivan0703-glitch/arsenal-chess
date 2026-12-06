@@ -103,21 +103,21 @@ describe("Menu: «Мои армии»", () => {
     expect(onHotseat).toHaveBeenCalledTimes(1);
   });
 
-  it("выбор колоды в модалке сохраняется и запускает режим", () => {
+  it("выбор колоды в модалке сохраняется и ведёт к выбору режима бота", () => {
     const custom = createPreset("Моя", [{ id: "commander", position: "e1" }]);
     savePresets([getStandardArmy(), custom]);
     const onBotGame = vi.fn();
     const el = mountMenu({ onBotGame });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
-    // Модалка быстрого выбора до выбора сложности — «Меню» с несколькими колодами.
+    // Модалка быстрого выбора колоды (несколько пресетов).
     expect(el.querySelectorAll('[data-testid="preset-picker-card"]').length).toBe(2);
     act(() =>
       el
         .querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${custom.id}"]`)!
         .click(),
     );
-    // Дальше открывается выбор сложности бота.
-    expect(el.querySelector(".bot-modal")).not.toBeNull();
+    // Затем — выбор режима с ботом (лимит веса), сложность идёт после него.
+    expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
     expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
   });
 

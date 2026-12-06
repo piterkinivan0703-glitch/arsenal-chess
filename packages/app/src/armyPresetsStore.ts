@@ -39,6 +39,24 @@ export interface ArmyPreset {
   updatedAt: number;
   isDefault: boolean;
   stats?: ArmyPresetStats;
+  /**
+   * Лимит веса, под который собиралась армия (24/30/40/50). У старых пресетов
+   * из localStorage поля нет — при загрузке подставляется 50.
+   */
+  weightLimit: number;
+}
+
+/** Лимит веса по умолчанию: и для старых пресетов, и для Builder без режима. */
+export const DEFAULT_WEIGHT_LIMIT = 50;
+
+/** Допустимые лимиты режимов с ботом (от лёгкого к тяжёлому). */
+export const WEIGHT_LIMITS = [24, 30, 40, 50] as const;
+export type WeightLimit = (typeof WEIGHT_LIMITS)[number];
+
+/** Приводит произвольное число к известному лимиту (иначе — 50). */
+export function normalizeWeightLimit(value: unknown): number {
+  const n = Number(value);
+  return (WEIGHT_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_WEIGHT_LIMIT;
 }
 
 /* ── Безопасный localStorage (приватный режим, квоты) ─────────────────────── */
@@ -107,6 +125,7 @@ export function getStandardArmy(side: Color = "white"): ArmyPreset {
     createdAt: now,
     updatedAt: now,
     isDefault: true,
+    weightLimit: DEFAULT_WEIGHT_LIMIT,
   };
 }
 
@@ -150,6 +169,8 @@ export function normalizePreset(value: unknown): ArmyPreset | null {
     createdAt: Number.isFinite(raw.createdAt) ? Number(raw.createdAt) : now,
     updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : now,
     isDefault: raw.isDefault === true || raw.id === STANDARD_PRESET_ID,
+    // Обратная совместимость: у старых пресетов weightLimit нет → 50.
+    weightLimit: raw.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(raw.weightLimit),
     ...(stats ? { stats } : {}),
   };
 }
@@ -221,7 +242,7 @@ export function savePresets(presets: ArmyPreset[]): void {
 export function createPreset(
   name: string,
   pieces: Array<{ id: string; position: string }>,
-  options: { isDefault?: boolean; id?: string; stats?: ArmyPresetStats } = {},
+  options: { isDefault?: boolean; id?: string; stats?: ArmyPresetStats; weightLimit?: number } = {},
 ): ArmyPreset {
   const now = Date.now();
   return {
@@ -231,6 +252,7 @@ export function createPreset(
     createdAt: now,
     updatedAt: now,
     isDefault: options.isDefault === true,
+    weightLimit: options.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(options.weightLimit),
     ...(options.stats ? { stats: { ...options.stats } } : {}),
   };
 }
@@ -254,6 +276,7 @@ export function updatePreset(id: string, updates: Partial<ArmyPreset>): void {
       updatedAt: Date.now(),
     };
     if (updates.name !== undefined) merged.name = normalizeName(updates.name);
+    if (updates.weightLimit !== undefined) merged.weightLimit = normalizeWeightLimit(updates.weightLimit);
     if (updates.pieces !== undefined) merged.pieces = normalizePieces(updates.pieces);
     if (updates.stats !== undefined) {
       const stats = normalizeStats(updates.stats);
@@ -418,6 +441,7 @@ export function savePiecesToPreset(
   presetId: string,
   pieces: PresetPiece[],
   copyName?: string,
+  weightLimit?: number,
 ): { presets: ArmyPreset[]; preset: ArmyPreset } | null {
   const presets = loadPresets();
   const target = findPreset(presetId, presets);
@@ -428,6 +452,8 @@ export function savePiecesToPreset(
     // Копия стандарта: имя из интерфейса («Стандартная (копия)»).
     preset = { ...preset, name: normalizeName(copyName) };
   }
+  // Лимит режима, под который сохраняли (если передан).
+  if (weightLimit !== undefined) preset = { ...preset, weightLimit: normalizeWeightLimit(weightLimit) };
   const list = result.presets.map((item) => (item.id === preset.id ? preset : item));
   savePresets(list);
   return { presets: list, preset };
@@ -437,10 +463,11 @@ export function savePiecesToPreset(
 export function createPresetFromPieces(
   name: string,
   pieces: PresetPiece[],
+  weightLimit: number = DEFAULT_WEIGHT_LIMIT,
 ): { presets: ArmyPreset[]; preset: ArmyPreset } | null {
   const presets = loadPresets();
   if (!canCreatePreset(presets)) return null;
-  const preset = createPreset(name, pieces);
+  const preset = createPreset(name, pieces, { weightLimit });
   const list = addPresetToList(presets, preset);
   savePresets(list);
   return { presets: list, preset };
