@@ -11,6 +11,14 @@ import SeasonBanner from "./SeasonBanner";
 import CodexDialog from "./CodexDialog";
 import CodexIcon from "./CodexIcon";
 import { useI18n } from "./i18n";
+import { PresetPicker } from "./ArmyPresets";
+import {
+  type ArmyPreset,
+  ensureSelectedPreset,
+  getSelectedPresetId,
+  loadPresets,
+  setSelectedPresetId,
+} from "./armyPresets";
 import type { TParams } from "./i18n";
 import type { SeasonBannerData } from "./SeasonBanner";
 
@@ -73,6 +81,12 @@ type Props = {
   onLeaderboard: () => void;
   /** Этап 6: косметический магазин (только золото за игру). */
   onCollection: () => void;
+  /** Экран «Мои армии» (пресеты-колоды). */
+  onArmyPresets?: () => void;
+  /** Выбранный пресет армии (null — стандартная). */
+  selectedPresetId?: string | null;
+  /** Колбэк выбора пресета (например, из быстрой модалки перед игрой). */
+  onSelectPreset?: (id: string) => void;
   rating: RatingSummary | null;
   season: SeasonBannerData | null;
   /** Баланс «золота» для плашки в меню. */
@@ -136,6 +150,9 @@ export default function Menu({
   onProfile,
   onLeaderboard,
   onCollection,
+  onArmyPresets,
+  selectedPresetId: selectedPresetIdProp = null,
+  onSelectPreset,
   rating,
   season,
   gold,
@@ -143,6 +160,33 @@ export default function Menu({
   const { t } = useI18n();
   const [picking, setPicking] = useState(false);
   const [codexOpen, setCodexOpen] = useState(false);
+  // Колоды: список и текущий выбор (localStorage, ключ selectedPresetId).
+  const [presets, setPresets] = useState<ArmyPreset[]>(() => loadPresets());
+  const [selectedPresetId, setLocalSelected] = useState<string | null>(
+    () => selectedPresetIdProp ?? getSelectedPresetId(),
+  );
+  // Быстрый выбор перед игрой: { presetId, run } — что запустить после выбора.
+  const [quickPick, setQuickPick] = useState<{ presetId: string; run: () => void } | null>(null);
+
+  const choosePreset = (id: string): void => {
+    setSelectedPresetId(id);
+    setLocalSelected(id);
+    onSelectPreset?.(id);
+  };
+
+  /**
+   * Старт режима: нет выбора → автоматически стандартная армия. Если армий
+   * несколько — быстрый выбор («Играть с последней» / «Сменить»).
+   */
+  const startWithPreset = (presetId: string | null, run: () => void): void => {
+    const current = presetId ?? ensureSelectedPreset().id;
+    choosePreset(current);
+    if (presets.length > 1) {
+      setQuickPick({ presetId: current, run });
+      return;
+    }
+    run();
+  };
 
   return (
     <main className="main-menu page">
@@ -177,7 +221,7 @@ export default function Menu({
       </section>
 
       <section className="menu-actions" aria-label={t("menu.modes")}>
-        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => setPicking(true)}>
+        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => startWithPreset(selectedPresetId, () => setPicking(true))}>
           <span className="menu-icon" aria-hidden="true">
             ✳
           </span>
@@ -190,7 +234,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={onHotseat}>
+        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={() => startWithPreset(selectedPresetId, onHotseat)}>
           <span className="menu-icon" aria-hidden="true">
             ⇄
           </span>
@@ -203,7 +247,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" data-tutorial-target="menu-online" onClick={onOnline}>
+        <button className="menu-card" data-tutorial-target="menu-online" onClick={() => startWithPreset(selectedPresetId, onOnline)}>
           <span className="menu-icon" aria-hidden="true">
             ⚡
           </span>
@@ -216,7 +260,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card rated-card" data-tutorial-target="menu-rated" onClick={onRated}>
+        <button className="menu-card rated-card" data-tutorial-target="menu-rated" onClick={() => startWithPreset(selectedPresetId, onRated)}>
           <span className="menu-icon" aria-hidden="true">
             ✦
           </span>
@@ -256,6 +300,30 @@ export default function Menu({
             </span>
           </button>
 
+          {onArmyPresets && (
+            <button
+              className="menu-card"
+              data-testid="menu-army-presets"
+              onClick={onArmyPresets}
+              title={t("army_presets.menuSub")}
+            >
+              <span className="menu-icon" aria-hidden="true">
+                ⛨
+              </span>
+              <span className="menu-copy">
+                <strong>{t("army_presets.title")}</strong>
+                <small>
+                  {presets.length > 0
+                    ? t("army_presets.presetsCount", { count: presets.length, max: 10 })
+                    : t("army_presets.menuSub")}
+                </small>
+              </span>
+              <span className="menu-arrow" aria-hidden="true">
+                ↗
+              </span>
+            </button>
+          )}
+
           <MainMenuCodexButton onClick={() => setCodexOpen(true)} t={t} />
         </div>
       </section>
@@ -273,6 +341,7 @@ export default function Menu({
                     key={level}
                     className="bot-level-card"
                     onClick={() => {
+                      // Пресет уже выбран при открытии модалки сложности.
                       setPicking(false);
                       onBotGame(level);
                     }}
@@ -298,6 +367,33 @@ export default function Menu({
             </button>
           </div>
         </div>
+      )}
+      {quickPick && (
+        <PresetPicker
+          presets={presets}
+          selectedPresetId={quickPick.presetId}
+          onPick={(preset) => {
+            choosePreset(preset.id);
+            setQuickPick(null);
+            quickPick.run();
+          }}
+          onClose={() => setQuickPick(null)}
+          title={t("army_presets.quickTitle")}
+          playWithLastLabel={t("army_presets.playWithLast")}
+          onPlayWithLast={() => {
+            choosePreset(quickPick.presetId);
+            setQuickPick(null);
+            quickPick.run();
+          }}
+          onOpenFullList={
+            onArmyPresets
+              ? () => {
+                  setQuickPick(null);
+                  onArmyPresets();
+                }
+              : undefined
+          }
+        />
       )}
       <MainMenuCodexDialog open={codexOpen} onClose={() => setCodexOpen(false)} />
     </main>
