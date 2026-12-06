@@ -6,6 +6,16 @@ import type { ArmyUnit, Cast, GameEvent, GameState, Turn } from "@arsenal/rules-
  * Сценарий интерактивного обучения: 8 шагов на реальном движке.
  * Каждый шаг — позиция (createTestState) + валидатор действия игрока.
  * Никаких видео и картинок: всё проверяется через applyTurn/previewCasts.
+ *
+ * Цели подсветки заданы id, которые выставляются в DOM единым атрибутом
+ * `data-tutorial-target` (см. tutorialHighlight.ts):
+ *  - board — доска партии (Game), builder-board — доска конструктора;
+ *  - square-<клетка>, piece-<клетка> — клетка и фигура на ней;
+ *  - cmd-inspect / cmd-ability / cmd-confirm — основные кнопки действий;
+ *  - piece-card-<тип> — карточка фигуры в каталоге конструктора;
+ *  - confirm — кнопка «Подтвердить ход».
+ * Цели из focus появляются позже (после выбора фигуры/хода), поэтому
+ * spotlight переезжает на них, как только они видны.
  */
 
 export interface TutorialValidation {
@@ -37,10 +47,22 @@ export interface TutorialStep {
   title: string;
   /** Текст подсказки внизу экрана. */
   hint: string;
-  /** data-tutorial целевого элемента (на что показываем spotlight). */
+  /** id элемента `data-tutorial-target` для spotlight (доска, кнопка, карточка). */
   target: string;
-  /** Клетки для подсветки (командиры, цели, клетки мата). */
+  /**
+   * Цели, появляющиеся только после действия игрока (кнопка «подтвердить ход»,
+   * панель способности выбранной фигуры). Проверяются первыми: пока такой
+   * элемент виден в DOM, подсветка стоит на нём.
+   */
+  focus?: string[];
+  /** Клетки для подсветки (командиры, цели, клетки мата) — обводка + рамка. */
   highlights?: string[];
+  /**
+   * Дополнительные элементы, которые шаг называет в тексте (панель маны,
+   * панель способности, кнопка меню). Используются DEV-самопроверкой: их
+   * наличие в DOM проверяется на каждом шаге.
+   */
+  watches?: string[];
   /** Позиция-песочница шага (для игровых шагов). */
   state?: GameState;
   /** Задание конструктора (шаг 7). */
@@ -174,6 +196,7 @@ export const tutorialSteps: TutorialStep[] = [
     hint: "Поставь мат командиру за один ход. Присмотрись к дракону — он бьёт далеко по прямой.",
     target: "board",
     highlights: ["f7", "h8"],
+    watches: ["mana"],
     state: mateInOne,
     validate: isCheckmate,
   },
@@ -182,7 +205,9 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Ходы",
     hint: "Походи конём: выбери фигуру и свободную клетку.",
     target: "board",
+    focus: ["cmd-confirm", "confirm"],
     highlights: ["g1"],
+    watches: ["selected-panel"],
     state: knightStep,
     validate: (v) => !!v.turn && pieceTypeOf(v.before, v.turn.move.pieceId) === "knight",
   },
@@ -191,7 +216,9 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Взятие и шах",
     hint: "Возьми фигуру — и заодно дай шах командиру.",
     target: "board",
+    focus: ["cmd-confirm", "confirm"],
     highlights: ["h6", "f7", "h8"],
+    watches: ["selected-panel"],
     state: captureCheckStep,
     validate: (v) =>
       v.events.some((event) => event.type === "capture") &&
@@ -202,7 +229,9 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Мана",
     hint: "Скастуй выстрел лучника (2 маны): выбери лучника, затем способность и цель.",
     target: "board",
+    focus: ["cmd-ability", "cmd-confirm"],
     highlights: ["d4", "d6"],
+    watches: ["mana", "selected-panel"],
     state: manaStep,
     validate: (v) => {
       const id = archerId(v.before);
@@ -215,7 +244,9 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Куладаун",
     hint: "Походи другой фигурой, чтобы увидеть, как КД лучника уменьшается.",
     target: "board",
+    focus: ["cmd-confirm", "confirm"],
     highlights: ["d4", "b1"],
+    watches: ["selected-panel"],
     state: cooldownStep,
     autoReply: true,
     validate: (v) => {
@@ -231,7 +262,9 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Свободные касты",
     hint: "За один ход скастуй способность и походи фигурой.",
     target: "board",
+    focus: ["cmd-ability", "cmd-confirm"],
     highlights: ["d4", "d6"],
+    watches: ["selected-panel"],
     state: freeCastsStep,
     validate: (v) => !!v.turn && v.turn.casts.length >= 1,
   },
@@ -239,7 +272,8 @@ export const tutorialSteps: TutorialStep[] = [
     id: 7,
     title: "Конструктор",
     hint: "Замени пехотинца на лучника, уложившись в вес: выбери лучника в каталоге и поставь его на место пехотинца.",
-    target: "archer",
+    target: "piece-card-archer",
+    watches: ["builder-board", "weight-meter", "mirror"],
     builder: builderTask,
     validate: () => false,
   },
@@ -248,7 +282,9 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Финал",
     hint: "Найди мат за 1 ход: заморозь защитника, а потом ударь драконом.",
     target: "board",
+    focus: ["cmd-ability", "cmd-confirm"],
     highlights: ["f4", "h6", "g7"],
+    watches: ["mana", "selected-panel"],
     state: finalPuzzle,
     validate: isCheckmate,
   },

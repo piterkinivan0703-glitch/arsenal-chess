@@ -28,6 +28,7 @@ export function MainMenuCodexButton({
     <button
       type="button"
       className="codex-open-btn"
+      data-tutorial-target="menu-codex"
       data-testid="main-menu-codex-open"
       aria-label={t("codex.title")}
       title={t("codex.subtitle")}
@@ -176,7 +177,7 @@ export default function Menu({
       </section>
 
       <section className="menu-actions" aria-label={t("menu.modes")}>
-        <button className="menu-card featured" onClick={() => setPicking(true)}>
+        <button className="menu-card featured" data-tutorial-target="menu-bot" onClick={() => setPicking(true)}>
           <span className="menu-icon" aria-hidden="true">
             ✳
           </span>
@@ -189,7 +190,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" onClick={onHotseat}>
+        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={onHotseat}>
           <span className="menu-icon" aria-hidden="true">
             ⇄
           </span>
@@ -202,7 +203,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" onClick={onOnline}>
+        <button className="menu-card" data-tutorial-target="menu-online" onClick={onOnline}>
           <span className="menu-icon" aria-hidden="true">
             ⚡
           </span>
@@ -215,7 +216,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card rated-card" onClick={onRated}>
+        <button className="menu-card rated-card" data-tutorial-target="menu-rated" onClick={onRated}>
           <span className="menu-icon" aria-hidden="true">
             ✦
           </span>
@@ -228,7 +229,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card collection-card" onClick={onCollection}>
+        <button className="menu-card collection-card" data-tutorial-target="menu-collection" onClick={onCollection}>
           <span className="menu-icon" aria-hidden="true">
             🧰
           </span>
@@ -242,7 +243,7 @@ export default function Menu({
         </button>
 
         <div className="menu-secondary-row">
-          <button className="menu-card" onClick={onSettings}>
+          <button className="menu-card" data-tutorial-target="menu-settings" onClick={onSettings}>
             <span className="menu-icon" aria-hidden="true">
               ⚙
             </span>

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { applyTurn, enumerateLegalTurns, previewCasts } from "@arsenal/rules-engine";
-import type { ArmyUnit, Cast, GameEvent, GameState, Move } from "@arsenal/rules-engine";
+import type { ArmyUnit, Cast, Color, GameEvent, GameState, Move } from "@arsenal/rules-engine";
 import Builder from "./Builder";
 import Game from "./Game";
 import TutorialOverlay from "./TutorialOverlay";
@@ -22,9 +22,21 @@ type Props = {
 const firstState = (index: number): GameState | null => tutorialSteps[index]?.state ?? null;
 const firstArmy = (index: number): ArmyUnit[] => tutorialSteps[index]?.builder?.army ?? [];
 
+/** Лимит веса конструктора для шагов без задания (карточка каталога). */
+const DEFAULT_BUILDER_LIMIT = 24;
+
+/**
+ * Шагу нужен конструктор: либо это шаг задания, либо шаг ссылается на карточку
+ * каталога (`piece-card-*`). Второе гарантирует, что у подсветки всегда есть
+ * видимая цель — кнопка/карточка отрисована в тот же момент, что и шаг.
+ */
+const needsBuilder = (item: typeof tutorialSteps[number] | undefined): boolean =>
+  !!item && (!!item.builder || [item.target, ...(item.focus ?? [])].some((id) => id.startsWith("piece-card-")));
+
 export default function Tutorial({ onComplete, onSkip }: Props) {
   const [index, setIndex] = useState(0);
   const step = tutorialSteps[index]!;
+  const builder = needsBuilder(step);
 
   useEffect(() => {
     trackEvent("tutorial_step", { step: index + 1, total: tutorialSteps.length });
@@ -56,6 +68,12 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
     },
     [],
   );
+
+  // Армия конструктора готовится ДО первого кадра шага, иначе палитра (и цель
+  // подсветки `piece-card-*`) появится на кадр позже и spotlight «прыгнет».
+  useEffect(() => {
+    if (builder && step.builder) setArmy(step.builder.army);
+  }, [builder, step]);
 
   const resetPosition = (nextIndex: number) => {
     const next = tutorialSteps[nextIndex];
@@ -173,18 +191,22 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [army, step]);
 
+  // Смена армии в конструкторе на шаге задания. Стабильная ссылка, чтобы
+  // палитра каталога перерисовывалась вместе с доской, а не после неё.
+  const setTutorialArmy = useCallback((color: Color, units: ArmyUnit[]) => {
+    if (color === "white") setArmy(units);
+  }, []);
+
   return (
     <div className="tutorial-root">
-      {step.builder ? (
+      {builder ? (
         <Builder
           armies={{ white: army, black: blackArmy }}
-          limit={step.builder.limit}
+          limit={step.builder?.limit ?? DEFAULT_BUILDER_LIMIT}
           side="white"
           setSide={() => undefined}
           setLimit={() => undefined}
-          setArmy={(color, units) => {
-            if (color === "white") setArmy(units);
-          }}
+          setArmy={setTutorialArmy}
           start={() => undefined}
         />
       ) : game ? (
@@ -239,7 +261,7 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
         </div>
       )}
 
-      {step.builder && (
+      {builder && step.builder && (
         <div className="tutorial-builder-status">
           {step.builder.progress(army)} · Задание: замени пехотинца на лучника, не превысив лимит веса.
         </div>

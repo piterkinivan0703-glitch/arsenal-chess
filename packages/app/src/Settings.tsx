@@ -92,7 +92,7 @@ export default function Settings({
             <strong>{t("settings.training")}</strong>
             <small>{t("settings.trainingDesc")}</small>
           </div>
-          <button className="primary settings-action" onClick={onReplayTutorial}>
+          <button className="primary settings-action" data-tutorial-target="settings-retrain" onClick={onReplayTutorial}>
             {t("settings.retrain")}
           </button>
         </div>

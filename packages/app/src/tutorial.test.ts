@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { applyTurn, enumerateLegalTurns, previewCasts } from "@arsenal/rules-engine";
 import type { GameState, Turn } from "@arsenal/rules-engine";
 import { tutorialSteps } from "./tutorialSteps";
+import { checkTutorialTargets } from "./tutorialHighlight";
+import { renderTutorialTargets } from "./tutorialTargets";
 
 /**
  * Проходим обучение «как игрок»: каждый шаг валидируется тем же движком,
@@ -29,6 +31,18 @@ describe("сценарий обучения", () => {
       expect(item.hint.length).toBeGreaterThan(10);
       expect(item.target.length).toBeGreaterThan(0);
       expect(item.state || item.builder).toBeTruthy();
+    }
+  });
+
+  it("у каждого шага цель и все watches есть в DOM шага (DOM-прогон)", () => {
+    // Полный прогон: на каждом шаге нативный текст цели присутствует в разметке
+    // текущего экрана — так ловится шаг, чья кнопка ещё не отрисована.
+    const markup = renderTutorialTargets();
+    for (const item of tutorialSteps) {
+      // Экран шага: конструктор — только для шагов с заданием/карточкой каталога.
+      const isBuilderStep = !!item.builder || item.target.startsWith("piece-card-");
+      const screen = isBuilderStep ? markup.builder : markup.board;
+      expect(checkTutorialTargets(screen, item), `шаг ${item.id}`).toEqual([]);
     }
   });
 
