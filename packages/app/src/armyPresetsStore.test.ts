@@ -43,12 +43,16 @@ import { defaultCatalog } from "@arsenal/catalog";
 import { validateArmy } from "@arsenal/rules-engine";
 
 /**
- * Домен «Мои армии»: стандартная колода, CRUD, лимит 10, защита стандарта
+ * Домен «Мои армии»: стандартная колода, CRUD, лимит 15, защита стандарта
  * от удаления, выбор в localStorage и подгонка под лимит режима.
  */
 
 const weightOf = (type: string): number =>
   defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
+
+/** Вес пресета по каталогу. */
+const weightOfPreset = (preset: { pieces: Array<{ id: string }> }): number =>
+  preset.pieces.reduce((sum, piece) => sum + weightOf(piece.id), 0);
 
 const pieces = [
   { id: "commander", position: "e1" },
@@ -61,15 +65,18 @@ beforeEach(() => {
 });
 
 describe("armyPresets: стандартная армия", () => {
-  it("стандартная армия валидна и весит 26 из 50", () => {
+  it("стандартная армия — лёгкая, вес 23 (в лимите 24) и валидна", () => {
     const army = getStandardArmy("white");
     expect(army.id).toBe(STANDARD_PRESET_ID);
     expect(army.isDefault).toBe(true);
-    expect(army.pieces).toHaveLength(12);
-    const weight = army.pieces.reduce((sum, piece) => sum + weightOf(piece.id), 0);
-    expect(weight).toBeGreaterThanOrEqual(25);
-    expect(weight).toBeLessThanOrEqual(30);
-    expect(validateArmy(piecesToArmy(army.pieces), "white", 50, defaultCatalog)).toEqual([]);
+    // Лёгкий класс: ≤24. 11 фигур (минимум для validateArmy — 8).
+    expect(weightOfPreset(army)).toBe(23);
+    expect(army.pieces).toHaveLength(11);
+    expect(army.weightClass).toBe("light");
+    expect(army.weightLimit).toBe(24);
+    // Валидна под лёгкий лимит для обеих сторон.
+    expect(validateArmy(piecesToArmy(army.pieces), "white", 24, defaultCatalog)).toEqual([]);
+    expect(validateArmy(piecesToArmy(getStandardPieces("black")), "black", 24, defaultCatalog)).toEqual([]);
   });
 
   it("у стандартной армии уникальные клетки", () => {
@@ -391,13 +398,13 @@ describe("armyPresetsStore: weightLimit пресета", () => {
       { id: "preset-y", name: "Y", pieces, createdAt: 1, updatedAt: 1, isDefault: false, weightLimit: "abc" },
     ];
     window.localStorage.setItem(PRESETS_KEY, JSON.stringify(broken));
-    // Стандарт добавляется автоматически (его не было в списке) — тоже 50.
-    expect(loadPresets().map((preset) => preset.weightLimit)).toEqual([50, 50, 50]);
+    // Стандарт добавляется автоматически (его не было в списке) — у него лимит 24.
+    expect(loadPresets().map((preset) => preset.weightLimit)).toEqual([24, 50, 50]);
     expect(loadPresets().filter((preset) => preset.id !== STANDARD_PRESET_ID)).toHaveLength(2);
   });
 
-  it("стандартная армия объявлена под лимит 50", () => {
-    expect(getStandardArmy().weightLimit).toBe(50);
+  it("стандартная армия объявлена под лёгкий лимит 24", () => {
+    expect(getStandardArmy().weightLimit).toBe(24);
   });
 
   it("savePiecesToPreset сохраняет переданный лимит", () => {
@@ -458,16 +465,41 @@ describe("armyPresetsStore: weightLimit пресета", () => {
 describe("Классификация армий по весу (weightClass)", () => {
   const pieces = [{ id: "commander", position: "e1" }];
 
-  it("weightClassOf: ≤24 → light, 25–36 → medium, 37+ → heavy", () => {
+  it("weightClassOf: строгие границы 24 / 25–36 / 37–50", () => {
+    // Каждое число диапазона 1–24 — лёгкая.
+    for (let w = 1; w <= 24; w += 1) expect(weightClassOf(w)).toBe("light");
+    // 25–36 — средняя (включая обе границы).
+    for (let w = 25; w <= 36; w += 1) expect(weightClassOf(w)).toBe("medium");
+    // 37–50 — тяжёлая (включая обе границы).
+    for (let w = 37; w <= 50; w += 1) expect(weightClassOf(w)).toBe("heavy");
+    // Сразу за границами.
     expect(weightClassOf(24)).toBe("light");
-    expect(weightClassOf(1)).toBe("light");
     expect(weightClassOf(25)).toBe("medium");
     expect(weightClassOf(36)).toBe("medium");
     expect(weightClassOf(37)).toBe("heavy");
     expect(weightClassOf(50)).toBe("heavy");
-    // Классификация идёт по числу: 33 попадает в средний диапазон.
-    expect(weightClassOf(33)).toBe("medium");
+  });
+
+  it("вес вне 1–50 приводится к heavy", () => {
+    expect(weightClassOf(51)).toBe("heavy");
+    expect(weightClassOf(999)).toBe("heavy");
+    expect(weightClassOf(0)).toBe("light"); // пустая армия — не тяжелее лёгкой
+    expect(weightClassOf(-5)).toBe("light");
     expect(weightClassOf(Number.NaN)).toBe("heavy");
+    expect(weightClassOf(Number.POSITIVE_INFINITY)).toBe("heavy");
+  });
+
+  it("класс считается по весу фигур, а не по лимиту режима", () => {
+    // Тяжёлый набор (3+5+8=16 веса... недостаточно) — соберём вес 40:
+    const heavyPieces = [
+      { id: "commander", position: "e1" },
+      { id: "dragon", position: "h1" },
+      ...Array.from({ length: 4 }, (_, i) => ({ id: "iceMage", position: `${"abcd"[i]}1` })),
+    ];
+    const heavy = createPreset("Тяжёлая по весу", heavyPieces, { weightLimit: 24 });
+    expect(weightOfPreset(heavy)).toBe(28);
+    // Лимит лёгкий (24), но армия весит 28 → средняя.
+    expect(heavy.weightClass).toBe("medium");
   });
 
   it("createPreset определяет класс автоматически по лимиту", () => {
@@ -481,17 +513,21 @@ describe("Классификация армий по весу (weightClass)", ()
     expect(createPreset("40", pieces, { weightLimit: 40 }).weightClass).toBe("heavy");
   });
 
-  it("стандартная армия — тяжёлая (лимит 50)", () => {
-    expect(getStandardArmy().weightClass).toBe("heavy");
+  it("стандартная армия — лёгкая (вес 23 ≤ 24)", () => {
+    expect(getStandardArmy().weightClass).toBe("light");
   });
 
-  it("weightClass пересчитывается при смене weightLimit через updatePreset", () => {
+  it("weightClass пересчитывается по составу при updatePreset", () => {
     const custom = createPreset("Своя", pieces, { weightLimit: 24 });
     savePresets([getStandardArmy(), custom]);
+    // Пустая армия (только командир = 0) наследует класс лимита.
     updatePreset(custom.id, { weightLimit: 36 });
     expect(loadPresets().find((preset) => preset.id === custom.id)!.weightClass).toBe("medium");
     updatePreset(custom.id, { weightLimit: 50 });
     expect(loadPresets().find((preset) => preset.id === custom.id)!.weightClass).toBe("heavy");
+    // Состав из одних пешек (вес 3) → лёгкая, независимо от лимита.
+    updatePreset(custom.id, { pieces: [ { id: "pawn", position: "a1" }, { id: "pawn", position: "b1" }, { id: "pawn", position: "c1" } ] });
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightClass).toBe("light");
   });
 
   it("savePiecesToPreset пишет класс под лимит режима", () => {

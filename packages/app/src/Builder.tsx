@@ -95,7 +95,7 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
   }
   // Класс армии пересчитывается из лимита режима автоматически.
   const next=saveArmyToPreset(presets,activePreset.id,presetPieces);
-  const withClass={...next.preset,weightLimit:modeLimit,weightClass:weightClassOf(modeLimit)};
+  const withClass={...next.preset,weightLimit:modeLimit,weightClass:weight>0?weightClassOf(weight):weightClassOf(modeLimit)};
   const list=next.presets.map(p=>p.id===withClass.id?withClass:p);
   savePresets(list);setPresets(list);
   onSavePreset(presetPieces,activePreset.name);
@@ -141,7 +141,7 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
    <strong className="builder-preset-name">{activePreset?activePreset.name:t('army_presets.noPreset')}</strong>
    {standardPreset&&<span className="preset-badge standard">{t('army_presets.standard')}</span>}
    <small data-testid="builder-mode-limit">{t('builder.modeLimit',{weight,limit:modeLimit})} · {units.length}</small>
-   <small className={`preset-badge weight-class builder-army-class ${weightClassOf(modeLimit)}`} data-testid="builder-army-class" data-weight-class={weightClassOf(modeLimit)}>{t('builder.armyClass',{label:getWeightClassLabel(weightClassOf(modeLimit),lang),weight,limit:modeLimit})}</small>
+   <small className={`preset-badge weight-class builder-army-class ${weightClassOf(weight)}`} data-testid="builder-army-class" data-weight-class={weightClassOf(weight)}>{t('builder.armyClass',{label:getWeightClassLabel(weightClassOf(weight),lang),weight,limit:modeLimit})}</small>
    {overLimit&&<span className="preset-badge danger" data-testid="builder-over-limit">{t('builder.overLimitBadge')}</span>}
   </div>
   <div className="builder-preset-actions">

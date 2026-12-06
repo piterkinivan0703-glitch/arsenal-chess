@@ -259,4 +259,22 @@ describe("App: сохранение армии из Builder (баг «нельз
       expect(state.screen).toBe("game");
     }
   });
+
+  it("партия с ботом стартует во всех режимах с лёгким стандартом", () => {
+    for (const limit of [24, 36, 50]) {
+      savePresets([getStandardArmy()]);
+      let state = appReducer(initialAppState, {
+        type: "botLevelChosen",
+        level: "novice",
+        weightLimit: limit,
+      });
+      state = appReducer(state, { type: "selectPreset", id: STANDARD_PRESET_ID });
+      state = appReducer(state, { type: "botStart", level: "novice" });
+      // Стандартная армия (23) проходит любой лимит — партия создаётся.
+      expect(state.screen).toBe("game");
+      expect(state.game).not.toBeNull();
+      expect(state.error).toBeNull();
+      expect(state.limit).toBe(limit);
+    }
+  });
 });

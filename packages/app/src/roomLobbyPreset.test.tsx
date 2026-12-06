@@ -215,10 +215,15 @@ describe("RoomLobby: пресеты армий", () => {
 
 describe("RoomLobby: лимит веса режима", () => {
   it("тяжёлый пресет блокируется в пикере, лёгкий выбирается", () => {
+    const standard = getStandardArmy(); // лёгкая, вес 23, лимит 24
     const heavy = createPreset("Тяжёлая", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
-    // Стандартный состав весит 26 → под режим 36 попадает в диапазон 25–36.
-    const light = createPreset("Лёгкая", getStandardArmy().pieces, { weightLimit: 36 });
-    savePresets([getStandardArmy(), heavy, light]);
+    // Стандарт (23) + дракон (8) = 31 → под режим 36 попадает в диапазон 25–36.
+    const light = createPreset(
+      "Лёгкая",
+      [...standard.pieces, { id: "dragon", position: "h2" }],
+      { weightLimit: 36 },
+    );
+    savePresets([standard, heavy, light]);
     const fake = fakeClient();
     mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID, weightLimit: 36 });
     act(() => fake.emit(roomReady({ limit: 36 })));

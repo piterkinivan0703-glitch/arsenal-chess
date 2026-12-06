@@ -197,7 +197,9 @@ describe("App: сохранение пресета из Builder (сквозно�
 
     const presets = loadPresets();
     expect(presets).toHaveLength(2);
-    expect(presets.find((preset) => preset.id === STANDARD_PRESET_ID)!.pieces.length).toBe(12);
+    expect(presets.find((preset) => preset.id === STANDARD_PRESET_ID)!.pieces.length).toBe(
+      getStandardArmy().pieces.length,
+    );
     const copy = presets.find((preset) => !preset.isDefault)!;
     expect(copy.name).toContain("копия");
     expect(copy.pieces).toHaveLength(0);
@@ -217,8 +219,12 @@ describe("App: режимы бота → рекомендации пресето
   }
 
   it("«Игра с ботом»: режим 36 → сложность → экран армий с рекомендациями 25–36", () => {
-    // Колода под 36 (вес 26) и стандартная (лимит 50 — под 36 блокируется).
-    const match = createPreset("Под 36", getStandardArmy().pieces, { weightLimit: 36 });
+    // Средняя колода: стандарт (23) + дракон (8) = 31 → попадает в 25–36.
+    const match = createPreset(
+      "Под 36",
+      [...getStandardArmy().pieces, { id: "dragon", position: "h2" }],
+      { weightLimit: 36 },
+    );
     savePresets([getStandardArmy(), match]);
 
     const el = mountApp();
@@ -227,12 +233,13 @@ describe("App: режимы бота → рекомендации пресето
     // Шаг 3: открылся экран «Мои армии», партия ещё не началась.
     expect(byTestId(el, "army-presets-screen")).not.toBeNull();
     expect(el.querySelector(".game-board")).toBeNull();
-    // У рекомендуемой колоды — зелёный бейдж, у стандартной — блокировка.
+    // У рекомендуемой колоды — зелёный бейдж, у стандартной (лёгкой) — «Подходит».
     const recommended = byTestId(el, "preset-recommended-badge");
     expect(recommended!.closest("[data-preset-id]")!.getAttribute("data-preset-id")).toBe(match.id);
     const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
-    expect(standardCard.getAttribute("data-too-heavy")).toBe("true");
-    expect(standardCard.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!.disabled).toBe(true);
+    expect(standardCard.getAttribute("data-suitable")).toBe("true");
+    expect(standardCard.getAttribute("data-too-heavy")).toBeNull();
+    expect(standardCard.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!.disabled).toBe(false);
     // Диапазон режима показан на карточках.
     expect(byTestId(el, "preset-recommended-range")!.textContent).toContain("25");
 
@@ -251,7 +258,7 @@ describe("App: режимы бота → рекомендации пресето
 
     expect(byTestId(el, "army-presets-screen")).not.toBeNull();
     const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
-    // Стандартная армия весит 26 — под 50 она «Подходит» (диапазон 37–50), не «Рекомендуется».
+    // Стандартная армия весит 23 — под 50 она «Подходит» (диапазон 37–50), не «Рекомендуется».
     expect(standardCard.getAttribute("data-recommended")).toBeNull();
     expect(standardCard.getAttribute("data-suitable")).toBe("true");
     const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
@@ -259,18 +266,25 @@ describe("App: режимы бота → рекомендации пресето
     expect(lightCard.getAttribute("data-too-heavy")).toBeNull();
   });
 
-  it("«Новичок» (24): лёгкая армия рекомендуется, стандартная — блокируется", () => {
-    const light = createPreset("Лёгкая 16", getStandardArmy().pieces.slice(0, 8), { weightLimit: 24 });
-    savePresets([getStandardArmy(), light]);
+  it("«Новичок» (24): стандартная лёгкая армия рекомендуется, средняя — блокируется", () => {
+    // Средняя армия: стандарт (23) + дракон (8) = 31 → собрана под 36.
+    const medium = createPreset(
+      "Средняя 31",
+      [...getStandardArmy().pieces, { id: "dragon", position: "h2" }],
+      { weightLimit: 36 },
+    );
+    savePresets([getStandardArmy(), medium]);
     const el = mountApp();
     pickModeAndLevel(el, "novice");
 
     expect(byTestId(el, "preset-recommended-range")!.textContent).toContain("1");
-    const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
-    expect(lightCard.getAttribute("data-recommended")).toBe("true");
-    // Стандартная армия собрана под 50 — под 24 недоступна.
+    // Стандартная армия весит 23 и попадает в лёгкий диапазон 1–24.
     const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
-    expect(standardCard.getAttribute("data-too-heavy")).toBe("true");
+    expect(standardCard.getAttribute("data-recommended")).toBe("true");
+    expect(standardCard.getAttribute("data-too-heavy")).toBeNull();
+    // Пресет, собранный под 36, под лёгким режимом недоступен.
+    const mediumCard = el.querySelector<HTMLElement>(`[data-preset-id="${medium.id}"]`)!;
+    expect(mediumCard.getAttribute("data-too-heavy")).toBe("true");
   });
 
   it("сохранение из Builder под режимом 36 записывает weightLimit и weightClass", () => {
@@ -290,7 +304,8 @@ describe("App: режимы бота → рекомендации пресето
 
     const stored = loadPresets().find((preset) => preset.name === "Под режим 36")!;
     expect(stored).toBeDefined();
+    // Лимит берётся из режима, класс — из фактического веса «Классики» (16 → лёгкая).
     expect(stored.weightLimit).toBe(36);
-    expect(stored.weightClass).toBe("medium");
+    expect(stored.weightClass).toBe("light");
   });
 });

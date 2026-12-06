@@ -5,7 +5,13 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOT_LEVEL_ORDER } from "@arsenal/bot";
 import Menu, { BOT_MODES, BOT_MODE_ORDER, weightRangeForMode } from "./Menu";
-import { WEIGHT_LIMITS, type WeightLimit } from "./armyPresetsStore";
+import {
+  WEIGHT_LIMITS,
+  createPreset,
+  getStandardArmy,
+  savePresets,
+  type WeightLimit,
+} from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 
 /**
@@ -104,6 +110,24 @@ describe("Menu: режимы игры с ботом", () => {
     expect(text(el)).toContain("Лимит 50");
     // «Любителя» (30) больше нет.
     expect(text(el)).not.toContain("Любитель");
+  });
+
+  it("строгий порядок: первый экран после клика — режим, без выбора армии", () => {
+    // Несколько пресетов не должны провоцировать быстрый выбор колоды.
+    savePresets([
+      getStandardArmy(),
+      createPreset("Вторая", [{ id: "commander", position: "e1" }]),
+    ]);
+    const el = mountMenu({ onBotMode: vi.fn(), onBotGame: vi.fn() });
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
+    // Шаг 1 — модалка режима; пикера колоды и модалки сложности нет.
+    expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+    expect(el.querySelector("[data-testid='bot-mode-modal'] .bot-level-card")).toBeNull();
+    // Шаг 2 — модалка сложности; пикера колоды всё ещё нет.
+    act(() => card(el, "bot-mode-novice")!.click());
+    expect(el.querySelectorAll(".bot-level-card")).toHaveLength(5);
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
   });
 
   it("порядок: режим → сложность → экран армий (партия не стартует)", () => {

@@ -9,6 +9,7 @@
  * преобразования `ArmyUnit ⇄ preset pieces`.
  */
 
+import { defaultCatalog } from "@arsenal/catalog";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 
 export const PRESETS_KEY = "armyPresets";
@@ -71,14 +72,26 @@ export const WEIGHT_CLASS_RANGES: Record<WeightClass, WeightRange> = {
 };
 
 /**
- * Класс армии по весу/лимиту: ≤24 → light, 25–36 → medium, 37+ → heavy.
- * Чистая функция диапазонов — приводить лимит к известному нужно вызывающему.
+ * Класс армии по весу — строгие границы:
+ * 1–24 → light, 25–36 → medium, 37–50 → heavy.
+ * Всё, что вне диапазона 1–50 (включая 0, отрицательные, NaN и > 50),
+ * считается тяжёлой армией.
  */
-export function weightClassOf(weightLimit: number): WeightClass {
-  if (!Number.isFinite(weightLimit)) return "heavy";
-  if (weightLimit <= WEIGHT_CLASS_RANGES.light.max) return "light";
-  if (weightLimit <= WEIGHT_CLASS_RANGES.medium.max) return "medium";
+export function weightClassOf(weight: number): WeightClass {
+  if (!Number.isFinite(weight) || weight > WEIGHT_CLASS_RANGES.heavy.max) return "heavy";
+  if (weight <= WEIGHT_CLASS_RANGES.light.max) return "light";
+  if (weight <= WEIGHT_CLASS_RANGES.medium.max) return "medium";
   return "heavy";
+}
+
+/** Вес фигуры по каталогу (0, если тип неизвестен). */
+export function pieceWeightOf(type: string): number {
+  return defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
+}
+
+/** Вес армии по каталогу: сумма весов всех фигур. */
+export function armyWeightOf(pieces: Array<{ id: string }>): number {
+  return pieces.reduce((sum, piece) => sum + pieceWeightOf(piece.id), 0);
 }
 
 /** Подписи классов для UI: RU «Лёгкая»/«Средняя»/«Тяжёлая», EN Light/Medium/Heavy. */
@@ -145,10 +158,10 @@ function writeRaw(key: string, value: string): void {
 /* ── Стандартная армия ────────────────────────────────────────────────────── */
 
 /**
- * Стандартная армия. Состав и вес — как в задании (26 из 50, дракона нет):
- * командир, 4 пешки, щитоносец, лучник, конь, ударник, жрец, маг льда и
- * кристалл маны. Клетки из спецификации пересекались (b1/c1/d1 занимали и
- * пешки, и фигуры), поэтому «лишние» сдвинуты вглубь своей зоны (ранг 2).
+ * Стандартная армия — лёгкая колода (23 из 50, дракона и кристалла нет):
+ * командир, 4 пешки, щитоносец, лучник, конь, ударник, жрец и маг льда.
+ * Клетки из спецификации пересекались (b1/c1/d1 занимали и пешки, и фигуры),
+ * поэтому «лишние» сдвинуты вглубь своей зоны (ранг 2).
  */
 const STANDARD_PIECES: PresetPiece[] = [
   { id: "commander", position: "e1" },
@@ -162,7 +175,6 @@ const STANDARD_PIECES: PresetPiece[] = [
   { id: "shieldbearer", position: "c2" },
   { id: "knight", position: "b2" },
   { id: "priest", position: "d2" },
-  { id: "manaCrystal", position: "e2" },
 ];
 
 /** Клетка стандартной армии для стороны: Янтарь — низ доски, Циан — верх. */
@@ -170,9 +182,14 @@ const sideSquare = (square: string, side: Color): string =>
   side === "black" ? `${square[0]}${9 - Number(square[1])}` : square;
 
 /**
- * Стандартная армия: командир e1, четыре пешки, щитоносец, лучник, конь,
- * ударник, жрец, маг льда и кристалл маны. Дракона нет — тяжёлый слот
- * оставлен новичку на эксперименты. Вес 26 из 50 (лимит режима — 24/36/50).
+ * Стандартная армия — лёгкая колода новичка: командир e1, четыре пешки,
+ * ударник, лучник, маг льда, щитоносец, конь и жрец. Дракона нет — тяжёлый
+ * слот оставлен новичку на эксперименты; кристалла маны тоже нет, иначе
+ * армия не влезает в лёгкий режим (24).
+ *
+ * Вес: 0 + 4×1 + 2 + 3 + 5 + 2 + 3 + 4 = 23 — попадает в лёгкий класс (≤24)
+ * и проходит `validateArmy` под лимит 24 (11 фигур, ровно один командир,
+ * без кристалла и фигур весом ≥ 8).
  */
 export function getStandardPieces(side: Color = "white"): PresetPiece[] {
   return STANDARD_PIECES.map((piece) => ({ ...piece, position: sideSquare(piece.position, side) }));
@@ -188,8 +205,9 @@ export function getStandardArmy(side: Color = "white"): ArmyPreset {
     createdAt: now,
     updatedAt: now,
     isDefault: true,
-    weightLimit: DEFAULT_WEIGHT_LIMIT,
-    weightClass: weightClassOf(DEFAULT_WEIGHT_LIMIT),
+    // Стандарт — лёгкая колода: лимит лёгкого режима и класс по весу фигур.
+    weightLimit: WEIGHT_LIMITS[0],
+    weightClass: weightClassOf(armyWeightOf(STANDARD_PIECES)),
   };
 }
 
@@ -228,17 +246,20 @@ export function normalizePreset(value: unknown): ArmyPreset | null {
   const stats = normalizeStats(raw.stats);
   const normalizeLimit =
     raw.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(raw.weightLimit);
+  const pieces = normalizePieces(raw.pieces);
+  const weight = armyWeightOf(pieces);
   return {
     id: raw.id,
     name: normalizeName(typeof raw.name === "string" ? raw.name : "Армия"),
-    pieces: normalizePieces(raw.pieces),
+    pieces,
     createdAt: Number.isFinite(raw.createdAt) ? Number(raw.createdAt) : now,
     updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : now,
     isDefault: raw.isDefault === true || raw.id === STANDARD_PRESET_ID,
     // Обратная совместимость: у старых пресетов weightLimit нет → 50.
-    // weightClass всегда выводится из лимита — данные из localStorage не доверяем.
+    // Класс всегда выводится из фактического веса фигур — данные из
+    // localStorage не доверяем. У пустой армии веса нет — берём класс лимита.
     weightLimit: normalizeLimit,
-    weightClass: weightClassOf(normalizeLimit),
+    weightClass: weight > 0 ? weightClassOf(weight) : weightClassOf(normalizeLimit),
     ...(stats ? { stats } : {}),
   };
 }
@@ -315,16 +336,18 @@ export function createPreset(
   const now = Date.now();
   const weightLimit =
     options.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(options.weightLimit);
+  const normalizedPieces = normalizePieces(pieces);
+  const weight = armyWeightOf(normalizedPieces);
   return {
     id: options.id ?? newId(),
     name: normalizeName(name),
-    pieces: normalizePieces(pieces),
+    pieces: normalizedPieces,
     createdAt: now,
     updatedAt: now,
     isDefault: options.isDefault === true,
     weightLimit,
-    // Класс армии выводится из веса/лимита автоматически.
-    weightClass: weightClassOf(weightLimit),
+    // Класс армии выводится из фактического веса фигур (пустая — из лимита).
+    weightClass: weight > 0 ? weightClassOf(weight) : weightClassOf(weightLimit),
     ...(options.stats ? { stats: { ...options.stats } } : {}),
   };
 }
@@ -348,11 +371,13 @@ export function updatePreset(id: string, updates: Partial<ArmyPreset>): void {
       updatedAt: Date.now(),
     };
     if (updates.name !== undefined) merged.name = normalizeName(updates.name);
-    if (updates.weightLimit !== undefined) {
-      merged.weightLimit = normalizeWeightLimit(updates.weightLimit);
-      merged.weightClass = weightClassOf(merged.weightLimit);
-    }
+    if (updates.weightLimit !== undefined) merged.weightLimit = normalizeWeightLimit(updates.weightLimit);
     if (updates.pieces !== undefined) merged.pieces = normalizePieces(updates.pieces);
+    if (updates.weightLimit !== undefined || updates.pieces !== undefined) {
+      // Класс всегда из фактического веса; пустая армия — из лимита.
+      const weight = armyWeightOf(merged.pieces);
+      merged.weightClass = weight > 0 ? weightClassOf(weight) : weightClassOf(merged.weightLimit);
+    }
     if (updates.stats !== undefined) {
       const stats = normalizeStats(updates.stats);
       if (stats) merged.stats = stats;
@@ -443,7 +468,14 @@ export function saveArmyToPreset(
   const target = presets.find((preset) => preset.id === presetId);
   const now = Date.now();
   if (target && !target.isDefault && target.id !== STANDARD_PRESET_ID) {
-    const updated: ArmyPreset = { ...target, pieces: normalizePieces(pieces), updatedAt: now };
+    const normalized = normalizePieces(pieces);
+    const weight = armyWeightOf(normalized);
+    const updated: ArmyPreset = {
+      ...target,
+      pieces: normalized,
+      updatedAt: now,
+      weightClass: weight > 0 ? weightClassOf(weight) : target.weightClass,
+    };
     return {
       presets: presets.map((preset) => (preset.id === target.id ? updated : preset)),
       preset: updated,
@@ -465,9 +497,10 @@ export function armyWeight(units: Array<{ type: string }>, weightOf: (type: stri
 /* ── Совместимость с лимитом режима ───────────────────────────────────────── */
 
 /**
- * Стандартная армия весит 26 — больше минимального лимита 24. Если колода не
- * проходит лимит, убираем самые тяжёлые «не-обязательные» фигуры (кристалл
- * маны, маг льда), затем пешки, чтобы армия всегда была валидной.
+ * Стандартная армия весит 23 и сама проходит лёгкий лимит 24. Если колода
+ * тяжелее лимита (например, пресет под 50 в комнате на 24), убираем самые
+ * тяжёлые «не-обязательные» фигуры (кристалл маны, маг льда), затем пешки,
+ * чтобы армия всегда была валидной.
  */
 export function fitPiecesToLimit(pieces: PresetPiece[], limit: number, weightOf: (type: string) => number): PresetPiece[] {
   const total = pieces.reduce((sum, piece) => sum + weightOf(piece.id), 0);
@@ -528,9 +561,14 @@ export function savePiecesToPreset(
     preset = { ...preset, name: normalizeName(copyName) };
   }
   // Лимит режима, под который сохраняли (если передан).
-  if (weightLimit !== undefined) {
-    const normalized = normalizeWeightLimit(weightLimit);
-    preset = { ...preset, weightLimit: normalized, weightClass: weightClassOf(normalized) };
+  if (weightLimit !== undefined) preset = { ...preset, weightLimit: normalizeWeightLimit(weightLimit) };
+  // Класс пересчитываем по сохранённому составу (не по лимиту режима).
+  {
+    const weight = armyWeightOf(preset.pieces);
+    preset = {
+      ...preset,
+      weightClass: weight > 0 ? weightClassOf(weight) : weightClassOf(preset.weightLimit),
+    };
   }
   const list = result.presets.map((item) => (item.id === preset.id ? preset : item));
   savePresets(list);
