@@ -1096,6 +1096,9 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   -webkit-user-select: none;
   user-select: none;
 }
+.board-locked .game-board.inspect-mode {
+  pointer-events: auto;
+}
 .game-board.inspect-mode .square:has(.glyph) {
   cursor: help;
 }
