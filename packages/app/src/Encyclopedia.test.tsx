@@ -10,6 +10,7 @@ import Encyclopedia, {
   codexReducer,
   filterEntries,
   handleCodexEscape,
+  handleCodexKeyDown,
   initCodexState,
 } from './Encyclopedia';
 import type { CodexAction, CodexState, EncyclopediaProps } from './Encyclopedia';
@@ -164,6 +165,14 @@ describe('Кодекс: рендер, фильтры и поиск', () => {
     expect(cardCount(h)).toBe(1);
     expect(h.byTestId('codex-card-iceMage')).toHaveLength(1);
 
+    // Поиск также ищет по эпитету и id.
+    h.change('codex-search', 'manaCrystal');
+    expect(cardCount(h)).toBe(1);
+    expect(h.byTestId('codex-card-manaCrystal')).toHaveLength(1);
+    h.change('codex-search', 'живая стена');
+    expect(cardCount(h)).toBe(1);
+    expect(h.byTestId('codex-card-shieldbearer')).toHaveLength(1);
+
     h.change('codex-search', 'дра');
     expect(cardCount(h)).toBe(1);
     h.click('codex-role-melee');
@@ -248,6 +257,20 @@ describe('Кодекс: карточка деталей, закрытие и onP
       onClose,
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    // Игровые хоткеи M/U/Enter блокируются от всплытия и соседних window-слушателей.
+    for (const key of ['m', 'M', 'u', 'U', 'Enter']) {
+      const ev = {
+        key,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+        stopImmediatePropagation: vi.fn(),
+      };
+      handleCodexKeyDown(ev, { detailOpen: false, closeDetail: vi.fn(), onClose: vi.fn() });
+      expect(ev.stopPropagation).toHaveBeenCalledTimes(1);
+      expect(ev.stopImmediatePropagation).toHaveBeenCalledTimes(1);
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+    }
   });
 
   it('закрытие крестиком и кликом по подложке; клик внутри панели не закрывает', () => {
@@ -353,11 +376,16 @@ describe('Кодекс: мини-схема 5×5', () => {
     expect(createHarness({ initialId: 'commander' }).html()).not.toContain('направление Янтаря');
   });
 
-  it('кристалл маны не имеет подсвеченных клеток, конь — 8 прыжков', () => {
+  it('кристалл маны не имеет подсвеченных клеток, конь — 8 прыжков, дракон — 16 по линиям', () => {
     expect(buildMovementGrid(getEntry('manaCrystal')!).filter((c) => c.lit)).toHaveLength(0);
     expect(buildMovementGrid(getEntry('knight')!).filter((c) => c.lit)).toHaveLength(8);
-    // Дракон скользит как ферзь: в окне 5×5 подсвечены все 24 клетки.
-    expect(buildMovementGrid(getEntry('dragon')!).filter((c) => c.lit)).toHaveLength(24);
+    // Дракон скользит как ферзь (ортогонали + диагонали): в окне 5×5 ровно 16 клеток, без прыжков коня.
+    const dragonGrid = buildMovementGrid(getEntry('dragon')!);
+    expect(dragonGrid.filter((c) => c.lit)).toHaveLength(16);
+    expect(dragonGrid.find((c) => c.dx === 1 && c.dy === 2)?.lit).toBe(false);
+    expect(dragonGrid.find((c) => c.dx === -2 && c.dy === 1)?.lit).toBe(false);
+    expect(dragonGrid.find((c) => c.dx === 2 && c.dy === 2)?.lit).toBe(true);
+    expect(dragonGrid.find((c) => c.dx === 0 && c.dy === -2)?.lit).toBe(true);
   });
 });
 
@@ -372,5 +400,12 @@ describe('Кодекс: локализация UI', () => {
     expect(html).toContain('Add to army');
     expect(html).toContain('Creates threat');
     expect(html).toContain('Лучник');
+    expect(t('codex.no_results')).toBe('No results');
+    expect(t('codex.reset_filters')).toBe('Reset filters');
+
+    const emptyHarness = createHarness();
+    emptyHarness.change('codex-search', 'zzzzzz');
+    expect(emptyHarness.html()).toContain('No results');
+    expect(emptyHarness.html()).toContain('Reset filters');
   });
 });

@@ -51,10 +51,11 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
     }
   });
 
-  it("схемы ходов: у командира 8 клеток, у пехотинца 1 вперёд + 1 стартовая + 2 взятия", () => {
+  it("схемы ходов: у командира 8 клеток, у пехотинца 1 вперёд + 1 стартовая + 2 взятия, у дракона 16 по линиям", () => {
     const commander = getEntry("commander");
     expect(commander?.movementPattern).toHaveLength(8);
     expect(attackPatternOf(commander!)).toHaveLength(8);
+    expect(attackPatternOf("commander")).toHaveLength(8);
 
     const pawn = getEntry("pawn");
     expect(pawn?.movementPattern).toEqual([[0, 1]]);
@@ -63,10 +64,22 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
       [-1, 1],
       [1, 1],
     ]);
+    expect(attackPatternOf("pawn")).toEqual([
+      [-1, 1],
+      [1, 1],
+    ]);
+
+    const dragon = getEntry("dragon");
+    expect(dragon?.movementPattern).toHaveLength(16);
+    expect(
+      dragon?.movementPattern.every(([dx, dy]) => dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy)),
+    ).toBe(true);
 
     const crystal = getEntry("manaCrystal");
     expect(crystal?.movementPattern).toEqual([]);
     expect(attackPatternOf(crystal!)).toEqual([]);
+    expect(attackPatternOf("manaCrystal")).toEqual([]);
+    expect(attackPatternOf("unknown-piece")).toEqual([]);
   });
 
   it("валидатор отвергает некорректные записи", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import type { Dispatch, MouseEvent as ReactMouseEvent } from 'react';
 import {
   ENCYCLOPEDIA_ROLES,
@@ -134,16 +134,40 @@ export interface EscapeHandlers {
   onClose: () => void;
 }
 
+export interface CodexKeyEvent {
+  key: string;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+  stopImmediatePropagation?: () => void;
+}
+
 /** Escape: сначала закрывает карточку фигуры, затем — сам Кодекс. */
 export function handleCodexEscape(
-  event: Pick<KeyboardEvent, 'key' | 'preventDefault' | 'stopPropagation'>,
+  event: CodexKeyEvent,
   handlers: EscapeHandlers,
 ): void {
   if (event.key !== 'Escape') return;
   event.preventDefault();
   event.stopPropagation();
+  event.stopImmediatePropagation?.();
   if (handlers.detailOpen) handlers.closeDetail();
   else handlers.onClose();
+}
+
+/** Блокировка игровых хоткеев (M/U/Enter/Escape) пока открыт Кодекс. */
+export function handleCodexKeyDown(
+  event: CodexKeyEvent,
+  handlers: EscapeHandlers,
+): void {
+  if (event.key === 'Escape') {
+    handleCodexEscape(event, handlers);
+    return;
+  }
+  const key = event.key.toLowerCase();
+  if (key === 'm' || key === 'u' || event.key === 'Enter') {
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+  }
 }
 
 /** Закрытие по клику на подложку (только если клик пришёлся мимо панели). */
@@ -222,6 +246,7 @@ export function EncyclopediaView({
         role="dialog"
         aria-modal="true"
         aria-labelledby="codex-title"
+        aria-hidden={Boolean(selected) || undefined}
         data-testid="codex-panel"
       >
         <div className="codex-sheet-handle" aria-hidden="true" />
@@ -310,14 +335,26 @@ export function EncyclopediaView({
                     <span className={`codex-role-tag role-${entry.role}`}>{t(`codex.roles.${entry.role}`)}</span>
                     {entry.ability ? (
                       <span className="codex-card-stats">
-                        <span className="codex-mini-stat mana" title={`${t('codex.mana_cost')}: ${entry.ability.manaCost}`}>
+                        <span
+                          className="codex-mini-stat mana"
+                          title={`${t('codex.mana_cost')}: ${entry.ability.manaCost}`}
+                          aria-label={`${t('codex.mana_cost')}: ${entry.ability.manaCost}`}
+                        >
                           <ManaIcon /> {entry.ability.manaCost}
                         </span>
-                        <span className="codex-mini-stat cd" title={`${t('codex.cooldown')}: ${entry.ability.cooldown}`}>
+                        <span
+                          className="codex-mini-stat cd"
+                          title={`${t('codex.cooldown')}: ${entry.ability.cooldown}`}
+                          aria-label={`${t('codex.cooldown')}: ${entry.ability.cooldown}`}
+                        >
                           <CooldownIcon /> {entry.ability.cooldown}
                         </span>
                         {entry.ability.threat && (
-                          <span className="codex-mini-stat threat" title={t('codex.threat')}>
+                          <span
+                            className="codex-mini-stat threat"
+                            title={t('codex.threat')}
+                            aria-label={t('codex.threat')}
+                          >
                             <BoltIcon />
                           </span>
                         )}
@@ -332,13 +369,13 @@ export function EncyclopediaView({
           </div>
         ) : (
           <div className="codex-empty" data-testid="codex-empty">
-            <p>{t('codex.empty')}</p>
+            <p>{t('codex.no_results')}</p>
             <button
               type="button"
               className="codex-chip"
               onClick={() => dispatch({ type: 'resetFilters' })}
             >
-              {t('codex.reset')}
+              {t('codex.reset_filters')}
             </button>
           </div>
         )}
@@ -548,20 +585,11 @@ export default function Encyclopedia(props: EncyclopediaProps) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleCodexEscape(event, {
-          detailOpen,
-          closeDetail: () => dispatch({ type: 'closeDetail' }),
-          onClose: () => closeRef.current(),
-        });
-        return;
-      }
-      // Пока открыт Кодекс, горячие клавиши партии (M/U/Enter) не должны
-      // переключать звук, сбрасывать или подтверждать ход в App.
-      const key = event.key.toLowerCase();
-      if (key === 'm' || key === 'u' || event.key === 'Enter') {
-        event.stopPropagation();
-      }
+      handleCodexKeyDown(event, {
+        detailOpen,
+        closeDetail: () => dispatch({ type: 'closeDetail' }),
+        onClose: () => closeRef.current(),
+      });
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);

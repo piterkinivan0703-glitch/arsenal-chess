@@ -1031,6 +1031,7 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   gap: 7px;
   border: 1px solid #4a4232;
   background: #24211b;
@@ -1040,6 +1041,43 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+.screen-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.screen-bar-actions .conn-dot {
+  margin-left: 0;
+}
+.lobby .screen-bar {
+  padding-left: 0;
+  padding-right: 0;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.menu-secondary-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.menu-secondary-row .menu-card {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.menu-secondary-row .codex-open-btn {
+  padding: 14px 18px;
+  font-size: 12px;
+  gap: 8px;
+}
+@media (max-width: 420px) {
+  .menu-secondary-row {
+    flex-direction: column;
+  }
+  .menu-secondary-row .codex-open-btn {
+    width: 100%;
+    padding: 14px 16px;
+  }
 }
 .codex-open-btn:hover {
   border-color: #d5ab70;
@@ -1095,6 +1133,9 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+.board-locked .game-board.inspect-mode {
+  pointer-events: auto;
 }
 .game-board.inspect-mode .square:has(.glyph) {
   cursor: help;
