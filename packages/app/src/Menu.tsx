@@ -8,8 +8,48 @@ import {
 } from "@arsenal/rating";
 import type { League } from "@arsenal/rating";
 import SeasonBanner from "./SeasonBanner";
+import CodexDialog from "./CodexDialog";
+import CodexIcon from "./CodexIcon";
 import { useI18n } from "./i18n";
+import type { TParams } from "./i18n";
 import type { SeasonBannerData } from "./SeasonBanner";
+
+type Translate = (key: string, options?: TParams) => string;
+
+/** Кнопка открытия справочника «Кодекс» в главном меню. */
+export function MainMenuCodexButton({
+  onClick,
+  t,
+}: {
+  onClick: () => void;
+  t: Translate;
+}) {
+  return (
+    <button
+      type="button"
+      className="codex-open-btn"
+      data-testid="main-menu-codex-open"
+      aria-label={t("codex.title")}
+      title={t("codex.subtitle")}
+      onClick={onClick}
+    >
+      <CodexIcon size={18} />
+      <span>{t("codex.title")}</span>
+    </button>
+  );
+}
+
+/** Диалог Кодекса для главного меню: строго read-only (без onPick). */
+export function MainMenuCodexDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  return <CodexDialog onClose={onClose} />;
+}
 
 /** Главный экран: игра с ботом, хотсит, рейтинг, друзья, настройки. */
 
@@ -101,6 +141,7 @@ export default function Menu({
 }: Props) {
   const { t } = useI18n();
   const [picking, setPicking] = useState(false);
+  const [codexOpen, setCodexOpen] = useState(false);
 
   return (
     <main className="main-menu page">
@@ -200,18 +241,22 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" onClick={onSettings}>
-          <span className="menu-icon" aria-hidden="true">
-            ⚙
-          </span>
-          <span className="menu-copy">
-            <strong>{t("menu.settings")}</strong>
-            <small>{t("menu.settingsSub")}</small>
-          </span>
-          <span className="menu-arrow" aria-hidden="true">
-            ↗
-          </span>
-        </button>
+        <div className="menu-secondary-row">
+          <button className="menu-card" onClick={onSettings}>
+            <span className="menu-icon" aria-hidden="true">
+              ⚙
+            </span>
+            <span className="menu-copy">
+              <strong>{t("menu.settings")}</strong>
+              <small>{t("menu.settingsSub")}</small>
+            </span>
+            <span className="menu-arrow" aria-hidden="true">
+              ↗
+            </span>
+          </button>
+
+          <MainMenuCodexButton onClick={() => setCodexOpen(true)} t={t} />
+        </div>
       </section>
 
       {picking && (
@@ -253,6 +298,7 @@ export default function Menu({
           </div>
         </div>
       )}
+      <MainMenuCodexDialog open={codexOpen} onClose={() => setCodexOpen(false)} />
     </main>
   );
 }

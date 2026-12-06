@@ -1056,6 +1056,29 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   gap: 12px;
   flex-wrap: wrap;
 }
+.menu-secondary-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.menu-secondary-row .menu-card {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.menu-secondary-row .codex-open-btn {
+  padding: 14px 18px;
+  font-size: 12px;
+  gap: 8px;
+}
+@media (max-width: 420px) {
+  .menu-secondary-row {
+    flex-direction: column;
+  }
+  .menu-secondary-row .codex-open-btn {
+    width: 100%;
+    padding: 14px 16px;
+  }
+}
 .codex-open-btn:hover {
   border-color: #d5ab70;
   background: #2e281e;
