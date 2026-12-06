@@ -213,3 +213,106 @@ describe("Builder: пресеты армий", () => {
     expect(text(el)).toContain("В бой");
   });
 });
+
+describe("Builder: лимит веса режима (weightLimit)", () => {
+  /** 8 фигур минимальной валидной армии; вес с настраиваемым драконом. */
+  const base = [
+    { type: "commander", square: "e1" },
+    { type: "pawn", square: "a1" },
+    { type: "pawn", square: "b1" },
+    { type: "archer", square: "g1" },
+    { type: "knight", square: "b2" },
+    { type: "shieldbearer", square: "c2" },
+    { type: "priest", square: "d2" },
+    { type: "striker", square: "f1" },
+  ] as const;
+
+  function harnessWith(units: Array<{ type: string; square: string }>, limit = 50) {
+    const h = makeHarness(limit);
+    h.armies = { white: units as never, black: makePreset("Классика", "black") };
+    return h;
+  }
+
+  it("показывает «Лимит: вес/лимит режима»", () => {
+    // Вес базы: 0+1+1+3+3+2+4+2 = 16.
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { weightLimit: 30 });
+    const pill = el.querySelector('[data-testid="builder-mode-limit"]');
+    expect(pill).not.toBeNull();
+    expect(pill!.textContent).toContain("Лимит: 16/30");
+  });
+
+  it("без перевеса кнопки сохранения активны", () => {
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { weightLimit: 30, onSavePreset: noop });
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.disabled).toBe(false);
+    expect(el.querySelector('[data-testid="builder-over-limit"]')).toBeNull();
+  });
+
+  it("при превышении лимита меньше 30 кнопка сохранения disabled с текстом", () => {
+    // Добавляем дракона (8): 16 + 8 = 24... берём дракона + мага льда (5) = 29 → мало.
+    // Тяжёлая армия: дракон(8) + 2 мага льда невозможно; используем дракона и ещё вес.
+    const heavy = [
+      ...base,
+      { type: "dragon", square: "h1" }, // +8 → 24
+      { type: "iceMage", square: "h2" }, // +5 → 29
+      { type: "iceMage", square: "g2" }, // +5 → 34 > 30
+    ];
+    const h = harnessWith(heavy);
+    const el = mountBuilder(h, { weightLimit: 30, onSavePreset: noop });
+    const saveNew = el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!;
+    expect(saveNew.disabled).toBe(true);
+    expect(saveNew.textContent).toContain("Превышен лимит веса");
+    expect(el.querySelector('[data-testid="builder-over-limit"]')).not.toBeNull();
+  });
+
+  it("«Сохранить в пресет» тоже блокируется при перевесе", () => {
+    const custom = createPreset("Под 30", [{ id: "commander", position: "e1" }], { weightLimit: 30 });
+    savePresets([getStandardArmy(), custom]);
+    const heavy = [
+      ...base,
+      { type: "dragon", square: "h1" },
+      { type: "iceMage", square: "h2" },
+      { type: "iceMage", square: "g2" },
+    ];
+    const h = harnessWith(heavy);
+    const el = mountBuilder(h, { weightLimit: 30, presetId: custom.id, onSavePreset: noop });
+    const save = el.querySelector<HTMLButtonElement>('[data-testid="builder-save-preset"]')!;
+    expect(save.disabled).toBe(true);
+  });
+
+  it("сохранение под лимитом 30 записывает weightLimit в пресет", () => {
+    savePresets([getStandardArmy()]);
+    const h = harnessWith([...base]);
+    const created: Array<{ name: string }> = [];
+    const el = mountBuilder(h, {
+      weightLimit: 30,
+      onCreatePreset: (_pieces: unknown, name: string) => created.push({ name }),
+    });
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.click());
+    const modal = el.querySelector<HTMLInputElement>('[data-testid="builder-new-preset-name"]')!;
+    act(() => setInput(modal, "Лёгкая колода"));
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-new-preset-confirm"]')!.click());
+    expect(created).toEqual([{ name: "Лёгкая колода" }]);
+  });
+
+  it("оставшиеся пресеты получают лимит Builder (createPreset default)", () => {
+    loadPresets();
+    const created = createPreset("Проверка", [{ id: "commander", position: "e1" }]);
+    expect(created.weightLimit).toBe(50);
+  });
+
+  it("панель лимита видна даже без пресетов и колбэков (weightLimit задан)", () => {
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { weightLimit: 40 });
+    expect(el.querySelector('[data-testid="builder-preset-bar"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="builder-mode-limit"]')!.textContent).toContain("/40");
+  });
+
+  it("по умолчанию лимит 50 — без перевеса для стандартной армии", () => {
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { onSavePreset: noop });
+    expect(el.querySelector('[data-testid="builder-mode-limit"]')!.textContent).toContain("Лимит: 16/50");
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.disabled).toBe(false);
+  });
+});

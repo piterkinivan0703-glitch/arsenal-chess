@@ -22,6 +22,7 @@ import {
   getStandardArmy,
   getStandardPieces,
   loadPresets,
+  normalizeWeightLimit,
   normalizeName,
   piecesToArmy,
   presetArmyForLimit,
@@ -29,6 +30,8 @@ import {
   savePresets,
   setSelectedPresetId,
   updatePreset,
+  WEIGHT_LIMITS,
+  DEFAULT_WEIGHT_LIMIT,
 } from "./armyPresetsStore";
 import { defaultCatalog } from "@arsenal/catalog";
 import { validateArmy } from "@arsenal/rules-engine";
@@ -329,5 +332,105 @@ describe("armyPresetsStore: сохранение из Builder попадает �
     loadPresets();
     expect(savePiecesToPreset("нет-такого", pieces)).toBeNull();
     expect(loadPresets()).toHaveLength(1);
+  });
+});
+
+describe("armyPresetsStore: weightLimit пресета", () => {
+  const pieces = [
+    { id: "commander", position: "e1" },
+    { id: "archer", position: "g1" },
+  ];
+
+  it("createPresetFromPieces записывает лимит режима (30)", () => {
+    loadPresets();
+    const result = createPresetFromPieces("Под 30", pieces, 30);
+    expect(result).not.toBeNull();
+    expect(result!.preset.weightLimit).toBe(30);
+    expect(loadPresets().find((preset) => preset.name === "Под 30")!.weightLimit).toBe(30);
+  });
+
+  it("createPresetFromPieces без лимита ставит 50", () => {
+    loadPresets();
+    const result = createPresetFromPieces("Без лимита", pieces);
+    expect(result!.preset.weightLimit).toBe(50);
+  });
+
+  it("createPreset по умолчанию тоже 50", () => {
+    expect(createPreset("Обычный", pieces).weightLimit).toBe(50);
+    expect(createPreset("С лимитом", pieces, { weightLimit: 24 }).weightLimit).toBe(24);
+  });
+
+  it("старые пресеты без weightLimit получают 50 (обратная совместимость)", () => {
+    // Пишем «старый» формат в localStorage — без поля weightLimit.
+    const legacy = [
+      {
+        id: STANDARD_PRESET_ID,
+        name: "Стандартная",
+        pieces,
+        createdAt: 1,
+        updatedAt: 1,
+        isDefault: true,
+      },
+      { id: "preset-old", name: "Старая", pieces, createdAt: 2, updatedAt: 2, isDefault: false },
+    ];
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify(legacy));
+    const loaded = loadPresets();
+    expect(loaded).toHaveLength(2);
+    expect(loaded.every((preset) => preset.weightLimit === 50)).toBe(true);
+  });
+
+  it("неизвестный/битый weightLimit нормализуется к 50", () => {
+    const broken = [
+      { id: "preset-x", name: "X", pieces, createdAt: 1, updatedAt: 1, isDefault: false, weightLimit: 999 },
+      { id: "preset-y", name: "Y", pieces, createdAt: 1, updatedAt: 1, isDefault: false, weightLimit: "abc" },
+    ];
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify(broken));
+    // Стандарт добавляется автоматически (его не было в списке) — тоже 50.
+    expect(loadPresets().map((preset) => preset.weightLimit)).toEqual([50, 50, 50]);
+    expect(loadPresets().filter((preset) => preset.id !== STANDARD_PRESET_ID)).toHaveLength(2);
+  });
+
+  it("стандартная армия объявлена под лимит 50", () => {
+    expect(getStandardArmy().weightLimit).toBe(50);
+  });
+
+  it("savePiecesToPreset сохраняет переданный лимит", () => {
+    const custom = createPreset("Свой", pieces, { weightLimit: 50 });
+    savePresets([getStandardArmy(), custom]);
+    const result = savePiecesToPreset(custom.id, pieces, undefined, 30);
+    expect(result!.preset.weightLimit).toBe(30);
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(30);
+  });
+
+  it("savePiecesToPreset без лимита не трогает прежний", () => {
+    const custom = createPreset("Свой", pieces, { weightLimit: 40 });
+    savePresets([getStandardArmy(), custom]);
+    savePiecesToPreset(custom.id, pieces);
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(40);
+  });
+
+  it("updatePreset меняет weightLimit и нормализует его", () => {
+    const custom = createPreset("Свой", pieces);
+    savePresets([getStandardArmy(), custom]);
+    updatePreset(custom.id, { weightLimit: 40 });
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(40);
+    updatePreset(custom.id, { weightLimit: 33 });
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(50);
+  });
+
+  it("normalizeWeightLimit пропускает только 24/30/40/50", () => {
+    expect(normalizeWeightLimit(24)).toBe(24);
+    expect(normalizeWeightLimit(30)).toBe(30);
+    expect(normalizeWeightLimit(40)).toBe(40);
+    expect(normalizeWeightLimit(50)).toBe(50);
+    expect(normalizeWeightLimit(36)).toBe(50);
+    expect(normalizeWeightLimit(undefined)).toBe(50);
+    expect(normalizeWeightLimit(null)).toBe(50);
+    expect(normalizeWeightLimit("30")).toBe(30);
+  });
+
+  it("WEIGHT_LIMITS содержит 24/30/40/50", () => {
+    expect([...WEIGHT_LIMITS]).toEqual([24, 30, 40, 50]);
+    expect(DEFAULT_WEIGHT_LIMIT).toBe(50);
   });
 });

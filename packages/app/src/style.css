@@ -1473,3 +1473,28 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .danger-confirm.primary{background:#7c3a2f;border-color:#a1543f}
 @media(max-width:1023px){.army-presets-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:599px){.army-presets-grid{grid-template-columns:1fr}.army-presets-toolbar{justify-content:stretch}.army-presets-create{width:100%;justify-content:center}.preset-card{min-height:0;padding:15px}.preset-mini{width:32px;height:32px}.lobby-preset-row .text-button{margin-left:0;width:100%}}
+
+/* ── Режимы бота с лимитом веса и рекомендации пресетов ──────────────────── */
+.bot-mode-modal{max-width:560px}
+.bot-modes{display:flex;flex-direction:column;gap:10px;margin:20px 0 18px}
+.bot-mode-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#20231f;border:1px solid #3a3e38;color:#eceee6;padding:14px 16px;transition:border-color .18s ease,background .18s ease}
+.bot-mode-card:hover{border-color:#6a6f60;background:#252a24}
+.bot-mode-icon{font-size:22px;color:#d8aa65;width:26px;text-align:center;flex-shrink:0}
+.bot-mode-copy{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.bot-mode-copy strong{font:600 14px Unbounded,sans-serif;letter-spacing:-.02em}
+.bot-mode-copy small{font-size:10px;color:#949a90;line-height:1.5}
+.bot-mode-limit{flex-shrink:0;font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;background:#3d3320;color:#e5bb79;border:1px solid #6d5a37;padding:5px 9px;white-space:nowrap}
+.preset-badge.recommended{background:#20372c;color:#a6d8a0;border:1px solid #3e5c42}
+.preset-badge.danger{background:#3d2320;color:#f0a794;border:1px solid #6d3a33}
+.preset-card.recommended{border-color:#4f7a53}
+.preset-card.too-heavy{border-color:#6d3a33;opacity:.92}
+.preset-warning{margin:0;font-size:10px;font-weight:600;color:#f0a794;line-height:1.5}
+.preset-select.blocked{background:#4a2a25;border-color:#7a4038}
+.preset-picker-badges{display:flex;gap:6px;align-items:center;flex-shrink:0}
+.preset-picker-card.recommended{border-color:#4f7a53}
+.preset-picker-card.too-heavy{opacity:.55}
+.army-presets-toolbar{align-items:center;gap:14px}
+.army-presets-filter{border:1px solid #4b5047;padding:9px 14px;font-size:10px;letter-spacing:.06em}
+.army-presets-filter.active{background:#2a2f28;color:#dfe4d4;border-color:#6a6f60}
+.tutorial-flash.warn{background:#6d3a33}
+@media(max-width:599px){.bot-mode-card{flex-wrap:wrap}.bot-mode-limit{margin-left:auto}.army-presets-toolbar{flex-direction:column;align-items:stretch}.army-presets-filter{width:100%}}

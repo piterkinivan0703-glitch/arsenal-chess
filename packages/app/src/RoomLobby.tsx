@@ -177,6 +177,8 @@ interface Props {
   onToast: (message: string) => void;
   /** Пресет армии, выбранный в меню / «Моих армиях». */
   selectedPresetId?: string | null;
+  /** Лимит веса выбранного режима: тяжёлые пресеты блокируются. */
+  weightLimit?: number;
 }
 
 /**
@@ -196,7 +198,7 @@ export function lobbyArmyFromPreset(
 const weightOf = (type: string): number =>
   defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
 
-export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast, selectedPresetId = null }: Props) {
+export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast, selectedPresetId = null, weightLimit }: Props) {
   const { t } = useI18n();
   const [codexOpen, setCodexOpen] = useState(false);
   const [view, setView] = useState<LobbyView>("entry");
@@ -450,6 +452,11 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   function applyPreset(preset: ArmyPreset): void {
     if (armySubmitted) {
       onToast(t("army_presets.lockedAfterSubmit"));
+      return;
+    }
+    // Пресет собран под более тяжёлый лимит — в этом режиме он недопустим.
+    if (weightLimit !== undefined && preset.weightLimit > weightLimit) {
+      onToast(t("army_presets.tooHeavyBlocked"));
       return;
     }
     const next = presetArmyForLimit(preset, limit, myColor, weightOf);
@@ -753,6 +760,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             weightLimit={limit}
             locked={armySubmitted}
             lockedNote={t("army_presets.lockedAfterSubmit")}
+            recommendedWeightLimit={weightLimit}
             onPick={applyPreset}
             onClose={() => setPresetPickerOpen(false)}
           />

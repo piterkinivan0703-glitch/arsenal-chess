@@ -342,3 +342,145 @@ describe("PresetPicker: модалка выбора армии", () => {
     expect(text(el)).not.toContain("Удалить");
   });
 });
+
+describe("ArmyPresets: рекомендации под лимит режима", () => {
+  /** Три колоды под разные режимы: 30 (совпадает), 24 (легче), 50 (тяжелее). */
+  function seedModePresets() {
+    const light = createPreset("Лёгкая 24", [{ id: "commander", position: "e1" }], { weightLimit: 24 });
+    const match = createPreset("Под 30", [{ id: "commander", position: "e1" }], { weightLimit: 30 });
+    const heavy = createPreset("Тяжёлая 50", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
+    savePresets([getStandardArmy(), light, match, heavy]);
+    return { light, match, heavy };
+  }
+
+  it("бейдж «Рекомендуется» только у пресета с тем же weightLimit", () => {
+    const { match } = seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 30 }));
+    const badges = el.querySelectorAll('[data-testid="preset-recommended-badge"]');
+    expect(badges).toHaveLength(1);
+    const recommendedCard = badges[0]!.closest("[data-preset-id]")!;
+    expect(recommendedCard.getAttribute("data-preset-id")).toBe(match.id);
+    expect(badges[0]!.textContent).toContain("Рекомендуется");
+  });
+
+  it("без recommendedWeightLimit бейджей рекомендаций нет", () => {
+    seedModePresets();
+    const el = mount(createElement(ArmyPresets));
+    expect(el.querySelectorAll('[data-testid="preset-recommended-badge"]')).toHaveLength(0);
+  });
+
+  it("сортировка: подходящие под режим идут первыми", () => {
+    const { match } = seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 30 }));
+    const first = cards(el)[0]!;
+    expect(first.getAttribute("data-preset-id")).toBe(match.id);
+    expect(first.getAttribute("data-recommended")).toBe("true");
+  });
+
+  it("тяжёлый пресет (50) получает предупреждение о превышении лимита", () => {
+    const { heavy } = seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 30 }));
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${heavy.id}"]`)!;
+    expect(card.getAttribute("data-too-heavy")).toBe("true");
+    const warning = card.querySelector('[data-testid="preset-too-heavy"]');
+    expect(warning).not.toBeNull();
+    expect(warning!.textContent).toContain("Вес армии превышает лимит режима");
+  });
+
+  it("лёгкий пресет (24) не блокируется и не рекомендуется под 30", () => {
+    const { light } = seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 30 }));
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
+    expect(card.getAttribute("data-too-heavy")).toBeNull();
+    expect(card.getAttribute("data-recommended")).toBeNull();
+    expect(card.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!.disabled).toBe(false);
+  });
+
+  it("клик по тяжёлому пресету не выбирает его и показывает сообщение", () => {
+    const { heavy } = seedModePresets();
+    let picked = "";
+    const el = mount(
+      createElement(ArmyPresets, {
+        recommendedWeightLimit: 30,
+        onSelect: (preset: { id: string }) => (picked = preset.id),
+      }),
+    );
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${heavy.id}"]`)!;
+    const select = card.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!;
+    expect(select.disabled).toBe(true);
+    act(() => select.click());
+    expect(picked).toBe("");
+    expect(window.localStorage.getItem(SELECTED_PRESET_KEY)).not.toBe(heavy.id);
+  });
+
+  it("выбор лёгкого пресета под 30 разрешён", () => {
+    const { light } = seedModePresets();
+    let picked = "";
+    const el = mount(
+      createElement(ArmyPresets, {
+        recommendedWeightLimit: 30,
+        onSelect: (preset: { id: string }) => (picked = preset.id),
+      }),
+    );
+    act(() =>
+      el.querySelector<HTMLButtonElement>(`[data-preset-id="${light.id}"] [data-testid="preset-select"]`)!.click(),
+    );
+    expect(picked).toBe(light.id);
+  });
+
+  it("фильтр «Показать только подходящие» скрывает остальные", () => {
+    const { match } = seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 30 }));
+    const filter = el.querySelector<HTMLButtonElement>('[data-testid="army-presets-filter"]')!;
+    expect(filter.textContent).toContain("Показать только подходящие");
+    act(() => filter.click());
+    expect(cards(el)).toHaveLength(1);
+    expect(cards(el)[0]!.getAttribute("data-preset-id")).toBe(match.id);
+    // Повторный клик возвращает все.
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="army-presets-filter"]')!.click());
+    expect(cards(el)).toHaveLength(4);
+  });
+
+  it("фильтр без подходящих показывает подсказку", () => {
+    seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 40 }));
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="army-presets-filter"]')!.click());
+    expect(cards(el)).toHaveLength(0);
+    expect(el.querySelector('[data-testid="army-presets-filtered-empty"]')).not.toBeNull();
+    expect(text(el)).toContain("Нет армий под этот лимит");
+  });
+
+  it("фильтра нет, если режим не выбран", () => {
+    seedModePresets();
+    const el = mount(createElement(ArmyPresets));
+    expect(el.querySelector('[data-testid="army-presets-filter"]')).toBeNull();
+  });
+
+  it("карточка показывает лимит режима пресета", () => {
+    seedModePresets();
+    const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 30 }));
+    expect(el.querySelectorAll('[data-testid="preset-weight-limit"]').length).toBe(4);
+    expect(text(el)).toContain("Лимит режима");
+  });
+
+  it("PresetPicker помечает рекомендуемый и блокирует тяжёлый", () => {
+    const standard = getStandardArmy(); // weightLimit 50
+    const match = createPreset("Под 30", [{ id: "commander", position: "e1" }], { weightLimit: 30 });
+    const el = mount(
+      createElement(PresetPicker, {
+        presets: [standard, match],
+        recommendedWeightLimit: 30,
+        weightLimit: 30,
+        onPick: () => undefined,
+        onClose: () => undefined,
+      }),
+    );
+    const matchCard = el.querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${match.id}"]`)!;
+    const standardCard = el.querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${standard.id}"]`)!;
+    expect(matchCard.getAttribute("data-recommended")).toBe("true");
+    expect(matchCard.disabled).toBe(false);
+    expect(standardCard.getAttribute("data-too-heavy")).toBe("true");
+    expect(standardCard.disabled).toBe(true);
+    expect(standardCard.title).toContain("слишком тяжёлая");
+  });
+});
