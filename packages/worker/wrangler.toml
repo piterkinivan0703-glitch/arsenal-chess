@@ -30,5 +30,5 @@ new_sqlite_classes = ["RoomDO", "MatchmakingQueueDO", "SessionDO"]
 [[d1_databases]]
 binding = "DB"
 database_name = "arsenal-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "fcbd7740-d487-4ab6-b463-7069f0e340c3"
 migrations_dir = "migrations"
