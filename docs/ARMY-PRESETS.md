@@ -14,7 +14,7 @@
 
 | Файл | Роль |
 | --- | --- |
-| `packages/app/src/armyPresets.ts` | домен: типы, localStorage, CRUD, стандартная армия, подгонка под лимит |
+| `packages/app/src/armyPresetsStore.ts` | домен: типы, localStorage, CRUD, стандартная армия, подгонка под лимит |
 | `packages/app/src/ArmyPresets.tsx` | экран «Мои армии» (`ArmyPresets`) и модалка `PresetPicker` |
 | `packages/app/src/Builder.tsx` | расширен: `presetId`, `emptyArmy`, `onSavePreset`, `onCreatePreset` |
 | `packages/app/src/RoomLobby.tsx` | `selectedPresetId`, загрузка колоды, «Сменить армию», блокировка после отправки |
@@ -114,14 +114,28 @@ onCreatePreset?: (pieces, name) => void;
 
 | Файл | Что проверяет |
 | --- | --- |
-| `armyPresets.test.ts` | стандарт, CRUD, лимит 10, защита стандарта, выбор, подгонка под лимит (30) |
+| `armyPresetsStore.test.ts` | стандарт, CRUD, лимит 10, защита стандарта, выбор, подгонка под лимит (30) |
 | `ArmyPresets.test.tsx` | сетка/карточки, бейджи, переименование, удаление, лимит, RU/EN, `PresetPicker` (24) |
 | `builderPreset.test.tsx` | загрузка `presetId`, сохранение в пресет, копия стандарта, «как новый» (9) |
 | `roomLobbyPreset.test.tsx` | авто-загрузка колоды, «Сменить армию», блокировка после отправки (8) |
 | `menuPreset.test.tsx` | кнопка «Мои армии», выбор и сохранение, быстрый выбор (8) |
 | `appPreset.test.ts` | reducer: `selectPreset`, `editPreset`, `hotseatStart`, `botStart` (7) |
 
-Итого: `npm run typecheck`, `npm run build`, `npm test` — **51 файл, 675 тестов**.
+Итого: `npm run typecheck`, `npm run build`, `npm test` — **52 файла, 679 тестов**.
+
+## 6a. Case-sensitivity: почему домен называется `armyPresetsStore.ts`
+
+Первая версия держала домен в `armyPresets.ts` рядом с экраном
+`ArmyPresets.tsx`. На Linux это работало, но на macOS/Windows (case-insensitive
+FS) `import { PresetPicker } from "./ArmyPresets"` резолвился в
+`armyPresets.ts` — Vite перебирает расширения в порядке `.ts` раньше `.tsx`,
+а имена файлов на такой FS не различаются регистром. Rollup падал с
+`"PresetPicker" is not exported by "src/armyPresets.ts", imported by "src/Menu.tsx"`.
+
+Исправление: доменный модуль переименован в **`armyPresetsStore.ts`** (и его
+тест — в `armyPresetsStore.test.ts`), импорты обновлены. Коллизий имён,
+совпадающих только регистром, в репозитории больше нет; это закреплено
+регрессионным тестом `moduleCaseSafety.test.ts` (4 проверки).
 
 ## 7. Ручная проверка
 

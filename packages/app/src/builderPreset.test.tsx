@@ -5,8 +5,8 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Builder from "./Builder";
 import { makePreset } from "./data";
-import { getStandardArmy, loadPresets, savePresets, createPreset, STANDARD_PRESET_ID } from "./armyPresets";
-import type { ArmyPreset } from "./armyPresets";
+import { getStandardArmy, loadPresets, savePresets, createPreset, STANDARD_PRESET_ID } from "./armyPresetsStore";
+import type { ArmyPreset } from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 

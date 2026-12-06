@@ -13,7 +13,7 @@ import {
   getStandardArmy,
   loadPresets,
   savePresets,
-} from "./armyPresets";
+} from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 
 /**

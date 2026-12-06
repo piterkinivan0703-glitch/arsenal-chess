@@ -27,7 +27,7 @@ import {
   savePresets,
   setSelectedPresetId,
   updatePreset,
-} from "./armyPresets";
+} from "./armyPresetsStore";
 import { defaultCatalog } from "@arsenal/catalog";
 import { validateArmy } from "@arsenal/rules-engine";
 

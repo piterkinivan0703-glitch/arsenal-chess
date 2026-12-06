@@ -58,7 +58,7 @@ import {
   presetArmyForLimit,
   piecesToArmy,
   setSelectedPresetId,
-} from './armyPresets';
+} from './armyPresetsStore';
 import { defaultCatalog } from '@arsenal/catalog';
 
 type Screen =

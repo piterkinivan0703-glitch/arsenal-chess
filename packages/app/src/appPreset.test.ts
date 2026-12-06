@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { appReducer, initialAppState } from "./App";
-import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets } from "./armyPresets";
+import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets } from "./armyPresetsStore";
 
 /**
  * Редьюсер App: выбор пресета, открытие Builder с колодой, «создать новую»

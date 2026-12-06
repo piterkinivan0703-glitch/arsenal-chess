@@ -16,7 +16,7 @@ import {
   loadPresets,
   presetArmyForLimit,
   setSelectedPresetId,
-} from "./armyPresets";
+} from "./armyPresetsStore";
 import { PresetPicker } from "./ArmyPresets";
 import {
   clearOnlineSession,

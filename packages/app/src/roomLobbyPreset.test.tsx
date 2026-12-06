@@ -11,7 +11,7 @@ import {
   loadPresets,
   savePresets,
   setSelectedPresetId,
-} from "./armyPresets";
+} from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 import { defaultCatalog } from "@arsenal/catalog";
 import type { ArmyUnit } from "@arsenal/rules-engine";

@@ -18,7 +18,7 @@ import {
   getSelectedPresetId,
   loadPresets,
   setSelectedPresetId,
-} from "./armyPresets";
+} from "./armyPresetsStore";
 import type { TParams } from "./i18n";
 import type { SeasonBannerData } from "./SeasonBanner";
 

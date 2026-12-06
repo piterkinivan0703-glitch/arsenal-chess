@@ -13,7 +13,7 @@ import {
   normalizeName,
   setSelectedPresetId,
   updatePreset,
-} from "./armyPresets";
+} from "./armyPresetsStore";
 
 /**
  * Экран «Мои армии»: сетка пресетов-колод (до 10), выбор, переименование,

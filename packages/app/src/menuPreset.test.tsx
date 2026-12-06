@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Menu from "./Menu";
-import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets, setSelectedPresetId } from "./armyPresets";
+import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets, setSelectedPresetId } from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 
 /**

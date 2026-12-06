@@ -19,8 +19,8 @@ import {
   savePresets,
   createPreset,
   MAX_PRESETS,
-} from './armyPresets';
-import type { ArmyPreset } from './armyPresets';
+} from './armyPresetsStore';
+import type { ArmyPreset } from './armyPresetsStore';
 
 /** Порядок выбора свободной клетки в стартовой зоне: сначала тыл, от центра к краям. */
 const ZONE_FILES = ['d','e','c','f','b','g','a','h'];
