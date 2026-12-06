@@ -1253,3 +1253,19 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
     transform: none;
   }
 }
+
+.filters .codex-open-btn {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+}
+@media (max-width: 420px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters select {
+    flex: 1 1 40%;
+  }
+  .filters .codex-open-btn {
+    flex: 1 1 100%;
+  }
+}
