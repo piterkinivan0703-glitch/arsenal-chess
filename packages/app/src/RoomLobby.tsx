@@ -220,6 +220,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           break;
         }
         case "army_reveal": {
+          setCodexOpen(false);
           setRevealed(msg.armies);
           setView("reveal");
           break;
@@ -628,6 +629,20 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   return (
     <main className="lobby page">
       <div className="screen-bar">
+        {view === "reveal-wait" ? (
+          <button
+            type="button"
+            className="codex-open-btn"
+            data-testid="lobby-wait-codex-open"
+            title={t("codex.subtitle")}
+            onClick={() => setCodexOpen(true)}
+          >
+            <BookIcon size={14} />
+            <span>{t("codex.title")}</span>
+          </button>
+        ) : (
+          <span />
+        )}
         <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
       </div>
       <section className={`lobby-wait reveal-wait ${view === "reveal" ? "revealed" : ""}`}>
@@ -662,6 +677,9 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           </>
         )}
       </section>
+      {view === "reveal-wait" && codexOpen && (
+        <CodexDialog onClose={() => setCodexOpen(false)} />
+      )}
     </main>
   );
 }
