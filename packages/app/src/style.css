@@ -20,7 +20,9 @@
 .tutorial-root{position:relative;min-height:100vh}
 .tutorial-overlay{position:fixed;inset:0;z-index:30;pointer-events:none}
 .tutorial-dim{position:absolute;inset:0;background:#080a0ae0}
-.tutorial-spotlight{position:absolute;border-radius:12px;border:1px solid #e5ad55cc;box-shadow:0 0 0 100vmax #080a0ae0,0 0 18px #e5ad5566;transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease}
+.tutorial-spotlight{position:absolute;border-radius:12px;border:1px solid #e5ad55cc;box-shadow:0 0 0 100vmax #080a0ae0,0 0 18px #e5ad5566;transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease;will-change:top,left,width,height}
+/* Прозрачная рамка самого элемента-цели: отладочный ориентир и граница попадания. */
+.tutorial-target-box{position:absolute;pointer-events:none;border:0}
 .tutorial-mark{position:absolute;border:2px solid #f0c37e;border-radius:8px;box-shadow:0 0 14px #f0c37e88;animation:tutorialMark 1.6s ease-in-out infinite}
 .tutorial-top{position:absolute;top:12px;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px}
 .tutorial-progress{display:flex;gap:6px;align-items:center;background:#151817e6;border:1px solid #3a3f37;border-radius:999px;padding:9px 13px}
@@ -49,6 +51,7 @@
 @media(prefers-reduced-motion:reduce){
   .tutorial-hand,.tutorial-arrow,.tutorial-mark,.tutorial-hint,.tutorial-flash{animation:none!important}
   .tutorial-spotlight{transition:none}
+  .tutorial-target-box{animation:none!important}
   .tutorial-shake{animation:none!important}
 }
 @media(max-width:480px){
@@ -1414,3 +1417,59 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
     transition: none !important;
   }
 }
+
+/* ── Пресеты армий («Мои армии», колоды) ─────────────────────────────────── */
+.army-presets-intro{margin-bottom:24px}
+.army-presets-toolbar{display:flex;justify-content:flex-end;margin-bottom:22px}
+.army-presets-create{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;font-size:12px}
+.army-presets-empty{border:1px dashed #45483e;padding:38px 20px;text-align:center;color:#949a90;font-size:13px}
+.army-presets-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.preset-card{display:flex;flex-direction:column;gap:14px;border:1px solid #383c36;background:#191c1a;padding:18px;min-height:230px;position:relative;transition:border-color .2s ease,transform .2s ease}
+.preset-card:hover{border-color:#575d51}
+.preset-card.standard{border-color:#6b5c3c;background:linear-gradient(180deg,#211d15,#191c1a 70%)}
+.preset-card.selected{border-color:#d8aa65;box-shadow:0 0 0 1px #d8aa6533,0 12px 28px #0007}
+.preset-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.preset-name{display:inline-flex;align-items:center;gap:7px;background:none;border:0;color:#f1f1eb;font:600 15px Unbounded,sans-serif;letter-spacing:-.02em;padding:0;text-align:left;line-height:1.25}
+.preset-name.static{cursor:default}
+.preset-pencil{font-size:11px;color:#868984}
+.preset-name-input{width:100%;background:#101213;border:1px solid #6f6a55;color:#f1f1eb;font:600 14px Unbounded,sans-serif;padding:7px 9px}
+.preset-name-input.modal-input{margin:6px 0 18px;text-align:center;font:500 14px Manrope,sans-serif}
+.preset-badges{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.preset-badge{font-size:8px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:4px 7px;white-space:nowrap}
+.preset-badge.standard{background:#3d3320;color:#e5bb79;border:1px solid #6d5a37}
+.preset-badge.selected{background:#20372c;color:#a6d8a0;border:1px solid #3e5c42}
+.preset-preview{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-height:44px}
+.preset-preview.empty{color:#6f746c;font-size:18px}
+.preset-mini{width:38px;height:38px;display:grid;place-items:center;background:#24282100;color:#dfe4d4}
+.preset-more{font-size:9px;font-weight:800;letter-spacing:.08em;color:#949a90;margin-left:2px}
+.preset-meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;border-top:1px solid #2c302c;padding-top:11px}
+.preset-meta div{display:flex;align-items:baseline;gap:6px}
+.preset-meta dt{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:#868984}
+.preset-meta dd{margin:0;font-size:11px;color:#d7dbcf;font-weight:600}
+.preset-meta dd.over{color:#ef9a83}
+.preset-actions{display:flex;align-items:center;gap:10px;margin-top:auto}
+.preset-actions .primary{padding:9px 14px;font-size:11px}
+.preset-actions .text-button{font-size:10px}
+.preset-picker-modal{max-width:560px}
+.preset-picker-list{display:flex;flex-direction:column;gap:9px;margin:6px 0 18px;max-height:52vh;overflow:auto}
+.preset-picker-card{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;background:#20231f;border:1px solid #3a3e38;color:#eceee6;padding:12px 14px;width:100%}
+.preset-picker-card:hover{border-color:#6a6f60}
+.preset-picker-card.active{border-color:#d8aa65;background:#262418}
+.preset-picker-head{display:flex;align-items:center;gap:9px;justify-content:space-between;width:100%}
+.preset-picker-head strong{font:600 13px Unbounded,sans-serif;letter-spacing:-.02em}
+.preset-picker-meta{font-size:9px;color:#949a90;letter-spacing:.06em}
+.preset-picker-actions{display:flex;flex-direction:column;gap:6px}
+.preset-picker-modal .primary{width:100%}
+.builder-preset-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border:1px solid #3b3f39;background:#1a1d1b;padding:12px 15px;margin-bottom:16px}
+.builder-preset-info{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.builder-preset-name{font:600 13px Unbounded,sans-serif;letter-spacing:-.02em}
+.builder-preset-info small{font-size:9px;letter-spacing:.08em;color:#949a90}
+.builder-preset-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.builder-preset-actions .primary,.builder-preset-actions .text-button{padding:9px 13px;font-size:11px}
+.builder-preset-note{flex-basis:100%;font-size:10px;color:#b09a72;margin:0}
+.lobby-preset-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border:1px solid #3b3f39;background:#1a1d1b;padding:10px 14px;margin-bottom:14px;max-width:1350px}
+.lobby-preset-row strong{font:600 13px Unbounded,sans-serif;letter-spacing:-.02em}
+.lobby-preset-row .text-button{margin-left:auto;border:1px solid #4b5047;padding:6px 11px}
+.danger-confirm.primary{background:#7c3a2f;border-color:#a1543f}
+@media(max-width:1023px){.army-presets-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:599px){.army-presets-grid{grid-template-columns:1fr}.army-presets-toolbar{justify-content:stretch}.army-presets-create{width:100%;justify-content:center}.preset-card{min-height:0;padding:15px}.preset-mini{width:32px;height:32px}.lobby-preset-row .text-button{margin-left:0;width:100%}}

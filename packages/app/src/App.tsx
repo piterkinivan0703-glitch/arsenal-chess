@@ -49,6 +49,17 @@ import {
 } from '@arsenal/cosmetics';
 import type { CosmeticAccount, CosmeticItem, CosmeticType } from '@arsenal/cosmetics';
 import { DEFAULT_TITLE, TACTICIAN_TITLE, TITLE_KEY, TUTORIAL_KEY, isTutorialCompleted, readTitle, writeFlag } from './storage';
+import ArmyPresets from './ArmyPresets';
+import {
+  ensureSelectedPreset,
+  findPreset,
+  getSelectedPresetId,
+  loadPresets,
+  presetArmyForLimit,
+  piecesToArmy,
+  setSelectedPresetId,
+} from './armyPresetsStore';
+import { defaultCatalog } from '@arsenal/catalog';
 
 type Screen =
   | 'menu'
@@ -64,7 +75,9 @@ type Screen =
   /** Этап 6: косметический магазин и правовые страницы. */
   | 'collection'
   | 'privacy'
-  | 'terms';
+  | 'terms'
+  /** Пресеты армий («Мои армии», колоды). */
+  | 'presets';
 type Mode = 'hotseat' | 'bot' | 'online';
 
 type State = {
@@ -96,6 +109,10 @@ type State = {
   season: SeasonBannerData | null;
   /** Профиль, открытый из лидерборда (иначе — свой). */
   viewedProfileId: string | null;
+  /** Пресеты армий: выбранная колода и draft для Builder «создать новую». */
+  selectedPresetId: string | null;
+  builderPresetId: string | null;
+  builderEmptyArmy: boolean;
 };
 
 type Action =
@@ -105,6 +122,8 @@ type Action =
   | { type: 'army'; color: Color; value: ArmyUnit[] }
   | { type: 'start' }
   | { type: 'botStart'; level: BotLevel }
+  /** «Горячий стул»: в Builder сразу подставляется выбранная колода. */
+  | { type: 'hotseatStart' }
   | { type: 'onlineStart'; meta: OnlineGameMeta }
   | { type: 'rematch' }
   | { type: 'exit' }
@@ -126,10 +145,16 @@ type Action =
   | { type: 'title'; value: string }
   | { type: 'ratingSummary'; value: { rating: number; ratedGamesCount: number; league: League | null } | null }
   | { type: 'season'; value: SeasonBannerData | null }
-  | { type: 'viewProfile'; value: string | null };
+  | { type: 'viewProfile'; value: string | null }
+  /** Выбрать пресет армии (persist) и по желанию запустить действие. */
+  | { type: 'selectPreset'; id: string }
+  /** Открыть Builder с пресетом (id) или с пустой армией (null + empty). */
+  | { type: 'editPreset'; id: string | null; empty?: boolean };
 
 const BOT_COLOR: Color = 'black';
 const BOT_WEIGHT_LIMIT = 24;
+const weightOf = (type: string): number =>
+  defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
 
 const presetArmies = (): Armies => ({
   white: makePreset('Классика', 'white'),
@@ -172,6 +197,9 @@ export const initialAppState: State = {
   ratingSummary: null,
   season: null,
   viewedProfileId: null,
+  selectedPresetId: getSelectedPresetId(),
+  builderPresetId: null,
+  builderEmptyArmy: false,
 };
 
 const freshGameFields = {
@@ -197,6 +225,34 @@ export function appReducer(s: State, a: Action): State {
   switch (a.type) {
     case 'screen':
       return { ...s, screen: a.value, error: null };
+    case 'selectPreset': {
+      setSelectedPresetId(a.id);
+      return { ...s, selectedPresetId: a.id };
+    }
+    case 'editPreset': {
+      if (a.empty) {
+        // «Создать новую»: пустая армия своей стороны.
+        return {
+          ...s,
+          screen: 'builder',
+          builderPresetId: null,
+          builderEmptyArmy: true,
+          armies: { ...s.armies, [s.side]: [] },
+          error: null,
+        };
+      }
+      const preset = findPreset(a.id, loadPresets());
+      if (!preset) return { ...s, error: null };
+      return {
+        ...s,
+        screen: 'builder',
+        builderPresetId: preset.id,
+        builderEmptyArmy: false,
+        selectedPresetId: preset.id,
+        armies: { ...s.armies, [s.side]: piecesToArmy(preset.pieces) },
+        error: null,
+      };
+    }
     case 'side':
       return { ...s, side: a.value };
     case 'limit':
@@ -219,8 +275,33 @@ export function appReducer(s: State, a: Action): State {
         return { ...s, error: error instanceof Error ? error.message : 'Не удалось начать партию' };
       }
     }
+    case 'hotseatStart': {
+      const preset = ensureSelectedPreset();
+      const armies = {
+        white: presetArmyForLimit(preset, s.limit, 'white', weightOf),
+        black: presetArmyForLimit(preset, s.limit, 'black', weightOf),
+      };
+      return {
+        ...s,
+        screen: 'builder',
+        mode: 'hotseat',
+        botLevel: null,
+        builderPresetId: preset.id,
+        builderEmptyArmy: false,
+        armies,
+        error: null,
+      };
+    }
     case 'botStart': {
-      const armies = presetArmies();
+      // Бот: своя армия из пресета (если вес проходит лимит), иначе классика.
+      const chosen = findPreset(s.selectedPresetId, loadPresets());
+      const presetArmiesForBot = presetArmies();
+      const armies = chosen
+        ? {
+            white: presetArmyForLimit(chosen, BOT_WEIGHT_LIMIT, 'white', weightOf),
+            black: presetArmiesForBot.black,
+          }
+        : presetArmiesForBot;
       try {
         const game = createGame(armies, { weightLimit: BOT_WEIGHT_LIMIT });
         return {
@@ -776,7 +857,7 @@ export default function App() {
         <Menu
           title={s.title || DEFAULT_TITLE}
           onBotGame={(level) => dispatch({ type: 'botStart', level })}
-          onHotseat={() => dispatch({ type: 'screen', value: 'builder' })}
+          onHotseat={() => dispatch({ type: 'hotseatStart' })}
           onOnline={() => dispatch({ type: 'screen', value: 'online' })}
           onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
           onRated={() => dispatch({ type: 'screen', value: 'rated' })}
@@ -785,6 +866,9 @@ export default function App() {
           }}
           onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
           onCollection={() => dispatch({ type: 'screen', value: 'collection' })}
+          onArmyPresets={() => dispatch({ type: 'screen', value: 'presets' })}
+          selectedPresetId={s.selectedPresetId}
+          onSelectPreset={(id) => dispatch({ type: 'selectPreset', id })}
           rating={s.ratingSummary}
           season={s.season}
           gold={cosmetics.gold}
@@ -794,6 +878,7 @@ export default function App() {
       {s.screen === 'online' && !s.online && (
         <RoomLobby
           client={client}
+          selectedPresetId={s.selectedPresetId}
           initialCode={deepLinkCode}
           onExit={() => {
             client.close();
@@ -895,6 +980,8 @@ export default function App() {
             armies={s.armies}
             limit={s.limit}
             side={s.side}
+            presetId={s.builderPresetId ?? undefined}
+            emptyArmy={s.builderEmptyArmy}
             setSide={(value) => dispatch({ type: 'side', value })}
             setLimit={(value) => dispatch({ type: 'limit', value })}
             setArmy={(color, value) => dispatch({ type: 'army', color, value })}
@@ -976,6 +1063,20 @@ export default function App() {
               dispatch({ type: 'toast', value: t('toasts.dailyClaimed') });
             }
           }}
+        />
+      )}
+
+      {s.screen === 'presets' && (
+        <ArmyPresets
+          selectedPresetId={s.selectedPresetId}
+          side={s.side}
+          onSelect={(preset) => {
+            dispatch({ type: 'selectPreset', id: preset.id });
+            dispatch({ type: 'screen', value: 'menu' });
+          }}
+          onEdit={(preset) => dispatch({ type: 'editPreset', id: preset.id })}
+          onCreate={() => dispatch({ type: 'editPreset', id: null, empty: true })}
+          onBack={() => dispatch({ type: 'screen', value: 'menu' })}
         />
       )}
 

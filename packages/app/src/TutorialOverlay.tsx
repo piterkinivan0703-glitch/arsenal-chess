@@ -1,5 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TutorialStep } from "./tutorialSteps";
+import {
+  TUTORIAL_PAD,
+  measureTutorialStep,
+  scrollTargetIntoView,
+  targetElements,
+  warnMissingTarget,
+} from "./tutorialHighlight";
+import type { TutorialMeasurement } from "./tutorialHighlight";
 
 /**
  * Оверлей обучения: затемнение с «вырезом» на целевом элементе,
@@ -8,6 +16,11 @@ import type { TutorialStep } from "./tutorialSteps";
  *
  * Весь оверлей прозрачен для кликов (pointer-events: none) — доска под ним
  * остаётся интерактивной; кликабельна только кнопка «Пропустить».
+ *
+ * Геометрия: оверлей `position:fixed; inset:0`, поэтому начало координат —
+ * левый верхний угол вьюпорта; прямоугольники берутся из
+ * getBoundingClientRect() самого элемента-цели (см. tutorialHighlight.ts)
+ * и пересчитываются при смене шага, ресайзе, скролле и перерисовке доски.
  */
 
 type Props = {
@@ -19,28 +32,28 @@ type Props = {
   onSkip: () => void;
 };
 
-type Rect = { top: number; left: number; width: number; height: number };
-
-function rectOf(selector: string): Rect | null {
-  if (typeof document === "undefined") return null;
-  const element = document.querySelector(selector);
-  if (!element) return null;
-  const box = element.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return null;
-  return { top: box.top, left: box.left, width: box.width, height: box.height };
-}
-
-const pad = (rect: Rect, amount: number): Rect => ({
-  top: rect.top - amount,
-  left: rect.left - amount,
-  width: rect.width + amount * 2,
-  height: rect.height + amount * 2,
-});
+const sameMeasurement = (a: TutorialMeasurement | null, b: TutorialMeasurement | null): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.targetId !== b.targetId) return false;
+  if (a.viewport.width !== b.viewport.width || a.viewport.height !== b.viewport.height) return false;
+  const box = (one: { top: number; left: number; width: number; height: number } | null, two: { top: number; left: number; width: number; height: number } | null) =>
+    one === two ||
+    (!!one && !!two &&
+      Math.abs(one.top - two.top) < 0.5 &&
+      Math.abs(one.left - two.left) < 0.5 &&
+      Math.abs(one.width - two.width) < 0.5 &&
+      Math.abs(one.height - two.height) < 0.5);
+  if (!box(a.target, b.target) || !box(a.spotlight, b.spotlight)) return false;
+  if (a.marks.length !== b.marks.length) return false;
+  return a.marks.every((mark, i) => mark.id === b.marks[i]?.id && box(mark.box, b.marks[i]?.box ?? null));
+};
 
 export default function TutorialOverlay({ step, index, total, shakeKey, hintKey, onSkip }: Props) {
-  const [target, setTarget] = useState<Rect | null>(null);
-  const [marks, setMarks] = useState<Rect[]>([]);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const [measurement, setMeasurement] = useState<TutorialMeasurement | null>(null);
   const [reduced, setReduced] = useState(false);
+  const missingRef = useRef<string | null>(null);
 
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -51,40 +64,76 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
     return () => query.removeEventListener("change", listener);
   }, []);
 
-  // Замеряем целевой элемент и клетки-подсветки; пересчитываем при скролле,
-  // ресайзе и смене шага (доска может перерисоваться).
+  // Замер цели и клеток-подсветок. Пересчитываем при смене шага, скролле,
+  // ресайзе, перерисовке доски и появлении/скрытии кнопок после действия.
+  const measure = useCallback(() => {
+    const overlay = overlayRef.current;
+    const next = measureTutorialStep(document, step, {
+      origin: overlay ? overlay.getBoundingClientRect() : null,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    });
+    setMeasurement((previous) => (sameMeasurement(previous, next) ? previous : next));
+
+    // DEV-самопроверка: у шага не оказалось ни одной цели в DOM — предупреждаем
+    // с номером шага и селектором. Если цель есть, но утонула под скроллом,
+    // подтягиваем её в видимую область.
+    if (!next.targetPresent) {
+      const selector = next.missing[0] ?? next.selector;
+      if (missingRef.current !== `${index}:${selector}`) {
+        missingRef.current = `${index}:${selector}`;
+        warnMissingTarget(index + 1, step.target, selector);
+      }
+    } else {
+      missingRef.current = null;
+    }
+    // Цель целиком или частично за пределами скролл-контейнера — подтягиваем:
+    // подсветка обязана стоять на видимом элементе.
+    if (next.targetClipped) {
+      const resolved = targetElements(document, next.targetId ?? step.target)[0];
+      scrollTargetIntoView(resolved ?? targetElements(document, step.target)[0] ?? null);
+    }
+  }, [index, step]);
+
   useEffect(() => {
     let frame = 0;
-    const measure = () => {
-      setTarget(rectOf(`[data-tutorial="${step.target}"]`));
-      const next: Rect[] = [];
-      for (const square of step.highlights ?? []) {
-        const rect = rectOf(`[data-square="${square}"]`);
-        if (rect) next.push(rect);
-      }
-      setMarks(next);
-    };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
+    // Первый замер — до отрисовки кадра, чтобы рамка не «прыгала» с нуля.
+    measure();
     schedule();
-    const interval = window.setInterval(measure, 700);
+
+    const interval = window.setInterval(measure, 400);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    observer?.observe(document.documentElement);
+    if (overlayRef.current?.parentElement) observer?.observe(overlayRef.current.parentElement);
+    // Даже если рамка совпала с прошлой, следим за появлением target в DOM.
+    const mutation = typeof MutationObserver === "function"
+      ? new MutationObserver(schedule)
+      : null;
+    mutation?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden", "disabled"] });
+
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
     return () => {
       cancelAnimationFrame(frame);
       window.clearInterval(interval);
+      observer?.disconnect();
+      mutation?.disconnect();
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
     };
-  }, [step.target, step.highlights, index]);
+  }, [measure]);
 
   // Мягкий шейк цели при неверном действии.
   useEffect(() => {
     if (shakeKey === 0) return;
-    const selector = `[data-tutorial="${step.target}"]`;
-    const element = document.querySelector(selector);
+    const element = targetElements(document, step.target)[0];
     if (!element) return;
     element.classList.remove("tutorial-shake");
     // Перезапуск анимации.
@@ -94,19 +143,17 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
     return () => window.clearTimeout(timer);
   }, [shakeKey, step.target]);
 
-  const spotlight = target ? pad(target, 8) : null;
-  const hand = target
-    ? {
-        left: Math.min(target.left + target.width - 26, window.innerWidth - 70),
-        top: Math.min(target.top + target.height - 34, window.innerHeight - 120),
-      }
-    : { left: 24, top: window.innerHeight - 220 };
+  const spotlight = measurement?.spotlight ?? null;
+  const targetRect = measurement?.target ?? null;
+  const hand = measurement?.hand ?? (measurement ? { left: 24, top: window.innerHeight - 220 } : null);
 
   return (
-    <div className="tutorial-overlay" aria-live="polite">
+    <div className="tutorial-overlay" aria-live="polite" ref={overlayRef}>
       {spotlight ? (
         <div
           className="tutorial-spotlight"
+          data-tutorial-spotlight={measurement?.targetId ?? undefined}
+          data-spotlight-pad={TUTORIAL_PAD}
           style={{
             top: spotlight.top,
             left: spotlight.left,
@@ -118,11 +165,25 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
         <div className="tutorial-dim" />
       )}
 
-      {marks.map((rect, i) => (
+      {targetRect && (
         <span
-          key={`${step.id}-${i}`}
+          className="tutorial-target-box"
+          data-tutorial-target-box={measurement?.targetId ?? undefined}
+          style={{
+            top: targetRect.top,
+            left: targetRect.left,
+            width: targetRect.width,
+            height: targetRect.height,
+          }}
+        />
+      )}
+
+      {(measurement?.marks ?? []).map((mark, i) => (
+        <span
+          key={`${step.id}-${mark.id}-${i}`}
           className="tutorial-mark"
-          style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
+          data-tutorial-mark={mark.id}
+          style={{ top: mark.box.top, left: mark.box.left, width: mark.box.width, height: mark.box.height }}
         />
       ))}
 
@@ -136,12 +197,12 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
             />
           ))}
         </div>
-        <button className="tutorial-skip" onClick={onSkip}>
+        <button className="tutorial-skip" data-tutorial-target="tutorial-skip" onClick={onSkip}>
           Пропустить
         </button>
       </div>
 
-      <div className={`tutorial-hand${reduced ? " still" : ""}`} style={hand} aria-hidden="true">
+      <div className={`tutorial-hand${reduced ? " still" : ""}`} style={hand ?? undefined} aria-hidden="true">
         <svg viewBox="0 0 40 52" width="40" height="52">
           <path
             d="M13 20V8a4 4 0 1 1 8 0v10h1V6a4 4 0 1 1 8 0v12h1V9a4 4 0 1 1 8 0v15c0 9-4 15-12 15h-3c-5 0-8-3-10-7l-5-9a4 4 0 0 1 6-5l3 3z"

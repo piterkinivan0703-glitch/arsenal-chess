@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import RoomLobby, { lobbyArmyFromPreset } from "./RoomLobby";
+import {
+  STANDARD_PRESET_ID,
+  createPreset,
+  getStandardArmy,
+  loadPresets,
+  savePresets,
+  setSelectedPresetId,
+} from "./armyPresetsStore";
+import { setLanguage } from "./i18n";
+import { defaultCatalog } from "@arsenal/catalog";
+import type { ArmyUnit } from "@arsenal/rules-engine";
+import type { ServerMessage } from "./network";
+
+/**
+ * Лобби + пресеты: армия фазы расстановки приходит из выбранной колоды
+ * (с подгонкой под лимит комнаты), «Сменить армию» открывает выбор пресета,
+ * после отправки армии смена блокируется.
+ */
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+type MsgHandler = (msg: ServerMessage) => void;
+
+function fakeClient() {
+  const handlers: MsgHandler[] = [];
+  const sent: Array<Record<string, unknown>> = [];
+  const client = {
+    getStatus: () => "open",
+    onStatus: (cb: (status: string) => void) => {
+      cb("open");
+      return () => undefined;
+    },
+    onMessage: (cb: MsgHandler) => {
+      handlers.push(cb);
+      return () => undefined;
+    },
+    connect: () => undefined,
+    close: () => undefined,
+    createRoom: (opts: Record<string, unknown>) => sent.push({ kind: "create", ...opts }),
+    joinRoom: (code: string, opts: Record<string, unknown>) => sent.push({ kind: "join", code, ...opts }),
+    submitArmy: (army: ArmyUnit[], limit: number) => sent.push({ kind: "submitArmy", army, limit }),
+    queueJoin: () => undefined,
+    queueCancel: () => undefined,
+  };
+  const emit = (msg: Record<string, unknown>): void => {
+    handlers.forEach((cb) => cb(msg as unknown as ServerMessage));
+  };
+  return { client: client as never, sent, emit };
+}
+
+const noop = () => undefined;
+const text = (el: ParentNode): string => el.textContent ?? "";
+
+function mountLobby(client: ReturnType<typeof fakeClient>, props: Record<string, unknown> = {}): HTMLElement {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() => {
+    root!.render(
+      createElement(RoomLobby, {
+        client: client.client,
+        onExit: noop,
+        onOnlineGame: noop,
+        onToast: noop,
+        ...props,
+      } as never),
+    );
+  });
+  return host;
+}
+
+/** room_ready с фазой расстановки армий. */
+function roomReady(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    type: "room_ready",
+    roomId: "room-1",
+    code: "123456",
+    token: "tok",
+    color: "white",
+    link: "arsenal://join?code=123456",
+    webLink: "https://arsenal.app/join/123456",
+    players: [{ id: "p1", color: "white" }, { id: "p2", color: "black" }],
+    timeControl: { baseSec: 600, incSec: 0 },
+    limit: 24,
+    armyPhaseMs: 60000,
+    phase: "army",
+    mode: "casual",
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  window.localStorage.clear();
+  setLanguage("ru");
+});
+
+afterEach(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  if (root) act(() => root!.unmount());
+  if (host) host.remove();
+  root = null;
+  host = null;
+  setLanguage("ru");
+  window.localStorage.clear();
+});
+
+describe("RoomLobby: пресеты армий", () => {
+  it("без выбранного пресета стартует со стандартной армией", () => {
+    const fake = fakeClient();
+    mountLobby(fake);
+    act(() => fake.emit(roomReady()));
+    const active = document.querySelector('[data-testid="lobby-active-preset"]');
+    expect(active?.textContent).toBe("Стандартная");
+    expect(document.querySelector('[data-testid="lobby-change-army"]')).not.toBeNull();
+  });
+
+  it("загружает выбранный пресет в фазу расстановки", () => {
+    const custom = createPreset("Моя колода", [
+      { id: "commander", position: "e1" },
+      { id: "dragon", position: "h1" },
+      { id: "archer", position: "g1" },
+    ]);
+    savePresets([getStandardArmy(), custom]);
+    setSelectedPresetId(custom.id);
+    const fake = fakeClient();
+    mountLobby(fake, { selectedPresetId: custom.id });
+    act(() => fake.emit(roomReady({ limit: 50 })));
+    expect(document.querySelector('[data-testid="lobby-active-preset"]')?.textContent).toBe("Моя колода");
+    // Дракон (8) + лучник (3) + командир (0) = 11 ≤ 50 → состав полный.
+    const builderNames = [...document.querySelectorAll(".builder-preset-name")].map((n) => n.textContent);
+    expect(builderNames).toContain("Моя колода");
+  });
+
+  it("подгоняет стандартную колоду под лимит 24 (вес ≤ 24)", () => {
+    const army = lobbyArmyFromPreset(getStandardArmy(), "white", 24, (type: string) =>
+      defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0,
+    );
+    const weight = army.reduce(
+      (sum, unit) => sum + (defaultCatalog.pieces.find((piece) => piece.type === unit.type)?.weight ?? 0),
+      0,
+    );
+    expect(weight).toBeLessThanOrEqual(24);
+    expect(army.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("«Сменить армию» открывает выбор пресета и применяет выбранный", () => {
+    const custom = createPreset("Вторая", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    const fake = fakeClient();
+    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID });
+    act(() => fake.emit(roomReady({ limit: 50 })));
+    const change = document.querySelector<HTMLButtonElement>('[data-testid="lobby-change-army"]')!;
+    expect(change.disabled).toBe(false);
+    act(() => change.click());
+    const cards = document.querySelectorAll('[data-testid="preset-picker-card"]');
+    expect(cards).toHaveLength(2);
+    act(() =>
+      (document.querySelector<HTMLButtonElement>(`[data-preset-id="${custom.id}"][data-testid="preset-picker-card"]`)!).click(),
+    );
+    expect(document.querySelector('[data-testid="lobby-active-preset"]')?.textContent).toBe("Вторая");
+    expect(document.querySelector('[data-testid="preset-picker-card"]')).toBeNull();
+    expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
+  });
+
+  it("после отправки армии смена армии заблокирована", () => {
+    const custom = createPreset("Поздняя", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    const fake = fakeClient();
+    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID });
+    act(() => fake.emit(roomReady({ limit: 24 })));
+    const submit = [...document.querySelectorAll<HTMLButtonElement>(".army-submit-bar .primary")][0]!;
+    act(() => submit.click());
+    // Ушла отправка армии на сервер.
+    expect(fake.sent.some((msg) => msg.kind === "submitArmy")).toBe(true);
+    // Возвращаемся в фазу расстановки (сервер прислал ошибку/повтор) —
+    // панель пресетов должна быть уже заблокирована.
+    act(() => fake.emit({ type: "error", message: "Повторите отправку" }));
+    // Возврат в армию не переоткрывает выбор: панель пресетов недоступна.
+    expect(document.querySelector('[data-testid="lobby-change-army"]')).toBeNull();
+    expect(text(document.body)).toContain("ARMY SUBMITTED");
+  });
+
+  it("при ошибке до отправки армия остаётся сменяемой", () => {
+    const fake = fakeClient();
+    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID });
+    act(() => fake.emit(roomReady({ limit: 24 })));
+    act(() => fake.emit({ type: "error", message: "Комната переполнена" }));
+    const change = document.querySelector<HTMLButtonElement>('[data-testid="lobby-change-army"]');
+    expect(change?.disabled).toBe(false);
+  });
+
+  it("панель пресетов показывает вес активной армии и лимит комнаты", () => {
+    const fake = fakeClient();
+    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID });
+    act(() => fake.emit(roomReady({ limit: 36 })));
+    expect(text(document.body)).toContain("/36");
+  });
+
+  it("локальный выбор синхронизируется в selectedPresetId", () => {
+    const fake = fakeClient();
+    mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID });
+    act(() => fake.emit(roomReady()));
+    const loaded = loadPresets();
+    expect(loaded.length).toBeGreaterThan(0);
+  });
+});

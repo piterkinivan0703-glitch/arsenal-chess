@@ -7,7 +7,17 @@ import BookIcon from "./CodexIcon";
 import Glyph from "./Glyph";
 import { useI18n } from "./i18n";
 import type { Translate } from "./Encyclopedia";
+import { defaultCatalog } from "@arsenal/catalog";
 import { makePreset, mirror } from "./data";
+import {
+  type ArmyPreset,
+  findPreset,
+  getDefaultPreset,
+  loadPresets,
+  presetArmyForLimit,
+  setSelectedPresetId,
+} from "./armyPresetsStore";
+import { PresetPicker } from "./ArmyPresets";
 import {
   clearOnlineSession,
   readLastArmy,
@@ -165,9 +175,28 @@ interface Props {
   onExit: () => void;
   onOnlineGame: (meta: OnlineGameMeta) => void;
   onToast: (message: string) => void;
+  /** Пресет армии, выбранный в меню / «Моих армиях». */
+  selectedPresetId?: string | null;
 }
 
-export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast }: Props) {
+/**
+ * Армия для фазы расстановки: пресет (с подгонкой под лимит) или запасной
+ * вариант из прошлой игры. Экспортируется для тестов и предсказуемости.
+ */
+export function lobbyArmyFromPreset(
+  preset: ArmyPreset,
+  color: Color,
+  limit: number,
+  weightOf: (type: string) => number,
+): ArmyUnit[] {
+  return presetArmyForLimit(preset, limit, color, weightOf);
+}
+
+/** Вес фигуры по каталогу (для подгонки пресета под лимит комнаты). */
+const weightOf = (type: string): number =>
+  defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
+
+export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast, selectedPresetId = null }: Props) {
   const { t } = useI18n();
   const [codexOpen, setCodexOpen] = useState(false);
   const [view, setView] = useState<LobbyView>("entry");
@@ -177,6 +206,10 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   const [tcIndex, setTcIndex] = useState(1);
   const [limit, setLimit] = useState(24);
   const [myArmy, setMyArmy] = useState<ArmyUnit[]>([]);
+  const [activePresetId, setActivePresetId] = useState<string>(selectedPresetId ?? "standard");
+  // Имя активной колоды — локальное состояние (выбор можно менять в лобби).
+  const [activePresetName, setActivePresetName] = useState<string>("");
+  const [presetPickerOpen, setPresetPickerOpen] = useState(false);
   const [armyError, setArmyError] = useState<string | null>(null);
   const [armySubmitted, setArmySubmitted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
@@ -199,19 +232,35 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
 
   // ——— Подписка на клиент ———
 
+  // Колода из «Моих армий»: выбранный пресет или стандартная армия.
+  const [lobbyPresets, setLobbyPresets] = useState<ArmyPreset[]>(() => loadPresets());
+  const chosenPreset = useMemo<ArmyPreset>(
+    () => findPreset(selectedPresetId, lobbyPresets) ?? getDefaultPreset(lobbyPresets),
+    [selectedPresetId, lobbyPresets],
+  );
   const enterArmyPhase = useCallback(
     (r: RoomState) => {
+      // Приоритет: выбранный пресет → сохранённая прошлая армия → «Классика».
+      // Пресет подгоняется под лимит комнаты (стандартный весит 26, лимит 24).
+      const fromPreset = presetArmyForLimit(chosenPreset, r.limit, r.color, weightOf);
       const saved = readLastArmy();
-      const preset = saved && saved.color === r.color ? saved.units : makePreset("Классика", r.color);
+      const preset =
+        fromPreset.length > 0
+          ? fromPreset
+          : saved && saved.color === r.color
+            ? saved.units
+            : makePreset("Классика", r.color);
       setCodexOpen(false);
       setMyArmy(preset);
+      setActivePresetId(chosenPreset.id);
+      setActivePresetName(chosenPreset.name);
       setArmyError(null);
       setArmySubmitted(false);
       setSecondsLeft(Math.ceil(r.armyPhaseMs / 1000));
       armyDeadlineRef.current = Date.now() + r.armyPhaseMs;
       setView("army");
     },
-    [],
+    [chosenPreset],
   );
 
   const goOnline = useCallback(
@@ -315,8 +364,8 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         case "error": {
           toastRef.current(`${msg.message}`);
           if (viewRef.current === "army") setArmyError(msg.message);
-          if (viewRef.current === "reveal-wait") setView("army");
-          setArmySubmitted(false);
+          // После «reveal-wait» возвращаемся в расстановку, но армия уже могла
+          // уйти — сервер сам ответит, принята ли она; локально не разблокируем.
           break;
         }
         default:
@@ -395,6 +444,22 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   function handleQueueCancel(): void {
     client.queueCancel();
     setView("entry");
+  }
+
+  /** Загрузить пресет в лобби (до отправки армии). */
+  function applyPreset(preset: ArmyPreset): void {
+    if (armySubmitted) {
+      onToast(t("army_presets.lockedAfterSubmit"));
+      return;
+    }
+    const next = presetArmyForLimit(preset, limit, myColor, weightOf);
+    setActivePresetId(preset.id);
+    setActivePresetName(preset.name);
+    setLobbyPresets(loadPresets());
+    setSelectedPresetId(preset.id);
+    setMyArmy(next);
+    setArmyError(null);
+    setPresetPickerOpen(false);
   }
 
   function submitArmy(): void {
@@ -641,12 +706,30 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           t={t}
         />
         {armyError && <div className="lobby-error bar">{armyError}</div>}
+        <div className="lobby-preset-row" data-testid="lobby-preset-row">
+          <span className="eyebrow muted">{t("army_presets.quickTitle")}</span>
+          <strong data-testid="lobby-active-preset">{activePresetName || chosenPreset.name}</strong>
+          <small className="lobby-note small-note" data-testid="lobby-preset-weight">
+            {t("army_presets.weight", { weight: myArmy.reduce((sum, unit) => sum + weightOf(unit.type), 0), limit })}
+          </small>
+          <button
+            type="button"
+            className="text-button"
+            data-testid="lobby-change-army"
+            disabled={armySubmitted}
+            onClick={() => setPresetPickerOpen(true)}
+          >
+            {t("army_presets.changeArmy")}
+          </button>
+          {armySubmitted && <small className="lobby-note small-note">{t("army_presets.lockedAfterSubmit")}</small>}
+        </div>
         <Builder
           armies={builderArmies}
           limit={limit}
           side={myColor}
           lockSide
           codexReadOnly={armySubmitted}
+          presetId={activePresetId}
           setSide={() => {}}
           setLimit={setLimit}
           setArmy={(color, units) => {
@@ -662,6 +745,18 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             {armySubmitted ? "Армия отправлена…" : "Отправить армию"} <span>↗</span>
           </button>
         </div>
+        {presetPickerOpen && (
+          <PresetPicker
+            presets={lobbyPresets}
+            selectedPresetId={activePresetId}
+            side={myColor}
+            weightLimit={limit}
+            locked={armySubmitted}
+            lockedNote={t("army_presets.lockedAfterSubmit")}
+            onPick={applyPreset}
+            onClose={() => setPresetPickerOpen(false)}
+          />
+        )}
       </div>
     );
   } else {
