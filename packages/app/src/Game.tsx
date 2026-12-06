@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { defaultCatalog } from '@arsenal/catalog';
+import { defaultCatalog, getEntry } from '@arsenal/catalog';
+import type { AbilityDef } from '@arsenal/catalog';
 import type { BotLevel } from '@arsenal/bot';
 import { isInCheck, listCasts, listMoves, previewCasts } from '@arsenal/rules-engine';
 import type { Cast, Color, Direction, GameEvent, GameState, Move } from '@arsenal/rules-engine';
@@ -31,6 +32,83 @@ function LeagueBadge({league,rating}:{league:string|null;rating:number|null}){
  return <span className="league-badge" style={info?{borderColor:info.color,color:info.color}:undefined} title={league?t(`league.${league}`):t('common.calibration')}>{info&&league?`${info.icon} ${t(`league.${league}`)}`:`◌ ${t('common.calibration')}`} <b>{Math.round(rating)}</b></span>;
 }
 const reasonKey:Record<string,string>={checkmate:'status.checkmate',stalemate:'status.stalemate',draw_repetition:'status.draw_repetition',draw_sixty:'status.draw_sixty',draw_limit:'status.draw_limit',draw_agreement:'status.draw_agreement',resignation:'status.resignation',timeout:'status.timeout',disconnect:'status.disconnect'};
+
+const BOARD_FILES = 'abcdefgh';
+const ORTHOGONAL_DIRECTIONS: readonly (readonly [number, number])[] = [
+ [1,0],[-1,0],[0,1],[0,-1],
+];
+const ABILITY_LINE_DIRECTIONS: readonly (readonly [number, number])[] = [
+ ...ORTHOGONAL_DIRECTIONS,[1,1],[1,-1],[-1,1],[-1,-1],
+];
+const BREATH_DIRECTIONS: readonly Direction[] = ['N','E','S','W'];
+
+/** Числа в range — редакционное описание из encyclopedia.json; используем их для визуальной геометрии. */
+function documentedRangeLimit(range:string,fallback:number):number{
+ const values=range.match(/\d+/g)?.map(Number)??[];
+ return values.length?Math.max(...values):fallback;
+}
+function documentedRadius(range:string,fallback:number):number{
+ const match=range.match(/(?:радиус|radius)\s*(\d+)/i);
+ return match?Number(match[1]):documentedRangeLimit(range,fallback);
+}
+function boardSquare(file:number,rank:number):string|null{
+ return file>=0&&file<8&&rank>=0&&rank<8?`${BOARD_FILES[file]}${rank+1}`:null;
+}
+function breathRangeFrom(square:string,direction:Direction):string[]{
+ const file=BOARD_FILES.indexOf(square[0]??'');
+ const rank=Number(square[1])-1;
+ if(file<0||rank<0||rank>7)return [];
+ const vectors:Record<Direction,readonly [number,number]>={N:[0,1],E:[1,0],S:[0,-1],W:[-1,0]};
+ const perpendicular:Record<Direction,readonly [number,number]>={N:[1,0],S:[1,0],E:[0,1],W:[0,1]};
+ const [forwardFile,forwardRank]=vectors[direction];
+ const [sideFile,sideRank]=perpendicular[direction];
+ const squares=[
+  boardSquare(file+forwardFile,rank+forwardRank),
+  boardSquare(file+forwardFile*2+sideFile,rank+forwardRank*2+sideRank),
+  boardSquare(file+forwardFile*2-sideFile,rank+forwardRank*2-sideRank),
+ ];
+ return squares.filter((target):target is string=>target!==null);
+}
+/** Строит визуальную зону способности по форме её цели и документированной дальности. */
+function abilityRangeSquares(square:string,ability:AbilityDef,documentedRange:string):string[]{
+ const file=BOARD_FILES.indexOf(square[0]??'');
+ const rank=Number(square[1])-1;
+ if(file<0||rank<0||rank>7)return [];
+ const result=new Set<string>();
+ const add=(targetFile:number,targetRank:number)=>{
+  const target=boardSquare(targetFile,targetRank);
+  if(target)result.add(target);
+ };
+ switch(ability.target){
+  case 'enemyOrthogonalExact':{
+   const distance=documentedRangeLimit(documentedRange,ability.distance??2);
+   for(const [df,dr] of ORTHOGONAL_DIRECTIONS)add(file+df*distance,rank+dr*distance);
+   break;
+  }
+  case 'enemyLine':{
+   const maximum=documentedRangeLimit(documentedRange,ability.distance??3);
+   for(const [df,dr] of ABILITY_LINE_DIRECTIONS){
+    for(let distance=1;distance<=maximum;distance++)add(file+df*distance,rank+dr*distance);
+   }
+   break;
+  }
+  case 'allyRadius':
+  case 'enemyRadius':{
+   const radius=documentedRadius(documentedRange,ability.radius??0);
+   for(let df=-radius;df<=radius;df++){
+    for(let dr=-radius;dr<=radius;dr++)add(file+df,rank+dr);
+   }
+   break;
+  }
+  case 'breath':
+   for(const direction of BREATH_DIRECTIONS){
+    for(const target of breathRangeFrom(square,direction))result.add(target);
+   }
+   break;
+ }
+ return [...result];
+}
+
 export default function Game(p:Props){
  const {t}=useI18n();
  const colorLabel=(color:Color):string=>t(`color.${color}`);
@@ -44,7 +122,21 @@ export default function Game(p:Props){
  if(!longPressRef.current)longPressRef.current=createLongPressTracker((type)=>setCodexInitial(codexPieceId(type)));
  useEffect(()=>()=>longPressRef.current?.cancel(),[]);
  const {game,pending,move,selected,targeting}=p; const cosmetic=p.cosmetics??DEFAULT_GAME_COSMETICS; const bot=p.bot??null; const online=p.online??null; const locked=!!bot&&(bot.thinking||game.turn!=='white')||!!online&&game.turn!==online.myColor; const botName=bot?t(`bot.${bot.level}.name`):t('color.black'); const preview=previewCasts(game,pending); const working='state' in preview?preview.state:game;
- const casts=listCasts(game,pending);const moves=listMoves(game,pending);const piece=working.pieces.find(x=>x.id===selected);const ability=piece?def(piece.type)?.abilities[0]:undefined; const abilityCasts=casts.filter(c=>c.pieceId===selected); const frozen=piece&&(working.frozenThisTurn.includes(piece.id)||piece.frozen>0);const cooldown=piece&&ability?(piece.cooldowns[ability.id]??0):0;
+ const casts=listCasts(game,pending);const moves=listMoves(game,pending);const piece=working.pieces.find(x=>x.id===selected);const ability=piece?def(piece.type)?.abilities[0]:undefined;const encyclopediaAbility=piece?getEntry(piece.type)?.ability:null;
+ const abilityCasts=casts.filter(c=>c.pieceId===selected&&c.abilityId===ability?.id);const frozen=piece&&(working.frozenThisTurn.includes(piece.id)||piece.frozen>0);const cooldown=piece&&ability?(piece.cooldowns[ability.id]??0):0;
+ const canHighlightAbilityRange=!!piece&&!!ability&&!!encyclopediaAbility&&working.mana[game.turn]>=encyclopediaAbility.manaCost&&cooldown===0;
+ const abilityRange=new Set(canHighlightAbilityRange&&piece&&ability&&encyclopediaAbility?abilityRangeSquares(piece.square,ability,encyclopediaAbility.range):[]);
+ const abilityTargets=new Set<string>(abilityCasts.flatMap(c=>c.abilityId===ability?.id&&c.target?[c.target]:[]));
+ if(canHighlightAbilityRange&&piece&&ability?.target==='breath'){
+  const piecesAtSquare=new Map(working.pieces.map(candidate=>[candidate.square,candidate]));
+  for(const cast of abilityCasts){
+   if(cast.abilityId!==ability.id||!cast.direction)continue;
+   for(const square of breathRangeFrom(piece.square,cast.direction)){
+    const target=piecesAtSquare.get(square);
+    if(target&&target.color!==piece.color)abilityTargets.add(square);
+   }
+  }
+ }
  const lastMove=[...p.lastEvents].reverse().find(e=>e.type==='move');const check=isInCheck(working,working.turn,defaultCatalog);
  const onlineLabel=(online?online.opponentName:t('game.enemy')).toUpperCase();
  function clickSquare(sq:string){
@@ -65,7 +157,7 @@ export default function Game(p:Props){
  }
  const directionLabels:Record<Direction,string>={N:t('game.directionN'),E:t('game.directionE'),S:t('game.directionS'),W:t('game.directionW')};
  return <main className="game-page page">{bot?.thinking&&<div className="bot-thinking" role="status" aria-live="polite"><span className="spinner" aria-hidden="true"/><span>Бот думает…</span></div>}<div className="game-heading"><div><div className="eyebrow">{t('game.fieldOfBattle')} <span className="slash">/</span> {t('game.turn',{n:game.totalHalfmoves+1})}</div><h1>{t('game.headline1')} <em>{t('game.headline2')}</em></h1></div><div className="game-heading-actions"><button type="button" className="codex-icon-btn" data-testid="game-codex-open" aria-label={t('codex.title')} title={t('codex.title')} onClick={()=>setCodexInitial(null)}><BookIcon size={15}/></button>{online?.rated&&<LeagueBadge league={online.rated.opponentLeague} rating={online.rated.opponentRating}/>} {online?.rated&&<LeagueBadge league={online.rated.myLeague} rating={online.rated.myRating}/>} {online&&<span className={`conn-dot ${online.connection}`} title={online.connection==='green'?t('game.connectionGood'):online.connection==='yellow'?t('game.connectionUnstable'):t('game.connectionLost')} aria-label={t('game.connection',{status:online.connection})}/>} {online&&online.drawIncoming&&<button className="text-button" onClick={online.onDrawOffer}>{t('game.acceptDraw')}</button>}{online&&online.drawOutgoing&&<span className="ability-hint" style={{marginLeft:8}}>{t('game.drawOffered')}</span>}{bot&&<button className="text-button danger" onClick={bot.onResign}>{t('game.resign')}</button>}{online?.rated&&game.status==='ongoing'&&<button className="text-button danger" onClick={()=>setConfirmResign(true)}>{t('game.resign')}</button>}{!p.hideExit&&<button className="text-button" onClick={p.exit}>{p.exitLabel??t('game.exit')}</button>}</div></div><div className="game-layout"><section className="game-board-area"><div className="player-line"><div className="player-name"><span className="avatar black">✳</span><span><small>{bot?t('game.botLabel',{level:botName.toUpperCase()}):online?online.opponentConnected?t('game.opponent'):t('game.opponentDisconnected'):t('game.enemy')}</small><strong>{botName||onlineLabel}</strong></span></div><Mana game={working} color="black" amount={working.mana.black}/></div>
- <div className={`board-wrap game-wrap${locked?' board-locked':''}`} data-tutorial="board"><button type="button" className={`codex-inspect-toggle${inspectMode?' active':''}`} data-testid="game-inspect-toggle" aria-pressed={inspectMode} aria-label={t('codex.inspect')} title={`${t('codex.inspect')} · ${t('codex.board_hint')}`} onClick={()=>setInspectMode(v=>!v)}>?</button><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div><div className={`board game-board effect-${cosmetic.effect}${inspectMode?' inspect-mode':''}`} style={cosmetic.board?{'--board-light':cosmetic.board.light,'--board-dark':cosmetic.board.dark,'--board-accent':cosmetic.board.accent,'--board-border':cosmetic.board.border} as React.CSSProperties:undefined}>{squares.map((sq,i)=>{const occupant=working.pieces.find(x=>x.square===sq);const legal=targeting?abilityCasts.some(c=>c.target===sq):moves.some(m=>m.pieceId===selected&&m.to===sq);const isLast=lastMove?.type==='move'&&(lastMove.from===sq||lastMove.to===sq);const broken=p.lastEvents.some(e=>e.type==='shieldBreak'&&p.previous?.pieces.find(x=>x.id===e.pieceId)?.square===sq);const captured=p.lastEvents.some(e=>e.type==='capture'&&p.previous?.pieces.find(x=>x.id===e.pieceId)?.square===sq);const casted=p.lastEvents.some(e=>e.type==='cast'&&e.pieceId===occupant?.id);const moving=lastMove?.type==='move'&&lastMove.to===sq&&lastMove.from!==lastMove.to&&occupant?.id===lastMove.pieceId;const dx=moving&&lastMove?.type==='move'?lastMove.from.charCodeAt(0)-lastMove.to.charCodeAt(0):0;const dy=moving&&lastMove?.type==='move'?Number(lastMove.to[1])-Number(lastMove.from[1]):0;const commanderCheck=occupant?.type==='commander'&&occupant.color===working.turn&&check;return <button key={`${sq}-${game.totalHalfmoves}`} data-square={sq} aria-disabled={locked||undefined} aria-label={t('game.squareAria',{square:sq,piece:occupant?`${colorLabel(occupant.color)} ${pieceLabel(occupant.type)}`:'',available:legal?t('game.available'):''})} className={`square ${(Math.floor(i/8)+i%8)%2?'dark':'light'} ${selected===occupant?.id?'selected':''} ${isLast?'last-square':''} ${commanderCheck?'in-check':''} ${move?.to===sq?'move-chosen':''}`} onClick={()=>handleSquareClick(sq,occupant?.type)} onPointerDown={e=>longPressRef.current?.start({square:sq,pieceType:occupant?.type,pointerType:e.pointerType,point:{x:e.clientX,y:e.clientY}})} onPointerMove={e=>longPressRef.current?.move({x:e.clientX,y:e.clientY})} onPointerUp={()=>longPressRef.current?.cancel()} onPointerCancel={()=>longPressRef.current?.cancel()} onPointerLeave={()=>longPressRef.current?.cancel()} onContextMenu={e=>{e.preventDefault();longPressRef.current?.cancel();if(occupant)setCodexInitial(codexPieceId(occupant.type));}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();drop(sq,e.dataTransfer.getData('text/plain'))}}>{occupant&&<span draggable={!inspectMode&&!locked&&occupant.color===game.turn} onDragStart={e=>e.dataTransfer.setData('text/plain',occupant.id)}><span className={`${moving?'piece-moving':''} ${casted?'piece-cast':''}`} style={{'--dx':dx,'--dy':dy} as React.CSSProperties}><Glyph type={occupant.type} color={occupant.color} skin={cosmetic.figures}/></span>{occupant.shield&&<span className="shield-icon">⬡</span>}{(occupant.frozen>0||working.frozenThisTurn.includes(occupant.id))&&<span className="frost">❄</span>}</span>}{broken&&<span className="shield-flash">⬡</span>}{captured&&(cosmetic.effect==='flash'?<span className="fx-flash"/>:cosmetic.effect==='wave'?<span className="fx-wave"/>:<span className="particles">✦</span>)}{legal&&<span className={targeting?'cast-target':occupant?(occupant.shield?'shield-target':'capture-target'):'move-dot'}>{!targeting&&occupant?.shield?'⬡':''}</span>}</button>})}</div><div className="file-labels">{'abcdefgh'.split('').map(c=><span key={c}>{c}</span>)}</div></div>
+ <div className={`board-wrap game-wrap${locked?' board-locked':''}`} data-tutorial="board"><button type="button" className={`codex-inspect-toggle${inspectMode?' active':''}`} data-testid="game-inspect-toggle" aria-pressed={inspectMode} aria-label={t('codex.inspect')} title={`${t('codex.inspect')} · ${t('codex.board_hint')}`} onClick={()=>setInspectMode(v=>!v)}>?</button><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div><div className={`board game-board effect-${cosmetic.effect}${inspectMode?' inspect-mode':''}`} style={cosmetic.board?{'--board-light':cosmetic.board.light,'--board-dark':cosmetic.board.dark,'--board-accent':cosmetic.board.accent,'--board-border':cosmetic.board.border} as React.CSSProperties:undefined}>{squares.map((sq,i)=>{const occupant=working.pieces.find(x=>x.square===sq);const inAbilityRange=abilityRange.has(sq);const abilityRangeClass=inAbilityRange?(occupant&&abilityTargets.has(sq)?'ability-range-valid':!occupant?'ability-range-empty':''):'';const legal=targeting?abilityCasts.some(c=>c.target===sq):moves.some(m=>m.pieceId===selected&&m.to===sq);const isLast=lastMove?.type==='move'&&(lastMove.from===sq||lastMove.to===sq);const broken=p.lastEvents.some(e=>e.type==='shieldBreak'&&p.previous?.pieces.find(x=>x.id===e.pieceId)?.square===sq);const captured=p.lastEvents.some(e=>e.type==='capture'&&p.previous?.pieces.find(x=>x.id===e.pieceId)?.square===sq);const casted=p.lastEvents.some(e=>e.type==='cast'&&e.pieceId===occupant?.id);const moving=lastMove?.type==='move'&&lastMove.to===sq&&lastMove.from!==lastMove.to&&occupant?.id===lastMove.pieceId;const dx=moving&&lastMove?.type==='move'?lastMove.from.charCodeAt(0)-lastMove.to.charCodeAt(0):0;const dy=moving&&lastMove?.type==='move'?Number(lastMove.to[1])-Number(lastMove.from[1]):0;const commanderCheck=occupant?.type==='commander'&&occupant.color===working.turn&&check;return <button key={`${sq}-${game.totalHalfmoves}`} data-square={sq} aria-disabled={locked||undefined} aria-label={t('game.squareAria',{square:sq,piece:occupant?`${colorLabel(occupant.color)} ${pieceLabel(occupant.type)}`:'',available:legal?t('game.available'):''})} className={`square ${(Math.floor(i/8)+i%8)%2?'dark':'light'} ${selected===occupant?.id?'selected':''} ${isLast?'last-square':''} ${commanderCheck?'in-check':''} ${move?.to===sq?'move-chosen':''} ${abilityRangeClass}`} onClick={()=>handleSquareClick(sq,occupant?.type)} onPointerDown={e=>longPressRef.current?.start({square:sq,pieceType:occupant?.type,pointerType:e.pointerType,point:{x:e.clientX,y:e.clientY}})} onPointerMove={e=>longPressRef.current?.move({x:e.clientX,y:e.clientY})} onPointerUp={()=>longPressRef.current?.cancel()} onPointerCancel={()=>longPressRef.current?.cancel()} onPointerLeave={()=>longPressRef.current?.cancel()} onContextMenu={e=>{e.preventDefault();longPressRef.current?.cancel();if(occupant)setCodexInitial(codexPieceId(occupant.type));}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();drop(sq,e.dataTransfer.getData('text/plain'))}}>{occupant&&<span draggable={!inspectMode&&!locked&&occupant.color===game.turn} onDragStart={e=>e.dataTransfer.setData('text/plain',occupant.id)}><span className={`${moving?'piece-moving':''} ${casted?'piece-cast':''}`} style={{'--dx':dx,'--dy':dy} as React.CSSProperties}><Glyph type={occupant.type} color={occupant.color} skin={cosmetic.figures}/></span>{occupant.shield&&<span className="shield-icon">⬡</span>}{(occupant.frozen>0||working.frozenThisTurn.includes(occupant.id))&&<span className="frost">❄</span>}</span>}{broken&&<span className="shield-flash">⬡</span>}{captured&&(cosmetic.effect==='flash'?<span className="fx-flash"/>:cosmetic.effect==='wave'?<span className="fx-wave"/>:<span className="particles">✦</span>)}{legal&&<span className={targeting?'cast-target':occupant?(occupant.shield?'shield-target':'capture-target'):'move-dot'}>{!targeting&&occupant?.shield?'⬡':''}</span>}</button>})}</div><div className="file-labels">{'abcdefgh'.split('').map(c=><span key={c}>{c}</span>)}</div></div>
  {inspectMode&&<p className="codex-inspect-banner" role="status">{t('codex.inspect_on')}</p>}
  <div className="player-line bottom-player"><div className="player-name"><span className="avatar white">✳</span><span><small>{t('game.myArmy')}</small><strong>{colorLabel(online&&online.myColor==='black'?'black':'white')}</strong></span></div><Mana game={working} color={online&&online.myColor==='black'?'black':'white'} amount={working.mana[online?online.myColor:'white']}/></div></section>
  <aside className="game-aside"><div className="turn-card"><div className="eyebrow muted">{t('game.currentTurn')}</div><h2><span className={`side-dot ${game.turn}`}/>{colorLabel(game.turn)}</h2><p>{bot&&locked?t('game.turnBotThinking'):online&&locked?t('game.turnOpponentThinking'):check?t('game.turnInCheck'):t('game.turnHint')}</p><div className="turn-meta"><span>{t('game.casts')} <b>{pending.length}/2</b></span><span>{t('game.turn',{n:game.totalHalfmoves+1})}</span></div></div>

@@ -1325,3 +1325,42 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
     opacity: 1;
   }
 }
+
+/* Подсветка полной геометрии способности: валидные цели ярче пустых клеток. */
+.game-board .square.ability-range-valid {
+  background-image: linear-gradient(rgba(128, 0, 128, 0.7), rgba(128, 0, 128, 0.7));
+  box-shadow: inset 0 0 0 2px rgba(240, 218, 255, 0.95);
+}
+.game-board .square.ability-range-empty {
+  background-image: linear-gradient(rgba(154, 88, 190, 0.34), rgba(154, 88, 190, 0.34));
+  box-shadow: inset 0 0 0 1px rgba(220, 187, 240, 0.45);
+}
+.game-board .square.selected.ability-range-valid {
+  box-shadow: inset 0 0 0 2px #f3bf6a, inset 0 0 0 4px rgba(240, 218, 255, 0.95);
+}
+.game-board .square.move-chosen.ability-range-valid {
+  box-shadow: inset 0 0 0 3px #dcb16e, inset 0 0 0 5px rgba(240, 218, 255, 0.95);
+}
+@media (max-width: 599px) {
+  .game-board .square.ability-range-valid {
+    background-image: linear-gradient(rgba(128, 0, 128, 0.78), rgba(128, 0, 128, 0.78));
+    box-shadow: inset 0 0 0 1px rgba(248, 232, 255, 0.95);
+  }
+  .game-board .square.ability-range-empty {
+    background-image: linear-gradient(rgba(154, 88, 190, 0.44), rgba(154, 88, 190, 0.44));
+    box-shadow: inset 0 0 0 1px rgba(220, 187, 240, 0.65);
+  }
+  .game-board .square.selected.ability-range-valid {
+    box-shadow: inset 0 0 0 1px #f3bf6a, inset 0 0 0 3px rgba(248, 232, 255, 0.95);
+  }
+  .game-board .square.move-chosen.ability-range-valid {
+    box-shadow: inset 0 0 0 2px #dcb16e, inset 0 0 0 4px rgba(248, 232, 255, 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-board .square.ability-range-valid,
+  .game-board .square.ability-range-empty {
+    animation: none !important;
+    transition: none !important;
+  }
+}
