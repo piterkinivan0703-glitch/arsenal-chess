@@ -5,7 +5,14 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Builder from "./Builder";
 import { makePreset } from "./data";
-import { getStandardArmy, loadPresets, savePresets, createPreset, STANDARD_PRESET_ID } from "./armyPresetsStore";
+import {
+  MAX_PRESETS,
+  STANDARD_PRESET_ID,
+  createPreset,
+  getStandardArmy,
+  loadPresets,
+  savePresets,
+} from "./armyPresetsStore";
 import type { ArmyPreset } from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
@@ -189,15 +196,15 @@ describe("Builder: пресеты армий", () => {
     expect(started).toBe(1);
   });
 
-  it("«Сохранить как новый» недоступно при 10 пресетах", () => {
+  it("«Сохранить как новый» недоступно при лимите пресетов (15)", () => {
     const list = [getStandardArmy()];
-    for (let i = 1; i < 10; i += 1) {
+    for (let i = 1; i < MAX_PRESETS; i += 1) {
       list.push(createPreset(`Армия ${i}`, [{ id: "commander", position: "e1" }]));
     }
     savePresets(list);
     const el = mountBuilder(makeHarness(), { onCreatePreset: noop });
     expect(el.querySelector('[data-testid="builder-save-new"]')).toBeNull();
-    expect(text(el)).toContain("Достигнут лимит (10)");
+    expect(text(el)).toContain(`Достигнут лимит (${MAX_PRESETS})`);
   });
 
   it("пустая армия: emptyArmy очищает сторону", () => {
@@ -240,6 +247,64 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
     const pill = el.querySelector('[data-testid="builder-mode-limit"]');
     expect(pill).not.toBeNull();
     expect(pill!.textContent).toContain("Лимит: 16/36");
+  });
+
+  it("в шапке показывает класс армии: «Средняя армия (30/36)»", () => {
+    // База 16 + дракон 8 + маг льда 5 + пешка 1 = 30 при лимите 36.
+    const h = harnessWith([...base, { type: "dragon", square: "h1" }, { type: "iceMage", square: "h2" }, { type: "pawn", square: "c1" }]);
+    const el = mountBuilder(h, { weightLimit: 36 });
+    const pill = el.querySelector('[data-testid="builder-army-class"]')!;
+    expect(pill.textContent).toContain("Средняя армия (30/36)");
+    expect(pill.getAttribute("data-weight-class")).toBe("medium");
+    expect(pill.className).toContain("medium");
+  });
+
+  it("класс «Лёгкая армия» при лимите 24", () => {
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { weightLimit: 24 });
+    const pill = el.querySelector('[data-testid="builder-army-class"]')!;
+    expect(pill.textContent).toContain("Лёгкая армия (16/24)");
+    expect(pill.getAttribute("data-weight-class")).toBe("light");
+  });
+
+  it("класс «Тяжёлая армия» при лимите 50", () => {
+    const h = harnessWith([...base]);
+    const el = mountBuilder(h, { weightLimit: 50 });
+    const pill = el.querySelector('[data-testid="builder-army-class"]')!;
+    expect(pill.textContent).toContain("Тяжёлая армия (16/50)");
+    expect(pill.getAttribute("data-weight-class")).toBe("heavy");
+  });
+
+  it("сохранение автоматически записывает weightClass по лимиту режима", () => {
+    const custom = createPreset("Моя", [{ id: "commander", position: "e1" }], { weightLimit: 24 });
+    savePresets([getStandardArmy(), custom]);
+    const h = harnessWith([...base]);
+    // Сохраняем под лимитом 36 → класс medium.
+    const el = mountBuilder(h, { weightLimit: 36, presetId: custom.id, onSavePreset: noop });
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-preset"]')!.click());
+    const stored = loadPresets().find((preset) => preset.id === custom.id)!;
+    expect(stored.weightLimit).toBe(36);
+    expect(stored.weightClass).toBe("medium");
+  });
+
+  it("«Сохранить как новый» с onCreatePreset не искажает класс в Builder", () => {
+    savePresets([getStandardArmy()]);
+    const h = harnessWith([...base]);
+    const created: string[] = [];
+    // Внешний обработчик (App) сам пишет пресет через стор.
+    const el = mountBuilder(h, {
+      weightLimit: 50,
+      onCreatePreset: (_pieces: unknown, name: string) => created.push(name),
+    });
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-new"]')!.click());
+    const input = el.querySelector<HTMLInputElement>('[data-testid="builder-new-preset-name"]')!;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(input, "Новая тяжёлая");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-new-preset-confirm"]')!.click());
+    expect(created).toEqual(["Новая тяжёлая"]);
   });
 
   it("без перевеса кнопки сохранения активны", () => {

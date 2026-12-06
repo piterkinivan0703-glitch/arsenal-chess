@@ -2,7 +2,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { appReducer, initialAppState } from "./App";
 import { setLanguage } from "./i18n";
-import { STANDARD_PRESET_ID, createPreset, getStandardArmy, loadPresets, savePresets } from "./armyPresetsStore";
+import {
+  MAX_PRESETS,
+  STANDARD_PRESET_ID,
+  createPreset,
+  getStandardArmy,
+  loadPresets,
+  savePresets,
+} from "./armyPresetsStore";
 
 /**
  * Редьюсер App: выбор пресета, открытие Builder с колодой, «создать новую»
@@ -170,14 +177,14 @@ describe("App: сохранение армии из Builder (баг «нельз
     expect(state.screen).toBe("presets");
   });
 
-  it("11-й пресет не создаётся: показывается лимит", () => {
+  it("пресет сверх лимита не создаётся: показывается лимит", () => {
     const list = [getStandardArmy()];
-    for (let i = 1; i < 10; i += 1) list.push(createPreset(`A${i}`, []));
+    for (let i = 1; i < MAX_PRESETS; i += 1) list.push(createPreset(`A${i}`, []));
     savePresets(list);
     const state = appReducer(initialAppState, { type: "createPresetPieces", pieces: [], name: "Лишняя" });
-    expect(loadPresets()).toHaveLength(10);
+    expect(loadPresets()).toHaveLength(MAX_PRESETS);
     expect(loadPresets().some((preset) => preset.name === "Лишняя")).toBe(false);
-    expect(state.toast).toContain("Достигнут лимит (10)");
+    expect(state.toast).toContain(`Достигнут лимит (${MAX_PRESETS})`);
   });
 
   it("армия не теряется: после сохранения и выхода в меню пресет на месте", () => {
@@ -202,5 +209,54 @@ describe("App: сохранение армии из Builder (баг «нельз
     // Явный старт — только через отдельное действие.
     state = appReducer(state, { type: "screen", value: "builder" });
     expect(state.game).toBeNull();
+  });
+
+  it("поток бота: режим → сложность → армия → партия", () => {
+    savePresets([getStandardArmy()]);
+    // Шаг 2: сложность выбрана — открывается «Мои армии», партия не начата.
+    let state = appReducer(initialAppState, {
+      type: "botLevelChosen",
+      level: "tactician",
+      weightLimit: 36,
+    });
+    expect(state.screen).toBe("presets");
+    expect(state.modeWeightLimit).toBe(36);
+    expect(state.pendingBotLevel).toBe("tactician");
+    expect(state.game).toBeNull();
+    // Шаг 3: выбор армии → партия с ботом и выбранной сложностью.
+    state = appReducer(state, { type: "selectPreset", id: STANDARD_PRESET_ID });
+    state = appReducer(state, { type: "botStart", level: state.pendingBotLevel! });
+    expect(state.screen).toBe("game");
+    expect(state.mode).toBe("bot");
+    expect(state.botLevel).toBe("tactician");
+    expect(state.limit).toBe(36);
+    expect(state.pendingBotLevel).toBeNull();
+  });
+
+  it("уход с экрана армий отменяет отложенный старт бота", () => {
+    savePresets([getStandardArmy()]);
+    let state = appReducer(initialAppState, {
+      type: "botLevelChosen",
+      level: "novice",
+      weightLimit: 24,
+    });
+    expect(state.pendingBotLevel).toBe("novice");
+    // «← В меню» → отложенный старт сбрасывается, игра не начинается.
+    state = appReducer(state, { type: "screen", value: "menu" });
+    expect(state.pendingBotLevel).toBeNull();
+    expect(state.screen).toBe("menu");
+    expect(state.game).toBeNull();
+  });
+
+  it("botStart использует лимит выбранного режима (24/36/50)", () => {
+    savePresets([getStandardArmy()]);
+    for (const limit of [24, 36, 50]) {
+      const state = appReducer(
+        { ...initialAppState, modeWeightLimit: limit },
+        { type: "botStart", level: "novice" },
+      );
+      expect(state.limit).toBe(limit);
+      expect(state.screen).toBe("game");
+    }
   });
 });

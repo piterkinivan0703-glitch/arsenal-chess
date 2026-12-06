@@ -10,10 +10,13 @@ import {
   type ArmyPreset,
   deletePreset,
   getDefaultPreset,
+  getWeightClassLabel,
   loadPresets,
   normalizeName,
+  recommendedWeightRange,
   setSelectedPresetId,
   updatePreset,
+  weightClassOf,
 } from "./armyPresetsStore";
 
 /**
@@ -21,6 +24,9 @@ import {
  * удаление и запуск Builder. Стандартную армию нельзя удалить, а её
  * редактирование создаёт копию.
  */
+
+/** Подписи классов армий берутся из языка интерфейса. */
+const CLASS_LABEL_LANG: Record<string, "ru" | "en"> = { ru: "ru", en: "en" };
 
 export interface ArmyPresetsProps {
   /** Текущий выбранный пресет (для бейджа «Выбрана»). */
@@ -36,10 +42,20 @@ export interface ArmyPresetsProps {
   /** Весовая база для подписи «26/50» (вес по каталогу не зависит от лимита). */
   weightLimit?: number;
   /**
-   * Лимит веса выбранного режима (24/30/40/50). Включает рекомендации:
+   * Лимит веса выбранного режима (24/36/50). Включает рекомендации:
    * бейдж «Рекомендуется», сортировку, фильтр и блокировку тяжёлых армий.
    */
   recommendedWeightLimit?: number;
+  /**
+   * Диапазон рекомендуемого веса для режима: 24 → 1–24, 36 → 25–36,
+   * 50 → 37–50. Если не задан, выводится из `recommendedWeightLimit`.
+   */
+  recommendedWeightRange?: { min: number; max: number };
+}
+
+/** Диапазон рекомендуемого веса по лимиту режима (экспорт для App/тестов). */
+export function recommendedRangeForLimit(limit: number): { min: number; max: number } {
+  return recommendedWeightRange(limit);
 }
 
 const weightOf = (type: string): number =>
@@ -149,6 +165,7 @@ export function PresetCard({
   side = "white",
   weightLimit = 50,
   recommendedWeightLimit,
+  recommendedWeightRange: rangeProp,
   onSelect,
   onEdit,
   onDelete,
@@ -160,29 +177,48 @@ export function PresetCard({
   weightLimit?: number;
   /** Лимит режима: пресеты с этим weightLimit помечаются «Рекомендуется». */
   recommendedWeightLimit?: number;
+  /** Диапазон рекомендуемого веса режима (иначе выводится из лимита). */
+  recommendedWeightRange?: { min: number; max: number };
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onRename: (name: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const weight = presetWeight(preset);
   const count = preset.pieces.length;
   const piecesLabel =
     count === 1 ? t("army_presets.pieces_one", { count }) : t("army_presets.pieces", { count });
-  // Рекомендация и «слишком тяжёлая» — только когда экран открыт под режим.
-  const recommended = recommendedWeightLimit !== undefined && preset.weightLimit === recommendedWeightLimit;
-  const tooHeavy = recommendedWeightLimit !== undefined && preset.weightLimit > recommendedWeightLimit;
+  /*
+   * Классификация под режим (только когда экран открыт под лимит):
+   * — «Рекомендуется»: вес армии внутри рекомендуемого диапазона режима;
+   * — «Подходит»: тяжелее рекомендуемого, но не выше лимита режима;
+   * — «Слишком тяжёлая»: вес армии больше лимита режима → блокировка.
+   * Класс армии (лёгкая/средняя/тяжёлая) считается по лимиту пресета.
+   */
+  const range = rangeProp ?? (recommendedWeightLimit !== undefined ? recommendedRangeForLimit(recommendedWeightLimit) : null);
+  const hasMode = recommendedWeightLimit !== undefined;
+  // Перевес: пресет собран под более тяжёлый режим или армия тяжелее лимита.
+  const tooHeavy =
+    hasMode && (preset.weightLimit > recommendedWeightLimit || weight > recommendedWeightLimit);
+  // «Рекомендуется»: вес армии попадает в диапазон режима (24 → 1–24, 36 → 25–36, 50 → 37–50).
+  const recommended =
+    hasMode && !tooHeavy && range !== null && weight >= range.min && weight <= range.max;
+  // «Подходит»: в пределах лимита, но вне рекомендуемого диапазона.
+  const suitable = hasMode && !recommended && !tooHeavy;
+  const weightClass = preset.weightClass ?? weightClassOf(preset.weightLimit);
 
   return (
     <article
       className={`preset-card${selected ? " selected" : ""}${preset.isDefault ? " standard" : ""}${
         recommended ? " recommended" : ""
-      }${tooHeavy ? " too-heavy" : ""}`}
+      }${suitable ? " suitable" : ""}${tooHeavy ? " too-heavy" : ""}`}
       data-testid="army-preset-card"
       data-preset-id={preset.id}
       data-recommended={recommended ? "true" : undefined}
+      data-suitable={suitable ? "true" : undefined}
       data-too-heavy={tooHeavy ? "true" : undefined}
+      data-weight-class={weightClass}
       aria-label={`${preset.name}${preset.isDefault ? ` · ${t("army_presets.standard")}` : ""}`}
     >
       <header className="preset-card-head">
@@ -197,6 +233,19 @@ export function PresetCard({
               {t("army_presets.recommended")}
             </span>
           )}
+          {suitable && (
+            <span className="preset-badge suitable" data-testid="preset-suitable-badge">
+              {t("army_presets.suitable")}
+            </span>
+          )}
+          <span
+            className={`preset-badge weight-class ${weightClass}`}
+            data-testid="preset-class-badge"
+            data-weight-class={weightClass}
+            title={t("army_presets.classBadge", { label: getWeightClassLabel(weightClass, lang) })}
+          >
+            {getWeightClassLabel(weightClass, lang)}
+          </span>
           {preset.isDefault && <span className="preset-badge standard">{t("army_presets.standard")}</span>}
           {selected && <span className="preset-badge selected">{t("army_presets.selectedBadge")}</span>}
         </span>
@@ -226,6 +275,12 @@ export function PresetCard({
           </div>
         )}
       </dl>
+
+      {hasMode && range && (
+        <p className="preset-range-note" data-testid="preset-recommended-range">
+          {t("army_presets.recommendedRange", { min: range.min, max: range.max })}
+        </p>
+      )}
 
       {tooHeavy && (
         <p className="preset-warning" role="alert" data-testid="preset-too-heavy">
@@ -271,6 +326,7 @@ export default function ArmyPresets({
   side = "white",
   weightLimit = 50,
   recommendedWeightLimit,
+  recommendedWeightRange: rangeProp,
 }: ArmyPresetsProps) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<string | null>(selectedPresetId);
@@ -287,23 +343,39 @@ export default function ArmyPresets({
   const atLimit = presets.length >= MAX_PRESETS;
   const chosenId = selected ?? getDefaultPreset(presets).id;
 
+  const hasMode = recommendedWeightLimit !== undefined;
+  /** Рекомендуемый диапазон веса режима (24 → 1–24, 36 → 25–36, 50 → 37–50). */
+  const range = rangeProp ?? (hasMode ? recommendedRangeForLimit(recommendedWeightLimit) : null);
+
   /** Пресет тяжелее лимита режима — выбирать нельзя. */
   const isTooHeavy = (preset: ArmyPreset): boolean =>
-    recommendedWeightLimit !== undefined && preset.weightLimit > recommendedWeightLimit;
+    hasMode &&
+    (preset.weightLimit > recommendedWeightLimit || presetWeight(preset) > recommendedWeightLimit);
 
-  /** Подходит ли пресет под лимит режима. */
-  const isMatching = (preset: ArmyPreset): boolean =>
-    recommendedWeightLimit !== undefined && preset.weightLimit === recommendedWeightLimit;
+  /** Вес армии попадает в рекомендуемый диапазон режима. */
+  const isRecommended = (preset: ArmyPreset): boolean =>
+    hasMode &&
+    !isTooHeavy(preset) &&
+    range !== null &&
+    presetWeight(preset) >= range.min &&
+    presetWeight(preset) <= range.max;
 
-  // Сортировка: сначала подходящие под режим, затем остальные (стабильная).
-  const sortedPresets = recommendedWeightLimit === undefined
-    ? presets
-    : [...presets].sort((a, b) => Number(isMatching(b)) - Number(isMatching(a)));
-  // Фильтр «только подходящие».
+  /** Подходит, но не идеален: не тяжелее лимита, но вне рекомендуемого диапазона. */
+  const isSuitable = (preset: ArmyPreset): boolean =>
+    hasMode && !isRecommended(preset) && !isTooHeavy(preset);
+
+  /**
+   * Сортировка: рекомендуемые → подходящие → тяжёлые (disabled).
+   * Внутри групп — стабильный порядок исходного списка.
+   */
+  const rank = (preset: ArmyPreset): number =>
+    isTooHeavy(preset) ? 2 : isRecommended(preset) ? 0 : 1;
+  const sortedPresets = hasMode
+    ? [...presets].sort((a, b) => rank(a) - rank(b))
+    : presets;
+  // Фильтр «только подходящие»: рекомендуемые + подходящие, без тяжёлых.
   const visiblePresets =
-    recommendedWeightLimit !== undefined && onlyMatching
-      ? sortedPresets.filter((preset) => preset.weightLimit === recommendedWeightLimit)
-      : sortedPresets;
+    hasMode && onlyMatching ? sortedPresets.filter((preset) => !isTooHeavy(preset)) : sortedPresets;
 
   const handleSelect = (preset: ArmyPreset): void => {
     if (isTooHeavy(preset)) {
@@ -350,6 +422,7 @@ export default function ArmyPresets({
       updatedAt: Date.now(),
       isDefault: false,
       weightLimit: weightLimit ?? DEFAULT_WEIGHT_LIMIT,
+      weightClass: weightClassOf(weightLimit ?? DEFAULT_WEIGHT_LIMIT),
     });
   };
 
@@ -408,7 +481,7 @@ export default function ArmyPresets({
         <section className="army-presets-grid" aria-label={t("army_presets.title")}>
           {visiblePresets.length === 0 && (
             <p className="army-presets-empty" data-testid="army-presets-filtered-empty">
-              {t("army_presets.noMatching")}
+              {t("army_presets.noMatching", { limit: recommendedWeightLimit })}
             </p>
           )}
           {visiblePresets.map((preset) => (
@@ -418,6 +491,7 @@ export default function ArmyPresets({
               side={side}
               weightLimit={weightLimit}
               recommendedWeightLimit={recommendedWeightLimit}
+              recommendedWeightRange={range ?? undefined}
               selected={preset.id === chosenId}
               onSelect={() => handleSelect(preset)}
               onEdit={() => handleEdit(preset)}
@@ -469,6 +543,7 @@ export function PresetPicker({
   side = "white",
   weightLimit = 50,
   recommendedWeightLimit,
+  recommendedWeightRange: rangeProp,
   title,
   hint,
   locked = false,
@@ -485,6 +560,8 @@ export function PresetPicker({
   weightLimit?: number;
   /** Лимит режима: подходящие пресеты получают бейдж «Рекомендуется». */
   recommendedWeightLimit?: number;
+  /** Диапазон рекомендуемого веса режима (иначе выводится из лимита). */
+  recommendedWeightRange?: { min: number; max: number };
   title?: string;
   hint?: string;
   locked?: boolean;
@@ -495,7 +572,8 @@ export function PresetPicker({
   playWithLastLabel?: string;
   onPlayWithLast?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const range = rangeProp ?? (recommendedWeightLimit !== undefined ? recommendedRangeForLimit(recommendedWeightLimit) : null);
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={title ?? t("army_presets.chooseArmy")}>
       <div className="modal preset-picker-modal">
@@ -507,20 +585,25 @@ export function PresetPicker({
         <div className="preset-picker-list">
           {presets.map((preset) => {
             const weight = presetWeight(preset);
+            const hasMode = recommendedWeightLimit !== undefined;
+            const tooHeavy = hasMode && (preset.weightLimit > recommendedWeightLimit || weight > recommendedWeightLimit);
             const recommended =
-              recommendedWeightLimit !== undefined && preset.weightLimit === recommendedWeightLimit;
-            const tooHeavy = recommendedWeightLimit !== undefined && preset.weightLimit > recommendedWeightLimit;
+              hasMode && !tooHeavy && range !== null && weight >= range.min && weight <= range.max;
+            const suitable = hasMode && !recommended && !tooHeavy;
+            const weightClass = preset.weightClass ?? weightClassOf(preset.weightLimit);
             return (
               <button
                 key={preset.id}
                 type="button"
                 className={`preset-picker-card${preset.id === selectedPresetId ? " active" : ""}${
                   recommended ? " recommended" : ""
-                }${tooHeavy ? " too-heavy" : ""}`}
+                }${suitable ? " suitable" : ""}${tooHeavy ? " too-heavy" : ""}`}
                 data-testid="preset-picker-card"
                 data-preset-id={preset.id}
                 data-recommended={recommended ? "true" : undefined}
+                data-suitable={suitable ? "true" : undefined}
                 data-too-heavy={tooHeavy ? "true" : undefined}
+                data-weight-class={weightClass}
                 disabled={locked || tooHeavy}
                 title={tooHeavy ? t("army_presets.tooHeavyBlocked") : undefined}
                 onClick={() => onPick(preset)}
@@ -531,6 +614,12 @@ export function PresetPicker({
                     {recommended && (
                       <span className="preset-badge recommended">{t("army_presets.recommended")}</span>
                     )}
+                    {suitable && (
+                      <span className="preset-badge suitable">{t("army_presets.suitable")}</span>
+                    )}
+                    <span className={`preset-badge weight-class ${weightClass}`}>
+                      {getWeightClassLabel(weightClass, lang)}
+                    </span>
                     {preset.isDefault && <span className="preset-badge standard">{t("army_presets.standard")}</span>}
                   </span>
                 </span>

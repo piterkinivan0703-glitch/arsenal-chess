@@ -9,12 +9,26 @@ export type BotMode = "novice" | "expert" | "master";
 
 export const BOT_MODE_ORDER: BotMode[] = ["novice", "expert", "master"];
 
-export const BOT_MODES: Record<BotMode, { limit: WeightLimit; sub: string; icon: string }> = {
-  novice: { limit: WEIGHT_LIMITS[0], sub: "bot_mode.noviceSub", icon: "❖" },
-  expert: { limit: WEIGHT_LIMITS[1], sub: "bot_mode.expertSub", icon: "✦" },
-  master: { limit: WEIGHT_LIMITS[2], sub: "bot_mode.masterSub", icon: "✵" },
+export const BOT_MODES: Record<
+  BotMode,
+  { limit: WeightLimit; weightClass: WeightClass; sub: string; icon: string }
+> = {
+  novice: { limit: WEIGHT_LIMITS[0], weightClass: "light", sub: "bot_mode.noviceSub", icon: "❖" },
+  expert: { limit: WEIGHT_LIMITS[1], weightClass: "medium", sub: "bot_mode.expertSub", icon: "✦" },
+  master: { limit: WEIGHT_LIMITS[2], weightClass: "heavy", sub: "bot_mode.masterSub", icon: "✵" },
 };
+
+/** Рекомендуемый диапазон веса армии для режима (24 → 1–24, 36 → 25–36, 50 → 37–50). */
+export function weightRangeForMode(mode: BotMode): WeightRange {
+  return { ...WEIGHT_CLASS_RANGES[BOT_MODES[mode].weightClass] };
+}
 import type { BotLevel } from "@arsenal/bot";
+import {
+  WEIGHT_CLASS_RANGES,
+  getWeightClassLabel,
+  type WeightClass,
+  type WeightRange,
+} from "./armyPresetsStore";
 import {
   LEAGUES,
   calibrationGamesLeft,
@@ -28,6 +42,7 @@ import { useI18n } from "./i18n";
 import { WEIGHT_LIMITS, type WeightLimit } from "./armyPresetsStore";
 import { PresetPicker } from "./ArmyPresets";
 import {
+  MAX_PRESETS,
   type ArmyPreset,
   ensureSelectedPreset,
   getSelectedPresetId,
@@ -102,10 +117,12 @@ type Props = {
   selectedPresetId?: string | null;
   /** Колбэк выбора пресета (например, из быстрой модалки перед игрой). */
   onSelectPreset?: (id: string) => void;
-  /** Режим бота выбран: сложность + лимит веса армии. */
-  onBotMode?: (level: BotLevel, weightLimit: WeightLimit) => void;
+  /** Режим бота выбран: сложность + лимит веса армии и рекомендуемый диапазон. */
+  onBotMode?: (level: BotLevel, weightLimit: WeightLimit, weightRange: WeightRange) => void;
   /** Открыть «Мои армии» под конкретный лимит (рекомендации). */
   onOpenPresetsForMode?: (weightLimit: WeightLimit) => void;
+  /** После выбора сложности открыть экран «Мои армии» (шаг 3). */
+  onOpenPresetsAfterLevel?: (weightLimit: WeightLimit) => void;
   rating: RatingSummary | null;
   season: SeasonBannerData | null;
   /** Баланс «золота» для плашки в меню. */
@@ -174,11 +191,12 @@ export default function Menu({
   onSelectPreset,
   onBotMode,
   onOpenPresetsForMode,
+  onOpenPresetsAfterLevel,
   rating,
   season,
   gold,
 }: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [picking, setPicking] = useState(false);
   // Выбор режима с ботом: сначала лимит веса, затем сложность.
   const [modePick, setModePick] = useState(false);
@@ -338,7 +356,7 @@ export default function Menu({
                 <strong>{t("army_presets.title")}</strong>
                 <small>
                   {presets.length > 0
-                    ? t("army_presets.presetsCount", { count: presets.length, max: 10 })
+                    ? t("army_presets.presetsCount", { count: presets.length, max: MAX_PRESETS })
                     : t("army_presets.menuSub")}
                 </small>
               </span>
@@ -381,6 +399,17 @@ export default function Menu({
                     <span className="bot-mode-copy">
                       <strong>{t(`bot_mode.${mode}`)}</strong>
                       <small>{t(profile.sub)}</small>
+                      <small
+                        className={`bot-mode-class class-${profile.weightClass}`}
+                        data-testid={`bot-weight-class-${mode}`}
+                        data-weight-class={profile.weightClass}
+                      >
+                        {t("bot_mode.classBadge", {
+                          label: getWeightClassLabel(profile.weightClass, lang),
+                          min: WEIGHT_CLASS_RANGES[profile.weightClass].min,
+                          max: WEIGHT_CLASS_RANGES[profile.weightClass].max,
+                        })}
+                      </small>
                     </span>
                     <span className="bot-mode-limit" aria-label={t("bot_mode.weightHint", { limit: profile.limit })}>
                       {t("bot_mode.weightBadge", { limit: profile.limit })}
@@ -408,15 +437,20 @@ export default function Menu({
                     key={level}
                     className="bot-level-card"
                     onClick={() => {
-                      // Пресет уже выбран при открытии модалки режима.
-                      // Без явного режима — самый свободный лимит (Мастер, 50).
-                      const limit: WeightLimit = chosenMode
-                        ? BOT_MODES[chosenMode].limit
-                        : BOT_MODES.master.limit;
+                      // Шаг 2 → шаг 3: сложность выбрана, открываем «Мои армии»
+                      // с рекомендациями под выбранный режим.
+                      const mode: BotMode = chosenMode ?? "master";
+                      const limit: WeightLimit = BOT_MODES[mode].limit;
+                      const range = weightRangeForMode(mode);
                       setPicking(false);
                       setChosenMode(null);
-                      onBotMode?.(level, limit);
-                      onBotGame(level);
+                      if (onBotMode || onOpenPresetsAfterLevel) {
+                        onBotMode?.(level, limit, range);
+                        onOpenPresetsAfterLevel?.(limit);
+                      } else {
+                        // Совместимость: без новых колбэков стартуем сразу.
+                        onBotGame(level);
+                      }
                     }}
                   >
                     <span className={`bot-level-icon difficulty-${profile.difficulty}`} aria-hidden="true">
