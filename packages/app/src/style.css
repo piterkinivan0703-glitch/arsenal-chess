@@ -1364,3 +1364,53 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
     transition: none !important;
   }
 }
+
+/* Refined metallic SVG piece glyphs: keep faction colour local to the glyph art. */
+.glyph {
+  container-type: inline-size;
+}
+.glyph svg.glyph-art {
+  width: 88%;
+  height: 82%;
+  flex: 0 0 auto;
+  overflow: visible;
+  fill: none;
+  stroke: none;
+  filter: none;
+}
+.glyph svg.glyph-art .glyph-silhouette,
+.glyph svg.glyph-art .glyph-platform,
+.glyph svg.glyph-art .glyph-core,
+.glyph svg.glyph-art .glyph-rim,
+.glyph svg.glyph-art .glyph-engraving,
+.glyph svg.glyph-art .glyph-rivets {
+  vector-effect: none;
+}
+.glyph svg.glyph-art .glyph-core {
+  isolation: isolate;
+}
+.glyph.skin-neon svg.glyph-art {
+  fill: none;
+  stroke: none;
+  stroke-width: initial;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.glyph.skin-neon b {
+  color: currentColor;
+  text-shadow: 0 0 6px currentColor;
+}
+@container (max-width: 39px) {
+  .glyph[data-detail="board"] .glyph-engraving,
+  .glyph[data-detail="board"] .glyph-rivets {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glyph,
+  .glyph svg.glyph-art,
+  .glyph .glyph-core,
+  .glyph .glyph-platform {
+    animation: none !important;
+    transition: none !important;
+  }
+}

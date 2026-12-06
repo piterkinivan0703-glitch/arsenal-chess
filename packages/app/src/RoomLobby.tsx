@@ -692,7 +692,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
                     <div className="reveal-units">
                       {revealed[color].map((u, i) => (
                         <span key={`${u.square}-${i}`} title={`${u.type} · ${u.square}`}>
-                          <Glyph type={u.type} color={color} />
+                          <Glyph type={u.type} color={color} detail="board" />
                         </span>
                       ))}
                     </div>
