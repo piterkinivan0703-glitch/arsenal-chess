@@ -12,6 +12,21 @@ export type {
   PieceDef,
 } from "./types";
 export { validateCatalog, loadCatalog } from "./validate";
+export type {
+  EncyclopediaAbility,
+  EncyclopediaEntry,
+  EncyclopediaPassive,
+  EncyclopediaRole,
+  PatternOffset,
+} from "./encyclopedia";
+export {
+  ENCYCLOPEDIA_ROLES,
+  attackPatternOf,
+  encyclopediaEntries,
+  getEntry,
+  loadEncyclopedia,
+  validateEncyclopedia,
+} from "./encyclopedia";
 
 /** Каталог MVP (версия 2.0-mvp), загруженный и провалидированный при импорте. */
 export const defaultCatalog: Catalog = loadCatalog(catalogJson);

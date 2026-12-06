@@ -1,0 +1,376 @@
+import { createElement, isValidElement } from 'react';
+import type { Dispatch, ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { encyclopediaEntries, getEntry } from '@arsenal/catalog';
+import type { EncyclopediaRole } from '@arsenal/catalog';
+import Encyclopedia, {
+  EncyclopediaView,
+  buildMovementGrid,
+  codexReducer,
+  filterEntries,
+  handleCodexEscape,
+  initCodexState,
+} from './Encyclopedia';
+import type { CodexAction, CodexState, EncyclopediaProps } from './Encyclopedia';
+import { setLanguage, t } from './i18n';
+
+afterEach(() => {
+  setLanguage('ru');
+});
+
+interface HostElement {
+  tag: string;
+  props: Record<string, unknown>;
+  children: HostElement[];
+  text: string;
+}
+
+type PropsMap = Record<string, unknown>;
+
+/**
+ * Лёгкий обходчик чистого дерева EncyclopediaView: раскрывает функциональные
+ * компоненты без хуков (EntryDetail, Glyph, иконки) до хостовых элементов и
+ * позволяет вызывать их реальные onClick/onChange без DOM-зависимостей.
+ */
+function flattenTree(node: ReactNode): HostElement[] {
+  if (node === null || node === undefined || typeof node === 'boolean') return [];
+  if (typeof node === 'string' || typeof node === 'number') {
+    return [{ tag: '#text', props: {}, children: [], text: String(node) }];
+  }
+  if (Array.isArray(node)) return node.flatMap((child) => flattenTree(child as ReactNode));
+  if (!isValidElement(node)) return [];
+  if (typeof node.type === 'function') {
+    const rendered = (node.type as (props: PropsMap) => ReactNode)(node.props as PropsMap);
+    return flattenTree(rendered);
+  }
+  if (typeof node.type !== 'string') {
+    return flattenTree((node.props as { children?: ReactNode }).children);
+  }
+  const props = node.props as PropsMap & { children?: ReactNode };
+  const children = flattenTree(props.children);
+  const text = children.map((c) => c.text).join('');
+  return [{ tag: node.type, props, children, text }];
+}
+
+function collectAll(nodes: HostElement[]): HostElement[] {
+  return nodes.flatMap((n) => [n, ...collectAll(n.children)]);
+}
+
+function fakeMouseEvent(target: unknown, currentTarget: unknown = target) {
+  return { target, currentTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+}
+
+function createHarness(props: Partial<EncyclopediaProps> = {}) {
+  let state: CodexState = initCodexState(props.initialId);
+  const merged: EncyclopediaProps = { onClose: () => undefined, ...props };
+  const dispatch: Dispatch<CodexAction> = (action) => {
+    state = codexReducer(state, action);
+  };
+  const element = () =>
+    createElement(EncyclopediaView, {
+      ...merged,
+      t,
+      state,
+      dispatch,
+      entries: encyclopediaEntries,
+    });
+  const all = () => collectAll(flattenTree(element()));
+  const byTestId = (id: string) => all().filter((el) => el.props['data-testid'] === id);
+  const getByTestId = (id: string): HostElement => {
+    const found = byTestId(id)[0];
+    if (!found) throw new Error(`Элемент ${id} не найден`);
+    return found;
+  };
+  const click = (id: string) => {
+    const el = getByTestId(id);
+    if (el.props.disabled === true) return;
+    const onClick = el.props.onClick as ((e: unknown) => void) | undefined;
+    onClick?.(fakeMouseEvent(el));
+  };
+  const change = (id: string, value: string) => {
+    const el = getByTestId(id);
+    const onChange = el.props.onChange as ((e: { target: { value: string } }) => void) | undefined;
+    onChange?.({ target: { value } });
+  };
+  return {
+    element,
+    all,
+    byTestId,
+    getByTestId,
+    click,
+    change,
+    html: () => renderToStaticMarkup(element()),
+    getState: () => state,
+  };
+}
+
+const cardCount = (h: ReturnType<typeof createHarness>) =>
+  h.all().filter((el) => String(el.props['data-testid'] ?? '').startsWith('codex-card-')).length;
+
+describe('Кодекс: рендер, фильтры и поиск', () => {
+  it('полный компонент рендерит заголовок, подзаголовок и сетку из 10 карточек', () => {
+    const html = renderToStaticMarkup(createElement(Encyclopedia, { onClose: () => undefined }));
+    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник командира');
+    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(10);
+    expect(html.match(/class="codex-grid-cell/g) ?? []).toHaveLength(0);
+    // Read-only режим (без onPick) не содержит кнопки добавления.
+    expect(html).not.toContain('codex-add');
+  });
+
+  it('карточки содержат глиф из Glyph, название, эпитет, вес, полоску роли и ману/КД', () => {
+    const h = createHarness();
+    const archer = h.getByTestId('codex-card-archer');
+    expect(archer.props.className).toContain('role-ranged');
+    expect(archer.text).toContain('Лучник');
+    expect(archer.text).toContain('Дальнобойный страж флангов');
+    expect(archer.text).toContain('3');
+    const svgs = collectAll(archer.children).filter((el) => el.tag === 'svg');
+    // Глиф фигуры + мана + КД + молния угрозы.
+    expect(svgs.length).toBeGreaterThanOrEqual(4);
+    const pawn = h.getByTestId('codex-card-pawn');
+    expect(pawn.props.className).toContain('role-melee');
+  });
+
+  it('фильтр по роли через чипы: ranged → стрелок и лучник, сброс → все 10', () => {
+    const h = createHarness();
+    h.click('codex-role-ranged');
+    expect(h.getByTestId('codex-role-ranged').props['aria-pressed']).toBe(true);
+    expect(cardCount(h)).toBe(2);
+    expect(h.byTestId('codex-card-striker')).toHaveLength(1);
+    expect(h.byTestId('codex-card-archer')).toHaveLength(1);
+    h.click('codex-role-support');
+    expect(cardCount(h)).toBe(1);
+    expect(h.byTestId('codex-card-priest')).toHaveLength(1);
+    h.click('codex-role-all');
+    expect(cardCount(h)).toBe(10);
+  });
+
+  it('у каждой из 6 ролей есть фигуры в фильтре', () => {
+    const roles: EncyclopediaRole[] = ['commander', 'melee', 'ranged', 'caster', 'support', 'utility'];
+    for (const role of roles) {
+      const list = filterEntries(encyclopediaEntries, role, '');
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.every((e) => e.role === role)).toBe(true);
+    }
+  });
+
+  it('поиск по названию регистронезависим, комбинируется с ролью и показывает пустое состояние', () => {
+    const h = createHarness();
+    h.change('codex-search', '  ЛЁД ');
+    expect(h.byTestId('codex-card-iceMage')).toHaveLength(0);
+    h.change('codex-search', 'ледяной');
+    expect(cardCount(h)).toBe(1);
+    expect(h.byTestId('codex-card-iceMage')).toHaveLength(1);
+
+    h.change('codex-search', 'дра');
+    expect(cardCount(h)).toBe(1);
+    h.click('codex-role-melee');
+    expect(cardCount(h)).toBe(0);
+    expect(h.byTestId('codex-empty')).toHaveLength(1);
+    const resetBtn = h.all().find((el) => el.text === 'Сбросить фильтры');
+    (resetBtn?.props.onClick as ((e: unknown) => void) | undefined)?.(fakeMouseEvent(resetBtn));
+    expect(cardCount(h)).toBe(10);
+    expect(h.getState().query).toBe('');
+  });
+});
+
+describe('Кодекс: карточка деталей, закрытие и onPick', () => {
+  it('клик по карточке открывает модалку с движением, способностью, пассивкой и советами', () => {
+    const h = createHarness({ onPick: () => undefined });
+    h.click('codex-card-priest');
+    const detail = h.getByTestId('codex-detail');
+    expect(detail.props['data-piece']).toBe('priest');
+    const html = h.html();
+    expect(html).toContain('Жрец');
+    expect(html).toContain('Движение');
+    expect(html).toContain('Способность');
+    expect(html).toContain('Советы');
+    expect(html).toContain('Щит');
+    // Без угрозы нет значка молнии.
+    expect(html).not.toContain('data-testid="codex-threat"');
+
+    h.click('codex-back');
+    expect(h.byTestId('codex-detail')).toHaveLength(0);
+    h.click('codex-card-pawn');
+    expect(h.html()).toContain('Пассивка');
+    expect(h.html()).toContain('Превращение');
+  });
+
+  it('initialId сразу открывает нужную фигуру в полном компоненте', () => {
+    const html = renderToStaticMarkup(
+      createElement(Encyclopedia, { onClose: () => undefined, initialId: 'dragon' }),
+    );
+    expect(html).toContain('data-testid="codex-detail" data-piece="dragon"');
+    expect(html).toContain('Огненная гроза поля боя');
+    expect(html).toContain('data-testid="codex-threat"');
+    expect(html).toContain('Создаёт угрозу');
+  });
+
+  it('неизвестный initialId игнорируется и открывает общую сетку', () => {
+    expect(initCodexState('nope').selectedId).toBeNull();
+    const html = renderToStaticMarkup(
+      createElement(Encyclopedia, { onClose: () => undefined, initialId: 'nope' }),
+    );
+    expect(html).not.toContain('codex-detail"');
+  });
+
+  it('Escape: сначала закрывает детальную карточку, затем весь Кодекс, гася всплытие', () => {
+    const onClose = vi.fn();
+    const h = createHarness({ onClose, initialId: 'knight' });
+    const makeEvent = (key: string) => ({ key, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+
+    const other = makeEvent('a');
+    handleCodexEscape(other, {
+      detailOpen: true,
+      closeDetail: () => h.click('codex-back'),
+      onClose,
+    });
+    expect(other.stopPropagation).not.toHaveBeenCalled();
+    expect(h.byTestId('codex-detail')).toHaveLength(1);
+
+    const first = makeEvent('Escape');
+    handleCodexEscape(first, {
+      detailOpen: h.getState().selectedId !== null,
+      closeDetail: () => h.click('codex-back'),
+      onClose,
+    });
+    expect(first.preventDefault).toHaveBeenCalled();
+    expect(first.stopPropagation).toHaveBeenCalled();
+    expect(h.byTestId('codex-detail')).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    const second = makeEvent('Escape');
+    handleCodexEscape(second, {
+      detailOpen: h.getState().selectedId !== null,
+      closeDetail: () => h.click('codex-back'),
+      onClose,
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('закрытие крестиком и кликом по подложке; клик внутри панели не закрывает', () => {
+    const onClose = vi.fn();
+    const h = createHarness({ onClose, initialId: 'striker' });
+    // Клик внутри детальной панели не закрывает её.
+    const inside = h.getByTestId('codex-detail');
+    const overlay = h.getByTestId('codex-detail-overlay');
+    (overlay.props.onClick as (e: unknown) => void)(fakeMouseEvent(inside, overlay));
+    expect(h.byTestId('codex-detail')).toHaveLength(1);
+
+    // Клик по подложке деталей закрывает только детали.
+    h.click('codex-detail-overlay');
+    expect(h.byTestId('codex-detail')).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Крестик основного окна и клик по основной подложке закрывают Кодекс.
+    h.click('codex-close');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    h.click('codex-overlay');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('кнопка «Добавить в армию» вызывает onPick с id фигуры; без onPick её нет', () => {
+    const onPick = vi.fn();
+    const h = createHarness({ onPick, initialId: 'archer' });
+    const add = h.getByTestId('codex-add');
+    expect(add.text).toBe('Добавить в армию');
+    expect(add.props.disabled).toBe(false);
+    h.click('codex-add');
+    expect(onPick).toHaveBeenCalledWith('archer');
+
+    const readOnly = createHarness({ initialId: 'archer' });
+    expect(readOnly.byTestId('codex-add')).toHaveLength(0);
+  });
+
+  it('«Уже в армии» и «Достигнут лимит» дизейблят кнопку и не вызывают onPick', () => {
+    const onPick = vi.fn();
+    const h = createHarness({
+      onPick,
+      initialId: 'knight',
+      getPickStatus: (id) => (id === 'knight' ? 'already' : id === 'manaCrystal' || id === 'dragon' ? 'limit' : 'ok'),
+    });
+    expect(h.getByTestId('codex-add').text).toBe('Уже в армии');
+    expect(h.getByTestId('codex-add').props.disabled).toBe(true);
+    h.click('codex-add');
+    expect(onPick).not.toHaveBeenCalled();
+
+    h.click('codex-back');
+    h.click('codex-card-manaCrystal');
+    expect(h.getByTestId('codex-add').text).toBe('Достигнут лимит');
+    expect(h.getByTestId('codex-add').props.disabled).toBe(true);
+    h.click('codex-add');
+    expect(onPick).not.toHaveBeenCalled();
+
+    h.click('codex-back');
+    h.click('codex-card-pawn');
+    expect(h.getByTestId('codex-add').props.disabled).toBe(false);
+    h.click('codex-add');
+    expect(onPick).toHaveBeenCalledWith('pawn');
+  });
+});
+
+describe('Кодекс: мини-схема 5×5', () => {
+  it('у командира ровно 8 подсвеченных клеток вокруг центра', () => {
+    const commander = getEntry('commander')!;
+    const grid = buildMovementGrid(commander);
+    expect(grid).toHaveLength(25);
+    const lit = grid.filter((c) => c.lit);
+    expect(lit).toHaveLength(8);
+    expect(lit.every((c) => c.move && c.attack && Math.max(Math.abs(c.dx), Math.abs(c.dy)) === 1)).toBe(true);
+    expect(grid.find((c) => c.center)?.lit).toBe(false);
+
+    const h = createHarness({ initialId: 'commander' });
+    const cells = h.all().filter((el) => String(el.props.className ?? '').includes('codex-grid-cell'));
+    expect(cells).toHaveLength(25);
+    expect(cells.filter((el) => String(el.props.className).includes('is-lit'))).toHaveLength(8);
+  });
+
+  it('у пехотинца 1 клетка вперёд + 1 стартовая на 2 + 2 диагонали взятия', () => {
+    const pawn = getEntry('pawn')!;
+    const grid = buildMovementGrid(pawn);
+    const at = (dx: number, dy: number) => grid.find((c) => c.dx === dx && c.dy === dy)!;
+
+    expect(at(0, 1)).toMatchObject({ move: true, initial: false, attack: false, lit: true });
+    expect(at(0, 2)).toMatchObject({ move: false, initial: true, attack: false, lit: true });
+    expect(at(-1, 1)).toMatchObject({ move: false, initial: false, attack: true, lit: true });
+    expect(at(1, 1)).toMatchObject({ move: false, initial: false, attack: true, lit: true });
+    expect(at(0, -1).lit).toBe(false);
+    expect(grid.filter((c) => c.lit)).toHaveLength(4);
+
+    // На сетке сверху вниз dy=+2 — верхний ряд: вперёд для Янтаря.
+    expect(grid[2]).toMatchObject({ dx: 0, dy: 2, initial: true });
+
+    const h = createHarness({ initialId: 'pawn' });
+    const cell = (key: string) => h.all().find((el) => el.props['data-cell'] === key)!;
+    expect(String(cell('0,1').props.className)).toContain('is-move');
+    expect(String(cell('0,2').props.className)).toContain('is-initial');
+    expect(String(cell('-1,1').props.className)).toContain('is-attack');
+    expect(String(cell('-1,1').props.className)).not.toContain('is-move');
+    // Подсказка ориентации есть у пехотинца и отсутствует у командира.
+    expect(h.html()).toContain('направление Янтаря');
+    expect(createHarness({ initialId: 'commander' }).html()).not.toContain('направление Янтаря');
+  });
+
+  it('кристалл маны не имеет подсвеченных клеток, конь — 8 прыжков', () => {
+    expect(buildMovementGrid(getEntry('manaCrystal')!).filter((c) => c.lit)).toHaveLength(0);
+    expect(buildMovementGrid(getEntry('knight')!).filter((c) => c.lit)).toHaveLength(8);
+    // Дракон скользит как ферзь: в окне 5×5 подсвечены все 24 клетки.
+    expect(buildMovementGrid(getEntry('dragon')!).filter((c) => c.lit)).toHaveLength(24);
+  });
+});
+
+describe('Кодекс: локализация UI', () => {
+  it('переключает интерфейс на EN, оставляя контент фигур на русском', () => {
+    setLanguage('en');
+    const html = renderToStaticMarkup(
+      createElement(Encyclopedia, { onClose: () => undefined, onPick: () => undefined, initialId: 'archer' }),
+    );
+    expect(html).toContain('Codex');
+    expect(html).toContain("Commander&#x27;s Handbook");
+    expect(html).toContain('Add to army');
+    expect(html).toContain('Creates threat');
+    expect(html).toContain('Лучник');
+  });
+});
