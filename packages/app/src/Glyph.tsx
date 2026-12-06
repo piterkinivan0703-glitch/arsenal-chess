@@ -1,29 +1,393 @@
+import { useId } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { FigureSet } from '@arsenal/cosmetics';
 import { tags } from './data';
 
-const paths: Record<string,string> = {
- commander:'M12 3 16 8 21 5 20 16 16 20 8 20 4 16 3 5 8 8Z',
- pawn:'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8ZM8 12h8l3 8H5Z',
- striker:'M4 4 13 7 19 4 16 11 20 20 12 17 4 20 8 11Z',
- shieldbearer:'M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6Z',
- knight:'M5 20V10L10 4l7-1 3 7-4 1-2 4 5 5Z',
- archer:'M4 3q15 3 15 9T4 21l5-9Z',
- priest:'M12 2 18 9 16 13 20 20H4l4-7-2-4Z',
- iceMage:'M12 2 15 8 21 6 18 12 22 16 15 16 12 22 9 16 2 16 6 12 3 6 9 8Z',
- dragon:'M3 3 10 7 12 3 15 7 21 3 18 13 21 19 15 17 12 22 9 17 3 19 6 13Z',
- manaCrystal:'M12 2 20 9 16 19 12 22 8 19 4 9Z',
- queen:'M4 5 8 10 12 3 16 10 20 5 19 19H5Z'
-};
+const PIECE_IDS = [
+  'pawn',
+  'knight',
+  'shieldbearer',
+  'commander',
+  'striker',
+  'archer',
+  'priest',
+  'iceMage',
+  'dragon',
+  'manaCrystal',
+] as const;
+
+type PieceId = (typeof PIECE_IDS)[number];
+export type GlyphDetail = 'board' | 'full';
 
 /**
- * Глиф фигуры. `skin` — косметический набор (этап 6): classic — заливка,
- * neon — контурное свечение. Внешний вид не влияет на правила.
+ * SVG-глиф фигуры. `type`/`color` сохраняют прежний API, а `id`/`side` —
+ * совместимые имена для мест, которым удобнее передавать идентификатор фигуры.
  */
-export default function Glyph({type, color, small=false, skin='classic'}:{type:string;color?:string;small?:boolean;skin?:FigureSet}) {
+export interface GlyphProps {
+  type?: string;
+  id?: string;
+  color?: string;
+  side?: string;
+  size?: number;
+  small?: boolean;
+  skin?: FigureSet;
+  detail?: GlyphDetail;
+  'aria-label'?: string;
+}
+
+const OUTLINE = '#101214';
+const AMBER = {
+  bodyStart: '#ffc46b',
+  bodyEnd: '#e08a1f',
+  gemStart: '#fff3c4',
+  gemMiddle: '#ffd98a',
+  gemEnd: '#e08a1f',
+  glow: '#e08a1f',
+};
+const CYAN = {
+  bodyStart: '#8ff4ff',
+  bodyEnd: '#17b8cf',
+  gemStart: '#ffffff',
+  gemMiddle: '#d8fbff',
+  gemEnd: '#35e0f2',
+  glow: '#35e0f2',
+};
+
+const CORE_POSITIONS: Record<PieceId, { x: number; y: number; radius: number }> = {
+  pawn: { x: 32, y: 41, radius: 4.2 },
+  knight: { x: 31, y: 39, radius: 4.1 },
+  shieldbearer: { x: 32, y: 31, radius: 4.2 },
+  commander: { x: 32, y: 31, radius: 4.2 },
+  striker: { x: 32, y: 32, radius: 4.6 },
+  archer: { x: 32, y: 35, radius: 4 },
+  priest: { x: 32, y: 34, radius: 3.8 },
+  iceMage: { x: 32, y: 32, radius: 4.4 },
+  dragon: { x: 32, y: 36, radius: 4.1 },
+  manaCrystal: { x: 32, y: 29, radius: 5 },
+};
+
+const ENGRAVINGS: Record<PieceId, string[]> = {
+  pawn: ['M25 38 Q32 42 39 38', 'M27 46 H37'],
+  knight: ['M24 27 L29 24', 'M22 33 L28 30', 'M22 39 L28 36'],
+  shieldbearer: ['M21 18 Q32 13 43 18', 'M21 42 Q32 48 43 42'],
+  commander: ['M18 38 H46', 'M22 41 H42'],
+  striker: ['M32 12 V20', 'M49 22 L43 27', 'M49 42 L43 37', 'M32 52 V44', 'M15 42 L21 37', 'M15 22 L21 27'],
+  archer: ['M28 46 L20 51', 'M36 46 L44 51'],
+  priest: ['M20 22 H25', 'M39 22 H44', 'M24 49 H40'],
+  iceMage: ['M32 12 V18', 'M18 24 L23 27', 'M46 24 L41 27', 'M18 40 L23 37', 'M46 40 L41 37'],
+  dragon: ['M22 31 L28 28', 'M23 37 L29 34', 'M30 43 L34 40'],
+  manaCrystal: ['M17 14 L32 20 L47 14', 'M12 31 L32 20 L52 31', 'M32 20 V46'],
+};
+
+const RIVETS: Record<PieceId, Array<[number, number]>> = {
+  pawn: [[21, 44], [43, 44]],
+  knight: [[20, 42], [34, 47]],
+  shieldbearer: [[19, 18], [45, 18], [17, 31], [47, 31], [23, 44], [41, 44]],
+  commander: [[17, 39], [47, 39]],
+  striker: [[32, 12], [47, 23], [47, 41], [32, 52], [17, 41], [17, 23]],
+  archer: [[22, 49], [42, 49]],
+  priest: [[20, 25], [44, 25], [22, 51], [42, 51]],
+  iceMage: [[32, 10], [16, 22], [48, 22], [16, 42], [48, 42]],
+  dragon: [[20, 44], [43, 42]],
+  manaCrystal: [[20, 17], [44, 17], [15, 31], [49, 31]],
+};
+
+const RIM_LINES: Record<PieceId, string[]> = {
+  pawn: ['M22 19 C22 11 27 7 32 7'],
+  knight: ['M23 18 L29 21 L31 14 C33 12 36 11 39 12'],
+  shieldbearer: ['M17 14 L32 7 L45 13', 'M17 15 V26'],
+  commander: ['M12 29 L10 15 L21 23 L31 7'],
+  striker: ['M32 8 L36 22', 'M12 20 L22 26'],
+  archer: ['M32 7 L45 23 L38 22'],
+  priest: ['M15 13 H30'],
+  iceMage: ['M32 8 V19', 'M13 20 L23 26'],
+  dragon: ['M18 25 L18 20 L25 23 L29 14 L34 20'],
+  manaCrystal: ['M32 6 L45 14 L49 28'],
+};
+
+function isPieceId(value: string): value is PieceId {
+  return (PIECE_IDS as readonly string[]).includes(value);
+}
+
+function PieceSilhouette({ piece, bodyFill }: { piece: PieceId; bodyFill: string }): ReactNode {
+  const shape = (d: string, key?: string) => (
+    <path
+      key={key ?? d}
+      d={d}
+      fill={bodyFill}
+      stroke={OUTLINE}
+      strokeWidth="2.1"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    />
+  );
+
+  switch (piece) {
+    case 'pawn':
+      return (
+        <g className="glyph-silhouette glyph-pawn">
+          {shape('M18 51 V45 C18 40 22 37 27 35 L27 32 C23 29 21 25 21 19 C21 11 26 6 32 6 C38 6 43 11 43 19 C43 25 41 29 37 32 L37 35 C42 37 46 40 46 45 V51 Z')}
+          <path d="M24 21.5 Q32 24.5 40 21.5 L40 24 Q32 27 24 24 Z" fill={OUTLINE} />
+          <path d="M30 9 L32 5 L34 9" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round" />
+        </g>
+      );
+    case 'knight':
+      return (
+        <g className="glyph-silhouette glyph-knight">
+          {shape('M17 51 V43 L21 39 V33 L25 29 L20 24 L22 18 L29 21 L31 13 L36 16 L39 10 L44 15 L48 13 L45 21 L42 26 L49 29 L47 34 L40 35 L36 41 L39 51 Z')}
+          <path d="M38 24.5 C39 22.6 42 22.4 43 24.4 C42 26.5 39.5 27 38 24.5Z" fill={OUTLINE} />
+          <circle cx="41" cy="24.4" r=".8" fill="#fff2cf" />
+          <path d="M47 31 Q51 31 53 33 L47 34" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.4" strokeLinejoin="round" />
+        </g>
+      );
+    case 'shieldbearer':
+      return (
+        <g className="glyph-silhouette glyph-shieldbearer">
+          {shape('M32 5 L49 12 V27 C49 39 42 47 32 53 C22 47 15 39 15 27 V12 Z')}
+          <circle cx="32" cy="31" r="9" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.8" />
+          <circle cx="32" cy="31" r="6.2" fill="none" stroke={OUTLINE} strokeWidth="1.1" opacity=".75" />
+        </g>
+      );
+    case 'commander':
+      return (
+        <g className="glyph-silhouette glyph-commander">
+          {shape('M14 38 L10 14 L22 23 L32 6 L42 23 L54 14 L50 38 L47 44 H17 Z')}
+          <path d="M10 14 L7.8 10 L12 11 L14 14 M32 6 L30 2.8 L34 2.8 L32 6 M54 14 L56.2 10 L52 11 L50 14" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M17 38 H47 L45 43 H19 Z" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.2" />
+          <path d="M8.5 11.5 L10.5 14 L8.5 16.5 L6.5 14 Z M32 4 L34.3 6.5 L32 9 L29.7 6.5 Z M55.5 11.5 L57.5 14 L55.5 16.5 L53.5 14 Z" fill="#fff0bb" stroke={OUTLINE} strokeWidth=".9" />
+        </g>
+      );
+    case 'striker':
+      return (
+        <g className="glyph-silhouette glyph-striker">
+          {shape('M32 6 L37.5 22.5 L54.5 19 L43 32 L54.5 45 L37.5 41.5 L32 58 L26.5 41.5 L9.5 45 L21 32 L9.5 19 L26.5 22.5 Z')}
+        </g>
+      );
+    case 'archer':
+      return (
+        <g className="glyph-silhouette glyph-archer">
+          {shape('M32 5 L49 25 L38 23 V46 H26 V23 L15 25 Z')}
+          {shape('M26 42 C21 43 17 48 14 55 C20 54 25 52 29 48 Z', 'left-feather')}
+          {shape('M38 42 C43 43 47 48 50 55 C44 54 39 52 35 48 Z', 'right-feather')}
+          <path d="M27.5 45 L18 52 M36.5 45 L46 52" fill="none" stroke={OUTLINE} strokeWidth="1.2" strokeLinecap="round" />
+        </g>
+      );
+    case 'priest':
+      return (
+        <g className="glyph-silhouette glyph-priest">
+          <path
+            d="M13 11 H51 L47 24 C45 31 40 35 35 37 V43 H43 V53 H21 V43 H29 V37 C23 35 19 31 17 24 Z M29 15 H35 V20 H40 V26 H35 V31 H29 V26 H24 V20 H29 Z"
+            fill={bodyFill}
+            fillRule="evenodd"
+            stroke={OUTLINE}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          <path d="M23 53 H41" fill="none" stroke={OUTLINE} strokeWidth="1.5" />
+        </g>
+      );
+    case 'iceMage': {
+      const arms = [
+        'M32 7 V56',
+        'M11 19 L53 45',
+        'M53 19 L11 45',
+        'M32 17 L26 11 M32 17 L38 11',
+        'M32 46 L26 52 M32 46 L38 52',
+        'M21 25 L13 24 M21 25 L19 17',
+        'M43 39 L51 40 M43 39 L45 47',
+        'M43 25 L51 24 M43 25 L45 17',
+        'M21 39 L13 40 M21 39 L19 47',
+      ];
+      return (
+        <g className="glyph-silhouette glyph-ice-mage" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <g stroke={OUTLINE} strokeWidth="6.5">
+            {arms.map((d) => <path key={`outline-${d}`} d={d} />)}
+          </g>
+          <g stroke={bodyFill} strokeWidth="3.9">
+            {arms.map((d) => <path key={`metal-${d}`} d={d} />)}
+          </g>
+        </g>
+      );
+    }
+    case 'dragon':
+      return (
+        <g className="glyph-silhouette glyph-dragon">
+          {shape('M13 44 L17 37 L12 32 L18 27 L16 19 L25 23 L29 13 L35 20 L43 16 L44 23 Q51 23 55 28 L61 31 L54 36 L49 36 L46 42 L39 44 L34 51 L27 46 L21 49 L17 45 Z')}
+          <path d="M31 18 L34 24 M42 19 L40 24" fill="none" stroke={OUTLINE} strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M47 39 Q53 40 58 37" fill="none" stroke={OUTLINE} strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="45" cy="28" r="2.4" fill={OUTLINE} />
+          <circle cx="45.4" cy="27.7" r=".8" fill="#fff2c4" />
+          <circle cx="55" cy="31" r="1" fill={OUTLINE} />
+        </g>
+      );
+    case 'manaCrystal':
+      return (
+        <g className="glyph-silhouette glyph-mana-crystal">
+          {shape('M32 4 L47 13 L53 31 L32 48 L11 31 L17 13 Z')}
+          <path d="M32 4 L32 47 M17 13 L32 20 L47 13 M11 31 L32 20 L53 31 M32 20 L32 47" fill="none" stroke={OUTLINE} strokeWidth="1.25" strokeLinejoin="round" opacity=".8" />
+          <path d="M32 5 L46 14 L32 20 Z" fill="#fff4d3" opacity=".28" />
+          <path d="M12 31 L32 20 V47 Z" fill={OUTLINE} opacity=".12" />
+        </g>
+      );
+  }
+}
+
+function RimLight({ piece }: { piece: PieceId }) {
   return (
-    <span className={`glyph ${color ?? ''} ${small?'glyph-small':''} skin-${skin}`}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[type] ?? paths.pawn} /></svg>
-      <b>{tags[type] ?? type.slice(0,3)}</b>
+    <g className="glyph-rim" fill="none" stroke="#fff4d4" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity=".78" pointerEvents="none">
+      {RIM_LINES[piece].map((d) => <path key={d} d={d} />)}
+    </g>
+  );
+}
+
+function Pedestal({ heavy, bodyFill, glow, glowFilterId }: { heavy: boolean; bodyFill: string; glow: string; glowFilterId: string }) {
+  return (
+    <g className={`glyph-platform ${heavy ? 'glyph-platform-heavy' : ''}`} aria-hidden="true">
+      <ellipse cx="32" cy="59" rx={heavy ? 22 : 18} ry="3.1" fill={glow} opacity=".36" filter={`url(#${glowFilterId})`} />
+      {heavy ? (
+        <g>
+          <path d="M13 46 H51 L47 51 H17 Z" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M17 51 H47 L51 58 H13 Z" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M16 53 H48 M14 57 H50" fill="none" stroke="#fff0c5" strokeWidth=".9" opacity=".7" />
+          <path d="M20 58 V60 M44 58 V60" fill="none" stroke={OUTLINE} strokeWidth="1.2" />
+        </g>
+      ) : (
+        <g>
+          <ellipse cx="32" cy="56" rx="16.5" ry="3.3" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.8" />
+          <path d="M19 55.4 Q32 52.8 45 55.4" fill="none" stroke="#fff0c5" strokeWidth=".9" opacity=".78" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+function Engraving({ piece }: { piece: PieceId }) {
+  return (
+    <g className="glyph-engraving" data-glyph-detail="engraving" fill="none" stroke="#101214" strokeWidth="1.05" strokeLinecap="round" strokeLinejoin="round" opacity=".72" pointerEvents="none">
+      {ENGRAVINGS[piece].map((d) => <path key={d} d={d} />)}
+    </g>
+  );
+}
+
+function Rivets({ piece }: { piece: PieceId }) {
+  return (
+    <g className="glyph-rivets" data-glyph-detail="rivets" pointerEvents="none">
+      {RIVETS[piece].map(([cx, cy]) => (
+        <g key={`${cx}-${cy}`}>
+          <circle cx={cx} cy={cy} r="1.45" fill="#fff0c8" stroke={OUTLINE} strokeWidth=".85" />
+          <circle cx={cx - 0.25} cy={cy - 0.25} r=".45" fill="#fff" opacity=".8" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function GemCore({ x, y, radius, gradientId, glowFilterId }: { x: number; y: number; radius: number; gradientId: string; glowFilterId: string }) {
+  const half = radius;
+  const quarter = radius * 0.72;
+  const corePath = `M ${x} ${y - half} L ${x + quarter} ${y} L ${x} ${y + half} L ${x - quarter} ${y} Z`;
+  return (
+    <g className="glyph-core" data-glyph-core="crystal" pointerEvents="none">
+      <circle cx={x} cy={y} r={radius * 1.55} fill={`url(#${gradientId})`} opacity=".42" filter={`url(#${glowFilterId})`} />
+      <path d={corePath} fill={`url(#${gradientId})`} stroke={OUTLINE} strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={`M ${x} ${y - half + 1} L ${x + quarter * 0.45} ${y - 0.3} L ${x} ${y + 0.7} Z`} fill="#fff" opacity=".55" />
+    </g>
+  );
+}
+
+/**
+ * Векторные глифы с неизменными ID фигур. На доске гравировка и заклёпки
+ * включаются при размере 40 px и больше; в полном режиме — всегда.
+ */
+export default function Glyph({
+  type,
+  id,
+  color,
+  side,
+  size,
+  small = false,
+  skin = 'classic',
+  detail = 'board',
+  'aria-label': ariaLabel,
+}: GlyphProps) {
+  const reactId = useId();
+  const uniquePrefix = `glyph-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const bodyGradientId = `${uniquePrefix}-metal`;
+  const coreGradientId = `${uniquePrefix}-core`;
+  const baseGlowFilterId = `${uniquePrefix}-base-glow`;
+  const coreGlowFilterId = `${uniquePrefix}-core-glow`;
+
+  const requestedId = type ?? id ?? 'pawn';
+  const piece: PieceId = isPieceId(requestedId) ? requestedId : 'pawn';
+  const sideValue = side ?? color ?? 'white';
+  const isCyan = sideValue === 'black' || sideValue === 'cyan';
+  const faction = isCyan ? 'cyan' : 'amber';
+  const palette = isCyan ? CYAN : AMBER;
+  const bodyFill = `url(#${bodyGradientId})`;
+  const logicalSize = size ?? (small ? 24 : 48);
+  const showDetails = detail === 'full' || logicalSize >= 40;
+  const core = CORE_POSITIONS[piece];
+  const glyphStyle: CSSProperties | undefined = size === undefined
+    ? undefined
+    : { width: `${Math.max(0, size)}px`, height: `${Math.max(0, size)}px` };
+  const accessibleLabel = ariaLabel;
+  const displayTag = tags[requestedId] ?? tags[piece] ?? requestedId.slice(0, 3);
+
+  return (
+    <span
+      className={`glyph ${isCyan ? 'black faction-cyan' : 'white faction-amber'} ${small ? 'glyph-small' : ''} skin-${skin}`.trim()}
+      style={glyphStyle}
+      role={accessibleLabel ? 'img' : undefined}
+      aria-label={accessibleLabel}
+      data-piece={requestedId}
+      data-side={sideValue}
+      data-faction={faction}
+      data-detail={detail}
+      data-size={logicalSize}
+      data-has-detail={showDetails ? 'true' : 'false'}
+    >
+      <svg className="glyph-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id={bodyGradientId} data-gradient="body" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor={palette.bodyStart} />
+            <stop offset="100%" stopColor={palette.bodyEnd} />
+          </linearGradient>
+          <radialGradient id={coreGradientId} data-gradient="core" cx="35%" cy="28%" r="78%">
+            <stop offset="0%" stopColor={palette.gemStart} />
+            <stop offset="52%" stopColor={palette.gemMiddle} />
+            <stop offset="100%" stopColor={palette.gemEnd} />
+          </radialGradient>
+          <filter id={baseGlowFilterId} x="-70%" y="-180%" width="240%" height="460%" colorInterpolationFilters="sRGB">
+            <feGaussianBlur stdDeviation="2.2" />
+          </filter>
+          <filter id={coreGlowFilterId} x="-120%" y="-120%" width="340%" height="340%" colorInterpolationFilters="sRGB">
+            <feGaussianBlur stdDeviation="1.7" result="softGlow" />
+            <feMerge>
+              <feMergeNode in="softGlow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <Pedestal
+          heavy={piece === 'commander' || piece === 'dragon' || piece === 'manaCrystal'}
+          bodyFill={bodyFill}
+          glow={palette.glow}
+          glowFilterId={baseGlowFilterId}
+        />
+        <PieceSilhouette piece={piece} bodyFill={bodyFill} />
+        <RimLight piece={piece} />
+        {showDetails && <Engraving piece={piece} />}
+        {showDetails && <Rivets piece={piece} />}
+        <GemCore
+          x={core.x}
+          y={core.y}
+          radius={core.radius}
+          gradientId={coreGradientId}
+          glowFilterId={coreGlowFilterId}
+        />
+      </svg>
+      <b aria-hidden="true">{displayTag}</b>
     </span>
   );
 }

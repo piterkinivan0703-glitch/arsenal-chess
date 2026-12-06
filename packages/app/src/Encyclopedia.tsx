@@ -323,7 +323,7 @@ export function EncyclopediaView({
                 >
                   <span className="codex-card-stripe" aria-hidden="true" />
                   <span className="codex-card-top">
-                    <Glyph type={entry.id} />
+                    <Glyph type={entry.id} detail="full" />
                     <span className="codex-weight" title={`${t('codex.weight')} ${pieceWeight(entry.id)}`}>
                       <b>{pieceWeight(entry.id)}</b>
                       <small>{t('codex.weight')}</small>
@@ -431,7 +431,7 @@ function EntryDetail({
         <header className="codex-detail-header">
           <span className="codex-card-stripe" aria-hidden="true" />
           <div className="codex-detail-glyph">
-            <Glyph type={entry.id} />
+            <Glyph type={entry.id} detail="full" />
           </div>
           <div className="codex-detail-title">
             <span className={`codex-role-tag role-${entry.role}`}>{t(`codex.roles.${entry.role}`)}</span>
@@ -476,7 +476,7 @@ function EntryDetail({
                   .join(' ');
                 return (
                   <span key={key} className={cls} data-cell={key} aria-hidden="true">
-                    {cell.center && <Glyph type={entry.id} small />}
+                    {cell.center && <Glyph type={entry.id} small detail="full" />}
                     {!cell.center && cell.attack && <i className="codex-ring" />}
                     {!cell.center && cell.move && <i className="codex-dot" />}
                     {!cell.center && cell.initial && <i className="codex-dot initial" />}

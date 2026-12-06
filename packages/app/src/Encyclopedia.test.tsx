@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encyclopediaEntries, getEntry } from '@arsenal/catalog';
 import type { EncyclopediaRole } from '@arsenal/catalog';
+import Glyph from './Glyph';
 import Encyclopedia, {
   EncyclopediaView,
   buildMovementGrid,
@@ -30,9 +31,9 @@ interface HostElement {
 type PropsMap = Record<string, unknown>;
 
 /**
- * Лёгкий обходчик чистого дерева EncyclopediaView: раскрывает функциональные
- * компоненты без хуков (EntryDetail, Glyph, иконки) до хостовых элементов и
- * позволяет вызывать их реальные onClick/onChange без DOM-зависимостей.
+ * Лёгкий обходчик чистого дерева EncyclopediaView: раскрывает EntryDetail и
+ * иконки до host-элементов, моделируя SVG-глиф без монтирования hook-компонента,
+ * и позволяет вызывать реальные onClick/onChange без DOM-зависимостей.
  */
 function flattenTree(node: ReactNode): HostElement[] {
   if (node === null || node === undefined || typeof node === 'boolean') return [];
@@ -42,6 +43,14 @@ function flattenTree(node: ReactNode): HostElement[] {
   if (Array.isArray(node)) return node.flatMap((child) => flattenTree(child as ReactNode));
   if (!isValidElement(node)) return [];
   if (typeof node.type === 'function') {
+    // Glyph now uses useId() for collision-free SVG defs. This interaction
+    // helper only needs to know that a glyph contains an SVG, so model its
+    // host shape rather than invoking a hook component outside React.
+    if (node.type === Glyph) {
+      return flattenTree(
+        createElement('span', { className: 'glyph' }, createElement('svg'), createElement('b')),
+      );
+    }
     const rendered = (node.type as (props: PropsMap) => ReactNode)(node.props as PropsMap);
     return flattenTree(rendered);
   }
