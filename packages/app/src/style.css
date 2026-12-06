@@ -1485,14 +1485,37 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .bot-mode-copy small{font-size:10px;color:#949a90;line-height:1.5}
 .bot-mode-limit{flex-shrink:0;font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;background:#3d3320;color:#e5bb79;border:1px solid #6d5a37;padding:5px 9px;white-space:nowrap}
 .preset-badge.recommended{background:#20372c;color:#a6d8a0;border:1px solid #3e5c42}
+.preset-badge.suitable{background:#3d3320;color:#e8c887;border:1px solid #6d5a37}
 .preset-badge.danger{background:#3d2320;color:#f0a794;border:1px solid #6d3a33}
+/* Класс армии по весу: лёгкая — зелёный, средняя — жёлтый, тяжёлая — красный. */
+.preset-badge.weight-class{position:relative;padding-left:16px}
+.preset-badge.weight-class::before{content:"";position:absolute;left:6px;top:50%;width:5px;height:5px;border-radius:50%;transform:translateY(-50%)}
+.preset-badge.weight-class.light{background:#20372c;color:#a6d8a0;border:1px solid #3e5c42}
+.preset-badge.weight-class.light::before{background:#7fc47a}
+.preset-badge.weight-class.medium{background:#3d3320;color:#e8c887;border:1px solid #6d5a37}
+.preset-badge.weight-class.medium::before{background:#dcb161}
+.preset-badge.weight-class.heavy{background:#3d2320;color:#f0a794;border:1px solid #6d3a33}
+.preset-badge.weight-class.heavy::before{background:#e08074}
+.builder-army-class{margin-left:8px}
 .preset-card.recommended{border-color:#4f7a53}
+.preset-card.suitable{border-color:#6d5a37}
 .preset-card.too-heavy{border-color:#6d3a33;opacity:.92}
 .preset-warning{margin:0;font-size:10px;font-weight:600;color:#f0a794;line-height:1.5}
+.preset-range-note{margin:0;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8b8d86}
 .preset-select.blocked{background:#4a2a25;border-color:#7a4038}
 .preset-picker-badges{display:flex;gap:6px;align-items:center;flex-shrink:0}
 .preset-picker-card.recommended{border-color:#4f7a53}
+.preset-picker-card.suitable{border-color:#6d5a37}
 .preset-picker-card.too-heavy{opacity:.55}
+/* Класс армии на карточке режима бота. */
+.bot-mode-class{display:inline-flex;align-items:center;gap:4px;margin-top:2px;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.bot-mode-class::before{content:"";width:5px;height:5px;border-radius:50%}
+.bot-mode-class.class-light{color:#a6d8a0}
+.bot-mode-class.class-light::before{background:#7fc47a}
+.bot-mode-class.class-medium{color:#e8c887}
+.bot-mode-class.class-medium::before{background:#dcb161}
+.bot-mode-class.class-heavy{color:#f0a794}
+.bot-mode-class.class-heavy::before{background:#e08074}
 .army-presets-toolbar{align-items:center;gap:14px}
 .army-presets-filter{border:1px solid #4b5047;padding:9px 14px;font-size:10px;letter-spacing:.06em}
 .army-presets-filter.active{background:#2a2f28;color:#dfe4d4;border-color:#6a6f60}

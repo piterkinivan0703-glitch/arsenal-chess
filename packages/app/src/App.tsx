@@ -113,8 +113,10 @@ type State = {
   season: SeasonBannerData | null;
   /** Профиль, открытый из лидерборда (иначе — свой). */
   viewedProfileId: string | null;
-  /** Лимит веса выбранного режима (24/30/40/50) — для рекомендаций пресетов. */
+  /** Лимит веса выбранного режима (24/36/50) — для рекомендаций пресетов. */
   modeWeightLimit: number;
+  /** Сложность бота, выбранная на шаге 2: экран армий выбирает пресет под неё. */
+  pendingBotLevel: BotLevel | null;
   /** Пресеты армий: выбранная колода и draft для Builder «создать новую». */
   selectedPresetId: string | null;
   builderPresetId: string | null;
@@ -163,10 +165,11 @@ type Action =
   /** Выбран режим с ботом (лимит веса) — запоминаем для рекомендаций. */
   | { type: 'setModeWeightLimit'; value: number }
   /** Открыть «Мои армии» под лимит режима. */
-  | { type: 'presetsForMode'; value: number };
+  | { type: 'presetsForMode'; value: number }
+  /** Шаг 2 пройден: сложность + режим запомнены, открываем выбор армии. */
+  | { type: 'botLevelChosen'; level: BotLevel; weightLimit: number };
 
 const BOT_COLOR: Color = 'black';
-const BOT_WEIGHT_LIMIT = 24;
 const weightOf = (type: string): number =>
   defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
 
@@ -212,6 +215,7 @@ export const initialAppState: State = {
   season: null,
   viewedProfileId: null,
   modeWeightLimit: 50,
+  pendingBotLevel: null,
   selectedPresetId: getSelectedPresetId(),
   builderPresetId: null,
   builderEmptyArmy: false,
@@ -239,7 +243,13 @@ export function appReducer(s: State, a: Action): State {
   if (s.handoffPending && !['handoff', 'pass', 'mute', 'exit', 'screen'].includes(a.type)) return s;
   switch (a.type) {
     case 'screen':
-      return { ...s, screen: a.value, error: null };
+      // Уход с экрана сборки бота отменяет отложенный старт партии.
+      return {
+        ...s,
+        screen: a.value,
+        pendingBotLevel: a.value === 'presets' ? s.pendingBotLevel : null,
+        error: null,
+      };
     case 'selectPreset': {
       setSelectedPresetId(a.id);
       return { ...s, selectedPresetId: a.id };
@@ -261,6 +271,7 @@ export function appReducer(s: State, a: Action): State {
       return {
         ...s,
         screen: 'builder',
+        pendingBotLevel: null,
         builderPresetId: preset.id,
         builderEmptyArmy: false,
         selectedPresetId: preset.id,
@@ -275,6 +286,16 @@ export function appReducer(s: State, a: Action): State {
         ...s,
         screen: 'presets',
         modeWeightLimit: normalizeWeightLimit(a.value),
+        pendingBotLevel: null,
+        error: null,
+      };
+    case 'botLevelChosen':
+      // Шаг 3: сначала выбираем армию под режим, потом стартуем партию.
+      return {
+        ...s,
+        screen: 'presets',
+        modeWeightLimit: normalizeWeightLimit(a.weightLimit),
+        pendingBotLevel: a.level,
         error: null,
       };
     case 'savePresetPieces': {
@@ -351,22 +372,25 @@ export function appReducer(s: State, a: Action): State {
       // Бот: своя армия из пресета (если вес проходит лимит), иначе классика.
       const chosen = findPreset(s.selectedPresetId, loadPresets());
       const presetArmiesForBot = presetArmies();
+      // Лимит режима, выбранного на шаге 1 (24/36/50).
+      const limit = normalizeWeightLimit(s.modeWeightLimit);
       const armies = chosen
         ? {
-            white: presetArmyForLimit(chosen, BOT_WEIGHT_LIMIT, 'white', weightOf),
+            white: presetArmyForLimit(chosen, limit, 'white', weightOf),
             black: presetArmiesForBot.black,
           }
         : presetArmiesForBot;
       try {
-        const game = createGame(armies, { weightLimit: BOT_WEIGHT_LIMIT });
+        const game = createGame(armies, { weightLimit: limit });
         return {
           ...s,
           screen: 'game',
           mode: 'bot',
           botLevel: a.level,
           armies,
-          limit: BOT_WEIGHT_LIMIT,
+          limit,
           side: 'white',
+          pendingBotLevel: null,
           game,
           ...freshGameFields,
           passEnabled: false,
@@ -913,9 +937,8 @@ export default function App() {
           title={s.title || DEFAULT_TITLE}
           onBotGame={(level) => dispatch({ type: 'botStart', level })}
           onBotMode={(level, weightLimit) => {
-            // Режим бота: лимит веса определяет и арену, и рекомендации пресетов.
-            dispatch({ type: 'setModeWeightLimit', value: weightLimit });
-            dispatch({ type: 'botStart', level });
+            // Шаг 2 пройден: запоминаем режим и сложность, но партию не стартуем.
+            dispatch({ type: 'botLevelChosen', level, weightLimit });
           }}
           onOpenPresetsForMode={(weightLimit) => dispatch({ type: 'presetsForMode', value: weightLimit })}
           onHotseat={() => dispatch({ type: 'hotseatStart' })}
@@ -1146,6 +1169,11 @@ export default function App() {
           recommendedWeightLimit={s.modeWeightLimit}
           onSelect={(preset) => {
             dispatch({ type: 'selectPreset', id: preset.id });
+            // Шаг 3: армия выбрана — если сложность бота уже выбрана, стартуем.
+            if (s.pendingBotLevel) {
+              dispatch({ type: 'botStart', level: s.pendingBotLevel });
+              return;
+            }
             dispatch({ type: 'screen', value: 'menu' });
           }}
           onEdit={(preset) => dispatch({ type: 'editPreset', id: preset.id })}

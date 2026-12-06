@@ -18,6 +18,8 @@ import {
   saveArmyToPreset,
   savePresets,
   createPreset,
+  getWeightClassLabel,
+  weightClassOf,
   MAX_PRESETS,
 } from './armyPresetsStore';
 import type { ArmyPreset } from './armyPresetsStore';
@@ -60,7 +62,7 @@ export function addUnitToArmy(units:ArmyUnit[],figureId:string,side:Color,limit:
 export type BuilderPresetPieces = Array<{id:string;position:string}>;
 type Props={armies:Armies;limit:number;side:Color;setSide:(c:Color)=>void;setLimit:(n:number)=>void;setArmy:(c:Color,u:ArmyUnit[])=>void;start:()=>void;lockSide?:boolean;/** Только просмотр Кодекса (например, армия уже отправлена в лобби). */codexReadOnly?:boolean;/** Пресет-колода, которую нужно загрузить при открытии (по id). */presetId?:string;/** Сохранение текущего состава в пресет (кнопка «Сохранить в пресет»). */onSavePreset?:(pieces:BuilderPresetPieces,name?:string)=>void;/** Создание нового пресета из текущего состава («Сохранить как новый»). */onCreatePreset?:(pieces:BuilderPresetPieces,name:string)=>void;/** Колбэк после выбора «пустой» армии (новый пресет из экрана «Мои армии»). */emptyArmy?:boolean;/** Какой лимит веса подписать в «вес/лимит» на карточке пресета. */presetWeightLimit?:number;/** Лимит веса режима (24/30/40/50): под него собирается армия. */weightLimit?:number};
 export default function Builder({armies,limit,side,setSide,setLimit,setArmy,start,lockSide=false,codexReadOnly=false,presetId,onSavePreset,onCreatePreset,emptyArmy=false,presetWeightLimit=50,weightLimit}:Props){
- const {t}=useI18n();
+ const {t,lang}=useI18n();
  // Пресеты-колоды: загрузка при открытии и сохранение состава.
  const [presets,setPresets]=useState<ArmyPreset[]>(()=>loadPresets());
  const activePreset=presetId?findPreset(presetId,presets):null;
@@ -91,8 +93,11 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
    flashPreset(t('army_presets.savedAsNew'));
    return;
   }
+  // Класс армии пересчитывается из лимита режима автоматически.
   const next=saveArmyToPreset(presets,activePreset.id,presetPieces);
-  savePresets(next.presets);setPresets(next.presets);
+  const withClass={...next.preset,weightLimit:modeLimit,weightClass:weightClassOf(modeLimit)};
+  const list=next.presets.map(p=>p.id===withClass.id?withClass:p);
+  savePresets(list);setPresets(list);
   onSavePreset(presetPieces,activePreset.name);
   flashPreset(t('army_presets.saved'));
  }
@@ -101,7 +106,7 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
   const name=normalizeName(presetName);
   if(!onCreatePreset){
    // Без внешнего обработчика сохраняем сами (пресет из «Моих армий»).
-   const created=createPreset(name,presetPieces);
+   const created=createPreset(name,presetPieces,{weightLimit:modeLimit});
    const next=[...presets,created];
    savePresets(next);setPresets(next);
   }
@@ -136,6 +141,7 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
    <strong className="builder-preset-name">{activePreset?activePreset.name:t('army_presets.noPreset')}</strong>
    {standardPreset&&<span className="preset-badge standard">{t('army_presets.standard')}</span>}
    <small data-testid="builder-mode-limit">{t('builder.modeLimit',{weight,limit:modeLimit})} · {units.length}</small>
+   <small className={`preset-badge weight-class builder-army-class ${weightClassOf(modeLimit)}`} data-testid="builder-army-class" data-weight-class={weightClassOf(modeLimit)}>{t('builder.armyClass',{label:getWeightClassLabel(weightClassOf(modeLimit),lang),weight,limit:modeLimit})}</small>
    {overLimit&&<span className="preset-badge danger" data-testid="builder-over-limit">{t('builder.overLimitBadge')}</span>}
   </div>
   <div className="builder-preset-actions">

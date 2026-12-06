@@ -1,7 +1,7 @@
 /**
  * Система пресетов армий («колоды» как в Clash Royale).
  *
- * Игрок хранит до 10 армий в localStorage, выбирает одну перед игрой и
+ * Игрок хранит до 15 армий в localStorage, выбирает одну перед игрой и
  * редактирует её в Builder. Есть «стандартная» армия (isDefault: true,
  * id "standard"): её нельзя удалить, а редактирование создаёт копию.
  *
@@ -14,7 +14,7 @@ import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 export const PRESETS_KEY = "armyPresets";
 export const SELECTED_PRESET_KEY = "selectedPresetId";
 /** Максимум армий у игрока (как слотов колод). */
-export const MAX_PRESETS = 10;
+export const MAX_PRESETS = 15;
 export const STANDARD_PRESET_ID = "standard";
 /** Длина названия пресета для UI и валидации. */
 export const PRESET_NAME_MAX = 20;
@@ -40,10 +40,61 @@ export interface ArmyPreset {
   isDefault: boolean;
   stats?: ArmyPresetStats;
   /**
-   * Лимит веса, под который собиралась армия (24/30/40/50). У старых пресетов
-   * из localStorage поля нет — при загрузке подставляется 50.
+   * Лимит веса, под который собиралась армия (24/36/50 + legacy 30/40).
+   * У старых пресетов из localStorage поля нет — при загрузке подставляется 50.
    */
   weightLimit: number;
+  /**
+   * Класс армии по весу: лёгкая (≤24), средняя (25–36), тяжёлая (37–50).
+   * Считается из `weightLimit`, у старых пресетов выводится при загрузке.
+   */
+  weightClass: WeightClass;
+}
+
+/** Класс армии по весу — как типы колод в режимах бота. */
+export type WeightClass = "light" | "medium" | "heavy";
+
+/** Порядок классов от лёгкого к тяжёлому. */
+export const WEIGHT_CLASS_ORDER: WeightClass[] = ["light", "medium", "heavy"];
+
+/** Диапазон веса (мин/макс включительно) — для рекомендаций режима. */
+export interface WeightRange {
+  min: number;
+  max: number;
+}
+
+/** Границы классов: ≤24 — light, 25–36 — medium, 37+ — heavy. */
+export const WEIGHT_CLASS_RANGES: Record<WeightClass, WeightRange> = {
+  light: { min: 1, max: 24 },
+  medium: { min: 25, max: 36 },
+  heavy: { min: 37, max: 50 },
+};
+
+/**
+ * Класс армии по весу/лимиту: ≤24 → light, 25–36 → medium, 37+ → heavy.
+ * Чистая функция диапазонов — приводить лимит к известному нужно вызывающему.
+ */
+export function weightClassOf(weightLimit: number): WeightClass {
+  if (!Number.isFinite(weightLimit)) return "heavy";
+  if (weightLimit <= WEIGHT_CLASS_RANGES.light.max) return "light";
+  if (weightLimit <= WEIGHT_CLASS_RANGES.medium.max) return "medium";
+  return "heavy";
+}
+
+/** Подписи классов для UI: RU «Лёгкая»/«Средняя»/«Тяжёлая», EN Light/Medium/Heavy. */
+const WEIGHT_CLASS_LABELS: Record<"ru" | "en", Record<WeightClass, string>> = {
+  ru: { light: "Лёгкая", medium: "Средняя", heavy: "Тяжёлая" },
+  en: { light: "Light", medium: "Medium", heavy: "Heavy" },
+};
+
+/** Локализованная подпись класса армии. */
+export function getWeightClassLabel(weightClass: WeightClass, lang: "ru" | "en" = "ru"): string {
+  return WEIGHT_CLASS_LABELS[lang][weightClass] ?? WEIGHT_CLASS_LABELS.ru[weightClass];
+}
+
+/** Рекомендуемый вес армии для лимита режима — весь диапазон класса. */
+export function recommendedWeightRange(weightLimit: number): WeightRange {
+  return { ...WEIGHT_CLASS_RANGES[weightClassOf(weightLimit)] };
 }
 
 /** Лимит веса по умолчанию: и для старых пресетов, и для Builder без режима. */
@@ -138,6 +189,7 @@ export function getStandardArmy(side: Color = "white"): ArmyPreset {
     updatedAt: now,
     isDefault: true,
     weightLimit: DEFAULT_WEIGHT_LIMIT,
+    weightClass: weightClassOf(DEFAULT_WEIGHT_LIMIT),
   };
 }
 
@@ -174,6 +226,8 @@ export function normalizePreset(value: unknown): ArmyPreset | null {
   if (typeof raw.id !== "string" || raw.id.length === 0) return null;
   const now = Date.now();
   const stats = normalizeStats(raw.stats);
+  const normalizeLimit =
+    raw.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(raw.weightLimit);
   return {
     id: raw.id,
     name: normalizeName(typeof raw.name === "string" ? raw.name : "Армия"),
@@ -182,7 +236,9 @@ export function normalizePreset(value: unknown): ArmyPreset | null {
     updatedAt: Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : now,
     isDefault: raw.isDefault === true || raw.id === STANDARD_PRESET_ID,
     // Обратная совместимость: у старых пресетов weightLimit нет → 50.
-    weightLimit: raw.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(raw.weightLimit),
+    // weightClass всегда выводится из лимита — данные из localStorage не доверяем.
+    weightLimit: normalizeLimit,
+    weightClass: weightClassOf(normalizeLimit),
     ...(stats ? { stats } : {}),
   };
 }
@@ -257,6 +313,8 @@ export function createPreset(
   options: { isDefault?: boolean; id?: string; stats?: ArmyPresetStats; weightLimit?: number } = {},
 ): ArmyPreset {
   const now = Date.now();
+  const weightLimit =
+    options.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(options.weightLimit);
   return {
     id: options.id ?? newId(),
     name: normalizeName(name),
@@ -264,7 +322,9 @@ export function createPreset(
     createdAt: now,
     updatedAt: now,
     isDefault: options.isDefault === true,
-    weightLimit: options.weightLimit === undefined ? DEFAULT_WEIGHT_LIMIT : normalizeWeightLimit(options.weightLimit),
+    weightLimit,
+    // Класс армии выводится из веса/лимита автоматически.
+    weightClass: weightClassOf(weightLimit),
     ...(options.stats ? { stats: { ...options.stats } } : {}),
   };
 }
@@ -288,7 +348,10 @@ export function updatePreset(id: string, updates: Partial<ArmyPreset>): void {
       updatedAt: Date.now(),
     };
     if (updates.name !== undefined) merged.name = normalizeName(updates.name);
-    if (updates.weightLimit !== undefined) merged.weightLimit = normalizeWeightLimit(updates.weightLimit);
+    if (updates.weightLimit !== undefined) {
+      merged.weightLimit = normalizeWeightLimit(updates.weightLimit);
+      merged.weightClass = weightClassOf(merged.weightLimit);
+    }
     if (updates.pieces !== undefined) merged.pieces = normalizePieces(updates.pieces);
     if (updates.stats !== undefined) {
       const stats = normalizeStats(updates.stats);
@@ -465,7 +528,10 @@ export function savePiecesToPreset(
     preset = { ...preset, name: normalizeName(copyName) };
   }
   // Лимит режима, под который сохраняли (если передан).
-  if (weightLimit !== undefined) preset = { ...preset, weightLimit: normalizeWeightLimit(weightLimit) };
+  if (weightLimit !== undefined) {
+    const normalized = normalizeWeightLimit(weightLimit);
+    preset = { ...preset, weightLimit: normalized, weightClass: weightClassOf(normalized) };
+  }
   const list = result.presets.map((item) => (item.id === preset.id ? preset : item));
   savePresets(list);
   return { presets: list, preset };

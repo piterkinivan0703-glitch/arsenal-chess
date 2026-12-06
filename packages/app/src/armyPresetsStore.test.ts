@@ -23,6 +23,10 @@ import {
   getStandardPieces,
   loadPresets,
   normalizeWeightLimit,
+  weightClassOf,
+  getWeightClassLabel,
+  recommendedWeightRange,
+  WEIGHT_CLASS_RANGES,
   normalizeName,
   piecesToArmy,
   presetArmyForLimit,
@@ -448,5 +452,107 @@ describe("armyPresetsStore: weightLimit пресета", () => {
 
   it("KNOWN_WEIGHT_LIMITS = режимы + legacy", () => {
     expect([...KNOWN_WEIGHT_LIMITS]).toEqual([24, 36, 50, 30, 40]);
+  });
+});
+
+describe("Классификация армий по весу (weightClass)", () => {
+  const pieces = [{ id: "commander", position: "e1" }];
+
+  it("weightClassOf: ≤24 → light, 25–36 → medium, 37+ → heavy", () => {
+    expect(weightClassOf(24)).toBe("light");
+    expect(weightClassOf(1)).toBe("light");
+    expect(weightClassOf(25)).toBe("medium");
+    expect(weightClassOf(36)).toBe("medium");
+    expect(weightClassOf(37)).toBe("heavy");
+    expect(weightClassOf(50)).toBe("heavy");
+    // Классификация идёт по числу: 33 попадает в средний диапазон.
+    expect(weightClassOf(33)).toBe("medium");
+    expect(weightClassOf(Number.NaN)).toBe("heavy");
+  });
+
+  it("createPreset определяет класс автоматически по лимиту", () => {
+    expect(createPreset("Л", pieces, { weightLimit: 24 }).weightClass).toBe("light");
+    expect(createPreset("С", pieces, { weightLimit: 36 }).weightClass).toBe("medium");
+    expect(createPreset("Т", pieces, { weightLimit: 50 }).weightClass).toBe("heavy");
+    // Без лимита — 50 (тяжёлая).
+    expect(createPreset("Без", pieces).weightClass).toBe("heavy");
+    // Legacy 30/40 получают класс своего диапазона.
+    expect(createPreset("30", pieces, { weightLimit: 30 }).weightClass).toBe("medium");
+    expect(createPreset("40", pieces, { weightLimit: 40 }).weightClass).toBe("heavy");
+  });
+
+  it("стандартная армия — тяжёлая (лимит 50)", () => {
+    expect(getStandardArmy().weightClass).toBe("heavy");
+  });
+
+  it("weightClass пересчитывается при смене weightLimit через updatePreset", () => {
+    const custom = createPreset("Своя", pieces, { weightLimit: 24 });
+    savePresets([getStandardArmy(), custom]);
+    updatePreset(custom.id, { weightLimit: 36 });
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightClass).toBe("medium");
+    updatePreset(custom.id, { weightLimit: 50 });
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightClass).toBe("heavy");
+  });
+
+  it("savePiecesToPreset пишет класс под лимит режима", () => {
+    const custom = createPreset("Своя", pieces, { weightLimit: 50 });
+    savePresets([getStandardArmy(), custom]);
+    const saved = savePiecesToPreset(custom.id, pieces, undefined, 24);
+    expect(saved!.preset.weightLimit).toBe(24);
+    expect(saved!.preset.weightClass).toBe("light");
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.weightClass).toBe("light");
+  });
+
+  it("createPresetFromPieces пишет класс из лимита", () => {
+    savePresets([getStandardArmy()]);
+    const created = createPresetFromPieces("Новая", pieces, 36);
+    expect(created!.preset.weightClass).toBe("medium");
+    expect(loadPresets().find((preset) => preset.id === created!.preset.id)!.weightClass).toBe("medium");
+  });
+
+  it("старые пресеты без weightClass получают класс при загрузке", () => {
+    // Имитируем данные из прошлой версии: поля weightClass нет.
+    const legacy = { ...createPreset("Старый", pieces, { weightLimit: 24 }) } as Record<string, unknown>;
+    delete legacy.weightClass;
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify([getStandardArmy(), legacy]));
+    const loaded = loadPresets().find((preset) => preset.id === legacy.id)!;
+    expect(loaded.weightClass).toBe("light");
+  });
+
+  it("неверный weightClass из localStorage игнорируется — считается из лимита", () => {
+    const wrong = { ...createPreset("Кривой", pieces, { weightLimit: 50 }), weightClass: "light" };
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify([getStandardArmy(), wrong]));
+    const loaded = loadPresets().find((preset) => preset.id === wrong.id)!;
+    expect(loaded.weightClass).toBe("heavy");
+  });
+
+  it("getWeightClassLabel: RU Лёгкая/Средняя/Тяжёлая, EN Light/Medium/Heavy", () => {
+    expect(getWeightClassLabel("light", "ru")).toBe("Лёгкая");
+    expect(getWeightClassLabel("medium", "ru")).toBe("Средняя");
+    expect(getWeightClassLabel("heavy", "ru")).toBe("Тяжёлая");
+    expect(getWeightClassLabel("light", "en")).toBe("Light");
+    expect(getWeightClassLabel("medium", "en")).toBe("Medium");
+    expect(getWeightClassLabel("heavy", "en")).toBe("Heavy");
+    // По умолчанию — русский.
+    expect(getWeightClassLabel("medium")).toBe("Средняя");
+  });
+
+  it("диапазоны классов и рекомендованный вес режима", () => {
+    expect(WEIGHT_CLASS_RANGES.light).toEqual({ min: 1, max: 24 });
+    expect(WEIGHT_CLASS_RANGES.medium).toEqual({ min: 25, max: 36 });
+    expect(WEIGHT_CLASS_RANGES.heavy).toEqual({ min: 37, max: 50 });
+    expect(recommendedWeightRange(24)).toEqual({ min: 1, max: 24 });
+    expect(recommendedWeightRange(36)).toEqual({ min: 25, max: 36 });
+    expect(recommendedWeightRange(50)).toEqual({ min: 37, max: 50 });
+  });
+
+  it("лимит пресетов увеличен до 15", () => {
+    expect(MAX_PRESETS).toBe(15);
+    const list = [getStandardArmy()];
+    for (let i = 1; i < MAX_PRESETS; i += 1) list.push(createPreset(`A${i}`, pieces));
+    expect(canCreatePreset(list)).toBe(false);
+    expect(addPresetToList(list, createPreset("Лишняя", pieces))).toHaveLength(MAX_PRESETS);
+    // 14 из 15 — ещё можно.
+    expect(canCreatePreset(list.slice(0, MAX_PRESETS - 1))).toBe(true);
   });
 });

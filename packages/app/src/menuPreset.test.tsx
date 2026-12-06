@@ -4,7 +4,14 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Menu from "./Menu";
-import { STANDARD_PRESET_ID, createPreset, getStandardArmy, savePresets, setSelectedPresetId } from "./armyPresetsStore";
+import {
+  MAX_PRESETS,
+  STANDARD_PRESET_ID,
+  createPreset,
+  getStandardArmy,
+  savePresets,
+  setSelectedPresetId,
+} from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 
 /**
@@ -78,7 +85,7 @@ describe("Menu: «Мои армии»", () => {
   it("в подписи показывает количество пресетов", () => {
     savePresets([getStandardArmy(), createPreset("Вторая", [{ id: "commander", position: "e1" }])]);
     const el = mountMenu({ onArmyPresets: noop });
-    expect(text(el.querySelector('[data-testid="menu-army-presets"]')!)).toContain("2 из 10");
+    expect(text(el.querySelector('[data-testid="menu-army-presets"]')!)).toContain(`2 из ${MAX_PRESETS}`);
   });
 
   it("хотсит с единственным пресетом стартует сразу (без модалки) и выбирает стандарт", () => {

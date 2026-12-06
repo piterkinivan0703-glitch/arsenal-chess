@@ -3,7 +3,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Menu, { BOT_MODES, BOT_MODE_ORDER } from "./Menu";
+import { BOT_LEVEL_ORDER } from "@arsenal/bot";
+import Menu, { BOT_MODES, BOT_MODE_ORDER, weightRangeForMode } from "./Menu";
 import { WEIGHT_LIMITS, type WeightLimit } from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
 
@@ -105,35 +106,66 @@ describe("Menu: режимы игры с ботом", () => {
     expect(text(el)).not.toContain("Любитель");
   });
 
-  it("«Опытный» → выбор сложности → onBotMode получает лимит 36", () => {
+  it("порядок: режим → сложность → экран армий (партия не стартует)", () => {
     const onBotMode = vi.fn();
     const onBotGame = vi.fn();
-    const el = mountMenu({ onBotMode, onBotGame });
+    const onOpenPresetsAfterLevel = vi.fn();
+    const el = mountMenu({ onBotMode, onBotGame, onOpenPresetsAfterLevel });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
+    // Шаг 1: модалка режима.
+    expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
     act(() => card(el, "bot-mode-expert")!.click());
-    // Открылась модалка сложности бота.
+    // Шаг 2: модалка сложности (режима уже нет).
     expect(el.querySelector(".bot-modal")).not.toBeNull();
     expect(el.querySelector('[data-testid="bot-mode-modal"]')).toBeNull();
-    // Выбираем сложность.
+    expect(el.querySelectorAll(".bot-level-card")).toHaveLength(BOT_LEVEL_ORDER.length);
+    // Шаг 3: сложность выбрана → открывается выбор армии, игра не начинается.
     act(() => el.querySelector<HTMLButtonElement>(".bot-level-card")!.click());
     expect(onBotMode).toHaveBeenCalledTimes(1);
-    const [level, limit] = onBotMode.mock.calls[0] as [string, WeightLimit];
-    expect(typeof level).toBe("string");
+    const [level, limit, range] = onBotMode.mock.calls[0] as [string, WeightLimit, { min: number; max: number }];
+    expect(level).toBe(BOT_LEVEL_ORDER[0]);
     expect(limit).toBe(36);
-    expect(onBotGame).toHaveBeenCalledWith(level);
+    expect(range).toEqual({ min: 25, max: 36 });
+    expect(onOpenPresetsAfterLevel).toHaveBeenCalledWith(36);
+    expect(onBotGame).not.toHaveBeenCalled();
+    // Модалки закрыты — дальше пользователь видит «Мои армии».
+    expect(el.querySelector(".bot-modal")).toBeNull();
+    expect(el.querySelector('[data-testid="bot-mode-modal"]')).toBeNull();
   });
 
   it.each([
-    ["novice", 24],
-    ["expert", 36],
-    ["master", 50],
-  ])("режим %s передаёт лимит %i", (mode, limit) => {
+    ["novice", 24, { min: 1, max: 24 }],
+    ["expert", 36, { min: 25, max: 36 }],
+    ["master", 50, { min: 37, max: 50 }],
+  ])("режим %s передаёт лимит %i и диапазон веса", (mode, limit, range) => {
     const onBotMode = vi.fn();
     const el = mountMenu({ onBotMode });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
     act(() => card(el, `bot-mode-${mode}`)!.click());
     act(() => el.querySelector<HTMLButtonElement>(".bot-level-card")!.click());
     expect(onBotMode.mock.calls[0]?.[1]).toBe(limit);
+    expect(onBotMode.mock.calls[0]?.[2]).toEqual(range);
+  });
+
+  it("weightRangeForMode: 24 → 1–24, 36 → 25–36, 50 → 37–50", () => {
+    expect(weightRangeForMode("novice")).toEqual({ min: 1, max: 24 });
+    expect(weightRangeForMode("expert")).toEqual({ min: 25, max: 36 });
+    expect(weightRangeForMode("master")).toEqual({ min: 37, max: 50 });
+    // Класс режима совпадает с классом армии.
+    expect(BOT_MODES.novice.weightClass).toBe("light");
+    expect(BOT_MODES.expert.weightClass).toBe("medium");
+    expect(BOT_MODES.master.weightClass).toBe("heavy");
+  });
+
+  it("карточка режима показывает класс и диапазон армии", () => {
+    const el = mountMenu();
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
+    expect(card(el, "bot-weight-class-novice")!.textContent).toContain("Лёгкая армия · 1–24");
+    expect(card(el, "bot-weight-class-expert")!.textContent).toContain("Средняя армия · 25–36");
+    expect(card(el, "bot-weight-class-master")!.textContent).toContain("Тяжёлая армия · 37–50");
+    expect(card(el, "bot-weight-class-novice")!.className).toContain("class-light");
+    expect(card(el, "bot-weight-class-expert")!.className).toContain("class-medium");
+    expect(card(el, "bot-weight-class-master")!.className).toContain("class-heavy");
   });
 
   it("отмена модалки режимов закрывает её без запуска игры", () => {
@@ -147,7 +179,7 @@ describe("Menu: режимы игры с ботом", () => {
     expect(onBotGame).not.toHaveBeenCalled();
   });
 
-  it("без onBotMode старый onBotGame всё равно вызывается", () => {
+  it("без новых колбэков (только onBotGame) игра стартует сразу", () => {
     const onBotGame = vi.fn();
     const el = mountMenu({ onBotGame });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());

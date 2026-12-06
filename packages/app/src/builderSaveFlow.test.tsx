@@ -205,73 +205,79 @@ describe("App: сохранение пресета из Builder (сквозно�
 });
 
 describe("App: режимы бота → рекомендации пресетов → Builder", () => {
-  it("«Игра с ботом» → «Опытный» (36) → пресеты под 36 рекомендуются, тяжёлые заблокированы", () => {
-    // Колода под 36 и стандартная (50).
-    const match = createPreset("Под 30", [
-      { id: "commander", position: "e1" },
-      { id: "pawn", position: "a1" },
-      { id: "pawn", position: "b1" },
-      { id: "archer", position: "g1" },
-      { id: "knight", position: "b2" },
-      { id: "shieldbearer", position: "c2" },
-      { id: "priest", position: "d2" },
-      { id: "striker", position: "f1" },
-    ], { weightLimit: 36 });
+  /**
+   * Шаг 1 и 2: «Игра с ботом» → (быстрый выбор колоды, если несколько) →
+   * режим → сложность. Дальше App показывает шаг 3 — экран «Мои армии».
+   */
+  function pickModeAndLevel(el: HTMLElement, mode: "novice" | "expert" | "master"): void {
+    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
+    skipQuickPick(el);
+    click(byTestId(el, `bot-mode-${mode}`));
+    click(el.querySelector(".bot-level-card"));
+  }
+
+  it("«Игра с ботом»: режим 36 → сложность → экран армий с рекомендациями 25–36", () => {
+    // Колода под 36 (вес 26) и стандартная (лимит 50 — под 36 блокируется).
+    const match = createPreset("Под 36", getStandardArmy().pieces, { weightLimit: 36 });
     savePresets([getStandardArmy(), match]);
 
     const el = mountApp();
-    // Меню → «Игра с ботом» → (быстрый выбор колоды) → режим «Опытный» (36).
-    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
-    skipQuickPick(el);
-    click(byTestId(el, "bot-mode-expert"));
-    click(el.querySelector(".bot-level-card"));
-    // Игра с ботом стартует с лимитом 36.
-    expect(el.querySelector(".game-board")).not.toBeNull();
+    pickModeAndLevel(el, "expert");
 
-    // «Мои армии» из меню — рекомендации под текущий режим (36).
-    exitToMenu(el);
-    click(byTestId(el, "menu-army-presets"));
-
-    const recommended = el.querySelectorAll('[data-testid="preset-recommended-badge"]');
-    expect(recommended).toHaveLength(1);
-    expect(recommended[0]!.closest("[data-preset-id]")!.getAttribute("data-preset-id")).toBe(match.id);
-
+    // Шаг 3: открылся экран «Мои армии», партия ещё не началась.
+    expect(byTestId(el, "army-presets-screen")).not.toBeNull();
+    expect(el.querySelector(".game-board")).toBeNull();
+    // У рекомендуемой колоды — зелёный бейдж, у стандартной — блокировка.
+    const recommended = byTestId(el, "preset-recommended-badge");
+    expect(recommended!.closest("[data-preset-id]")!.getAttribute("data-preset-id")).toBe(match.id);
     const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
     expect(standardCard.getAttribute("data-too-heavy")).toBe("true");
     expect(standardCard.querySelector<HTMLButtonElement>('[data-testid="preset-select"]')!.disabled).toBe(true);
+    // Диапазон режима показан на карточках.
+    expect(byTestId(el, "preset-recommended-range")!.textContent).toContain("25");
+
+    // Выбор армии запускает партию с ботом.
+    act(() =>
+      el.querySelector<HTMLButtonElement>(`[data-preset-id="${match.id}"] [data-testid="preset-select"]`)!.click(),
+    );
+    expect(el.querySelector(".game-board")).not.toBeNull();
   });
 
-  it("режим «Мастер» (50): стандартная армия рекомендуется, лёгкая — нет", () => {
+  it("«Мастер» (50): стандартная армия рекомендуется, лёгкая — «Подходит»", () => {
     const light = createPreset("Под 24", [{ id: "commander", position: "e1" }], { weightLimit: 24 });
     savePresets([getStandardArmy(), light]);
     const el = mountApp();
-    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
-    skipQuickPick(el);
-    click(byTestId(el, "bot-mode-master"));
-    click(el.querySelector(".bot-level-card"));
-    // После партии — снова «Мои армии».
-    exitToMenu(el);
-    click(byTestId(el, "menu-army-presets"));
+    pickModeAndLevel(el, "master");
 
+    expect(byTestId(el, "army-presets-screen")).not.toBeNull();
     const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
-    expect(standardCard.getAttribute("data-recommended")).toBe("true");
+    // Стандартная армия весит 26 — под 50 она «Подходит» (диапазон 37–50), не «Рекомендуется».
+    expect(standardCard.getAttribute("data-recommended")).toBeNull();
+    expect(standardCard.getAttribute("data-suitable")).toBe("true");
     const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
-    expect(lightCard.getAttribute("data-recommended")).toBeNull();
+    expect(lightCard.getAttribute("data-suitable")).toBe("true");
     expect(lightCard.getAttribute("data-too-heavy")).toBeNull();
   });
 
-  it("сохранение из Builder под режимом 36 записывает weightLimit=36", () => {
+  it("«Новичок» (24): лёгкая армия рекомендуется, стандартная — блокируется", () => {
+    const light = createPreset("Лёгкая 16", getStandardArmy().pieces.slice(0, 8), { weightLimit: 24 });
+    savePresets([getStandardArmy(), light]);
+    const el = mountApp();
+    pickModeAndLevel(el, "novice");
+
+    expect(byTestId(el, "preset-recommended-range")!.textContent).toContain("1");
+    const lightCard = el.querySelector<HTMLElement>(`[data-preset-id="${light.id}"]`)!;
+    expect(lightCard.getAttribute("data-recommended")).toBe("true");
+    // Стандартная армия собрана под 50 — под 24 недоступна.
+    const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    expect(standardCard.getAttribute("data-too-heavy")).toBe("true");
+  });
+
+  it("сохранение из Builder под режимом 36 записывает weightLimit и weightClass", () => {
     savePresets([getStandardArmy()]);
     const el = mountApp();
-    // Включаем режим 30/36 через меню «Игра с ботом» → «Опытный» → любая сложность.
-    click(el.querySelector('[data-tutorial-target="menu-bot"]'));
-    skipQuickPick(el);
-    click(byTestId(el, "bot-mode-expert"));
-    click(el.querySelector(".bot-level-card"));
-    // Партия с ботом началась — выходим в меню (режим 30 остаётся в state).
-    exitToMenu(el);
-    // Создаём новую колоду и сохраняем.
-    click(byTestId(el, "menu-army-presets"));
+    // Режим 36 → сложность → экран армий → «Создать новую».
+    pickModeAndLevel(el, "expert");
     click(byTestId(el, "army-preset-create"));
     const classic = [...el.querySelectorAll<HTMLButtonElement>(".preset-row button")].find((button) =>
       (button.textContent ?? "").includes("Классика"),
@@ -285,5 +291,6 @@ describe("App: режимы бота → рекомендации пресето
     const stored = loadPresets().find((preset) => preset.name === "Под режим 36")!;
     expect(stored).toBeDefined();
     expect(stored.weightLimit).toBe(36);
+    expect(stored.weightClass).toBe("medium");
   });
 });
