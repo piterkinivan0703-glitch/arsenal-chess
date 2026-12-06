@@ -18,7 +18,7 @@ import Collection from './Collection';
 import Legal from './Legal';
 import type { LegalKind } from './Legal';
 import { clearCosmeticAccount, loadCosmeticAccount, saveCosmeticAccount } from './cosmeticsStore';
-import { useI18n } from './i18n';
+import { t, useI18n } from './i18n';
 import { trackEvent } from './analytics';
 import Tutorial from './Tutorial';
 import type { BotWorkerRequest, BotWorkerResponse } from './bot.worker';
@@ -55,8 +55,11 @@ import {
   findPreset,
   getSelectedPresetId,
   loadPresets,
+  MAX_PRESETS,
   presetArmyForLimit,
   piecesToArmy,
+  savePiecesToPreset,
+  createPresetFromPieces,
   setSelectedPresetId,
 } from './armyPresetsStore';
 import { defaultCatalog } from '@arsenal/catalog';
@@ -149,7 +152,11 @@ type Action =
   /** Выбрать пресет армии (persist) и по желанию запустить действие. */
   | { type: 'selectPreset'; id: string }
   /** Открыть Builder с пресетом (id) или с пустой армией (null + empty). */
-  | { type: 'editPreset'; id: string | null; empty?: boolean };
+  | { type: 'editPreset'; id: string | null; empty?: boolean }
+  /** «Сохранить в пресет» из Builder: пишет состав и возвращает к списку. */
+  | { type: 'savePresetPieces'; pieces: Array<{ id: string; position: string }>; name?: string }
+  /** «Сохранить как новый» из Builder: создаёт пресет и возвращает к списку. */
+  | { type: 'createPresetPieces'; pieces: Array<{ id: string; position: string }>; name: string };
 
 const BOT_COLOR: Color = 'black';
 const BOT_WEIGHT_LIMIT = 24;
@@ -253,6 +260,34 @@ export function appReducer(s: State, a: Action): State {
         error: null,
       };
     }
+    case 'savePresetPieces': {
+      if (!s.builderPresetId) return s;
+      const saved = savePiecesToPreset(s.builderPresetId, a.pieces, a.name);
+      if (!saved) return s;
+      return {
+        ...s,
+        screen: 'presets',
+        selectedPresetId: saved.preset.id,
+        builderPresetId: saved.preset.id,
+        toast: t('army_presets.saved'),
+        error: null,
+      };
+    }
+    case 'createPresetPieces': {
+      const created = createPresetFromPieces(a.name, a.pieces);
+      if (!created) {
+        return { ...s, toast: `Достигнут лимит (${MAX_PRESETS})` };
+      }
+      return {
+        ...s,
+        screen: 'presets',
+        selectedPresetId: created.preset.id,
+        builderPresetId: created.preset.id,
+        builderEmptyArmy: false,
+        toast: t('army_presets.savedAsNew'),
+        error: null,
+      };
+    }
     case 'side':
       return { ...s, side: a.value };
     case 'limit':
@@ -276,6 +311,8 @@ export function appReducer(s: State, a: Action): State {
       }
     }
     case 'hotseatStart': {
+      // Хотсит: открываем Builder с выбранной колодой, но партию НЕ запускаем —
+      // армия сначала сохраняется/правится, старт только по кнопке «Играть».
       const preset = ensureSelectedPreset();
       const armies = {
         white: presetArmyForLimit(preset, s.limit, 'white', weightOf),
@@ -288,6 +325,7 @@ export function appReducer(s: State, a: Action): State {
         botLevel: null,
         builderPresetId: preset.id,
         builderEmptyArmy: false,
+        selectedPresetId: preset.id,
         armies,
         error: null,
       };
@@ -975,6 +1013,13 @@ export default function App() {
             <button className="text-button" onClick={() => dispatch({ type: 'screen', value: 'menu' })}>
               ← В меню
             </button>
+            <button
+              className="text-button"
+              data-testid="builder-back-presets"
+              onClick={() => dispatch({ type: 'screen', value: 'presets' })}
+            >
+              Мои армии →
+            </button>
           </div>
           <Builder
             armies={s.armies}
@@ -986,6 +1031,9 @@ export default function App() {
             setLimit={(value) => dispatch({ type: 'limit', value })}
             setArmy={(color, value) => dispatch({ type: 'army', color, value })}
             start={() => dispatch({ type: 'start' })}
+            // Сохранение колоды: редьюсер пишет в localStorage и ведёт к списку.
+            onSavePreset={(pieces, name) => dispatch({ type: 'savePresetPieces', pieces, name })}
+            onCreatePreset={(pieces, name) => dispatch({ type: 'createPresetPieces', pieces, name })}
           />
         </>
       )}

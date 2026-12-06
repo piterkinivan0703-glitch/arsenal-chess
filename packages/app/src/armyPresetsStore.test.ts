@@ -11,6 +11,8 @@ import {
   armyWeight,
   canCreatePreset,
   createPreset,
+  createPresetFromPieces,
+  savePiecesToPreset,
   deletePreset,
   ensureSelectedPreset,
   findPreset,
@@ -272,5 +274,60 @@ describe("armyPresets: конверсия и лимит", () => {
   it("fitPiecesToLimit не оставляет дублей клеток", () => {
     const fit = fitPiecesToLimit(getStandardPieces("white"), 20, weightOf);
     expect(new Set(fit.map((piece) => piece.position)).size).toBe(fit.length);
+  });
+});
+
+describe("armyPresetsStore: сохранение из Builder попадает в список", () => {
+  const pieces = [
+    { id: "commander", position: "e1" },
+    { id: "archer", position: "g1" },
+    { id: "knight", position: "b2" },
+  ];
+
+  it("createPresetFromPieces сохраняет и возвращает список с новым пресетом", () => {
+    loadPresets();
+    const result = createPresetFromPieces("Новый из Builder", pieces);
+    expect(result).not.toBeNull();
+    expect(result!.presets.map((preset) => preset.name)).toContain("Новый из Builder");
+    // И в localStorage — армия не теряется.
+    const stored = loadPresets().find((preset) => preset.name === "Новый из Builder");
+    expect(stored).toBeDefined();
+    expect(stored!.pieces).toEqual(pieces);
+    expect(stored!.isDefault).toBe(false);
+  });
+
+  it("createPresetFromPieces уважает лимит 10 (возвращает null)", () => {
+    const list = [getStandardArmy()];
+    for (let i = 1; i < MAX_PRESETS; i += 1) list.push(createPreset(`A${i}`, []));
+    savePresets(list);
+    expect(createPresetFromPieces("Лишний", pieces)).toBeNull();
+    expect(loadPresets()).toHaveLength(MAX_PRESETS);
+  });
+
+  it("savePiecesToPreset обновляет существующий и сохраняет в localStorage", () => {
+    const custom = createPreset("Свой", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    const result = savePiecesToPreset(custom.id, pieces);
+    expect(result).not.toBeNull();
+    expect(result!.preset.id).toBe(custom.id);
+    expect(loadPresets().find((preset) => preset.id === custom.id)!.pieces).toEqual(pieces);
+    expect(loadPresets()).toHaveLength(2);
+  });
+
+  it("savePiecesToPreset для стандарта создаёт копию с переданным именем", () => {
+    loadPresets();
+    const result = savePiecesToPreset(STANDARD_PRESET_ID, pieces, "Стандартная (копия)");
+    expect(result).not.toBeNull();
+    expect(result!.preset.isDefault).toBe(false);
+    expect(result!.preset.name).toBe("Стандартная (копия)");
+    const standard = loadPresets().find((preset) => preset.id === STANDARD_PRESET_ID)!;
+    expect(standard.pieces).toHaveLength(getStandardArmy().pieces.length);
+    expect(loadPresets()).toHaveLength(2);
+  });
+
+  it("savePiecesToPreset для несуществующего пресета возвращает null", () => {
+    loadPresets();
+    expect(savePiecesToPreset("нет-такого", pieces)).toBeNull();
+    expect(loadPresets()).toHaveLength(1);
   });
 });

@@ -406,3 +406,42 @@ export function presetArmyForLimit(
   }));
   return piecesToArmy(fitPiecesToLimit(rotated, limit, weightOf));
 }
+
+/* ── Сохранение состава из Builder (с немедленной записью в localStorage) ─── */
+
+/**
+ * Сохраняет армию в существующий пресет. Стандартную колоду не перезаписывает:
+ * создаёт копию («Стандартная (копия)»). Возвращает обновлённый список и
+ * итоговый пресет (или null, если пресета нет и копию создать нельзя).
+ */
+export function savePiecesToPreset(
+  presetId: string,
+  pieces: PresetPiece[],
+  copyName?: string,
+): { presets: ArmyPreset[]; preset: ArmyPreset } | null {
+  const presets = loadPresets();
+  const target = findPreset(presetId, presets);
+  if (!target) return null;
+  const result = saveArmyToPreset(presets, presetId, pieces);
+  let preset = result.preset;
+  if (copyName && preset.id !== presetId) {
+    // Копия стандарта: имя из интерфейса («Стандартная (копия)»).
+    preset = { ...preset, name: normalizeName(copyName) };
+  }
+  const list = result.presets.map((item) => (item.id === preset.id ? preset : item));
+  savePresets(list);
+  return { presets: list, preset };
+}
+
+/** Создаёт новый пресет из состава Builder и сразу сохраняет его. */
+export function createPresetFromPieces(
+  name: string,
+  pieces: PresetPiece[],
+): { presets: ArmyPreset[]; preset: ArmyPreset } | null {
+  const presets = loadPresets();
+  if (!canCreatePreset(presets)) return null;
+  const preset = createPreset(name, pieces);
+  const list = addPresetToList(presets, preset);
+  savePresets(list);
+  return { presets: list, preset };
+}
