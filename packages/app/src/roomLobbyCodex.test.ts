@@ -2,7 +2,15 @@ import { createElement, isValidElement } from 'react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import RoomLobby, { ArmyPhaseBar } from './RoomLobby';
+import { encyclopediaEntries } from '@arsenal/catalog';
+import RoomLobby, {
+  ArmyPhaseBar,
+  LobbyCodexButton,
+  RevealWaitBar,
+  isLobbyCodexPickable,
+} from './RoomLobby';
+import type { LobbyView } from './RoomLobby';
+import { EncyclopediaView, codexReducer, initCodexState } from './Encyclopedia';
 import type { ArenaClientLike } from './ratedTypes';
 import { setLanguage, t } from './i18n';
 
@@ -10,22 +18,33 @@ afterEach(() => {
   setLanguage('ru');
 });
 
-function findByTestId(node: ReactNode, id: string): { props: Record<string, unknown> } | undefined {
-  if (!isValidElement(node)) return undefined;
-  const props = node.props as Record<string, unknown>;
-  if (props['data-testid'] === id) return { props };
-  const children = (props.children ?? []) as ReactNode[];
-  const list = Array.isArray(children) ? children : [children];
-  for (const child of list) {
-    const found = findByTestId(child, id);
-    if (found) return found;
+type PropsMap = Record<string, unknown>;
+
+/** Рекурсивно ищет элемент по data-testid, раскрывая функциональные компоненты без хуков. */
+function findByTestId(node: ReactNode, id: string): { props: PropsMap } | undefined {
+  if (node === null || node === undefined || typeof node === 'boolean') return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findByTestId(child as ReactNode, id);
+      if (found) return found;
+    }
+    return undefined;
   }
-  return undefined;
+  if (!isValidElement(node)) return undefined;
+  const props = node.props as PropsMap;
+  if (props['data-testid'] === id) return { props };
+  if (typeof node.type === 'function') {
+    return findByTestId((node.type as (p: PropsMap) => ReactNode)(props), id);
+  }
+  return findByTestId(props.children as ReactNode, id);
 }
 
 describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
-  it('панель расстановки показывает кнопку «Кодекс» рядом с таймером и вызывает onOpenCodex', () => {
-    const onOpenCodex = vi.fn();
+  it('панель расстановки показывает кнопку «Кодекс» с иконкой рядом с таймером и открывает Кодекс', () => {
+    let opened = false;
+    const onOpenCodex = vi.fn(() => {
+      opened = true;
+    });
     const el = ArmyPhaseBar({
       status: 'open',
       connDot: 'green',
@@ -36,6 +55,8 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     const html = renderToStaticMarkup(el);
     expect(html).toContain('42 с');
     expect(html).toContain('data-testid="lobby-codex-open"');
+    expect(html).toContain('class="codex-open-btn"');
+    expect(html).toContain('<svg');
     expect(html).toContain('Кодекс');
     expect(html).not.toContain('army-timer danger');
 
@@ -43,11 +64,60 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     expect(button).toBeDefined();
     (button!.props.onClick as () => void)();
     expect(onOpenCodex).toHaveBeenCalledTimes(1);
+    expect(opened).toBe(true);
+
+    // В фазе выбора армии (до отправки) открывается Кодекс с кнопкой «Добавить в армию».
+    expect(isLobbyCodexPickable('army', false)).toBe(true);
+    const codexHtml = renderToStaticMarkup(
+      createElement(EncyclopediaView, {
+        t,
+        state: initCodexState('archer'),
+        dispatch: (a) => codexReducer(initCodexState('archer'), a),
+        entries: encyclopediaEntries,
+        onClose: () => undefined,
+        onPick: () => undefined,
+      }),
+    );
+    expect(codexHtml).toContain('data-testid="codex-add"');
   });
 
-  it('при ≤10 секундах таймер подсвечивается опасным, кнопка локализуется на EN', () => {
+  it('экран ожидания раскрытия показывает кнопку «Кодекс» и открывает её в read-only режиме', () => {
+    const onOpenCodex = vi.fn();
+    const el = RevealWaitBar({
+      status: 'open',
+      connDot: 'green',
+      onOpenCodex,
+      t,
+    });
+    const html = renderToStaticMarkup(el);
+    expect(html).toContain('data-testid="lobby-wait-codex-open"');
+    expect(html).toContain('class="codex-open-btn"');
+    expect(html).toContain('<svg');
+    expect(html).toContain('Кодекс');
+
+    const button = findByTestId(el, 'lobby-wait-codex-open');
+    expect(button).toBeDefined();
+    (button!.props.onClick as () => void)();
+    expect(onOpenCodex).toHaveBeenCalledTimes(1);
+
+    // После отправки армии и в ожидании раскрытия Кодекс строго read-only (без onPick).
+    expect(isLobbyCodexPickable('army', true)).toBe(false);
+    expect(isLobbyCodexPickable('reveal-wait', true)).toBe(false);
+    const readOnlyHtml = renderToStaticMarkup(
+      createElement(EncyclopediaView, {
+        t,
+        state: initCodexState('archer'),
+        dispatch: (a) => codexReducer(initCodexState('archer'), a),
+        entries: encyclopediaEntries,
+        onClose: () => undefined,
+      }),
+    );
+    expect(readOnlyHtml).not.toContain('data-testid="codex-add"');
+  });
+
+  it('при ≤10 секундах таймер подсвечивается опасным, кнопки локализуются на EN', () => {
     setLanguage('en');
-    const html = renderToStaticMarkup(
+    const armyHtml = renderToStaticMarkup(
       createElement(ArmyPhaseBar, {
         status: 'open',
         connDot: 'green',
@@ -56,12 +126,35 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
         t,
       }),
     );
-    expect(html).toContain('army-timer danger');
-    expect(html).toContain('Codex');
-    expect(html).toContain("Commander&#x27;s Handbook");
+    expect(armyHtml).toContain('army-timer danger');
+    expect(armyHtml).toContain('Codex');
+    expect(armyHtml).toContain("Commander&#x27;s Handbook");
+
+    const waitHtml = renderToStaticMarkup(
+      createElement(RevealWaitBar, {
+        status: 'open',
+        connDot: 'green',
+        onOpenCodex: () => undefined,
+        t,
+      }),
+    );
+    expect(waitHtml).toContain('data-testid="lobby-wait-codex-open"');
+    expect(waitHtml).toContain('Codex');
   });
 
-  it('стартовый экран лобби рендерится без падения', () => {
+  it('LobbyCodexButton рендерит видимую кнопку с aria-label, иконкой и обработчиком клика', () => {
+    const onClick = vi.fn();
+    const el = LobbyCodexButton({ onClick, t });
+    const html = renderToStaticMarkup(el);
+    expect(html).toContain('data-testid="lobby-codex-open"');
+    expect(html).toContain('aria-label="Кодекс"');
+    expect(html).toContain('<svg');
+    const btn = findByTestId(el, 'lobby-codex-open');
+    (btn!.props.onClick as () => void)();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('стартовый экран RoomLobby (entry) рендерит кнопку «Кодекс» без открытой модалки', () => {
     const fake = {
       getStatus: () => 'closed',
       onStatus: () => () => undefined,
@@ -78,6 +171,19 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
       }),
     );
     expect(html).toContain('Играйте');
+    expect(html).toContain('data-testid="lobby-codex-open"');
+    expect(html).toContain('Кодекс');
+    expect(html).toContain('<svg');
     expect(html).not.toContain('codex-overlay');
+  });
+
+  it('добавление фигур из Кодекса разрешено только в view="army" до отправки армии', () => {
+    const readOnlyViews: LobbyView[] = ['entry', 'queue', 'waiting', 'reveal-wait', 'reveal'];
+    for (const v of readOnlyViews) {
+      expect(isLobbyCodexPickable(v, false)).toBe(false);
+      expect(isLobbyCodexPickable(v, true)).toBe(false);
+    }
+    expect(isLobbyCodexPickable('army', false)).toBe(true);
+    expect(isLobbyCodexPickable('army', true)).toBe(false);
   });
 });

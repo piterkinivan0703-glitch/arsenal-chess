@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 import Builder, { addUnitToArmy, getArmyPickStatus } from "./Builder";
 import CodexDialog from "./CodexDialog";
@@ -73,7 +74,37 @@ interface RoomState {
   mode: "casual" | "rated";
 }
 
-type View = "entry" | "waiting" | "queue" | "army" | "reveal-wait" | "reveal";
+export type LobbyView = "entry" | "waiting" | "queue" | "army" | "reveal-wait" | "reveal";
+
+/** Добавлять фигуры из Кодекса можно только во время выбора армии до её отправки. */
+export function isLobbyCodexPickable(view: LobbyView, armySubmitted: boolean): boolean {
+  return view === "army" && !armySubmitted;
+}
+
+/** Кнопка открытия справочника «Кодекс» в верхней панели онлайн-лобби. */
+export function LobbyCodexButton({
+  onClick,
+  t,
+  testId = "lobby-codex-open",
+}: {
+  onClick: () => void;
+  t: Translate;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="codex-open-btn"
+      data-testid={testId}
+      aria-label={t("codex.title")}
+      title={t("codex.subtitle")}
+      onClick={onClick}
+    >
+      <BookIcon size={14} />
+      <span>{t("codex.title")}</span>
+    </button>
+  );
+}
 
 /** Верхняя панель фазы расстановки: связь, таймер и кнопка «Кодекс». */
 export function ArmyPhaseBar({
@@ -96,19 +127,33 @@ export function ArmyPhaseBar({
       <span className={secondsLeft <= 10 ? "army-timer danger" : "army-timer"}>
         {secondsLeft} с
       </span>
-      <button
-        type="button"
-        className="codex-open-btn"
-        data-testid="lobby-codex-open"
-        title={t("codex.subtitle")}
-        onClick={onOpenCodex}
-      >
-        <BookIcon size={14} />
-        <span>{t("codex.title")}</span>
-      </button>
+      <LobbyCodexButton onClick={onOpenCodex} t={t} testId="lobby-codex-open" />
       <span className="lobby-note small-note">
         Если не успеете — сервер возьмёт пресет «Классика»
       </span>
+    </div>
+  );
+}
+
+/** Верхняя панель экрана ожидания раскрытия: read-only кнопка «Кодекс» и статус связи. */
+export function RevealWaitBar({
+  status,
+  connDot,
+  onOpenCodex,
+  t,
+}: {
+  status: ConnStatus;
+  connDot: string;
+  onOpenCodex: () => void;
+  t: Translate;
+}) {
+  return (
+    <div className="screen-bar">
+      <span />
+      <div className="screen-bar-actions">
+        <LobbyCodexButton onClick={onOpenCodex} t={t} testId="lobby-wait-codex-open" />
+        <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+      </div>
     </div>
   );
 }
@@ -125,7 +170,7 @@ interface Props {
 export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast }: Props) {
   const { t } = useI18n();
   const [codexOpen, setCodexOpen] = useState(false);
-  const [view, setView] = useState<View>("entry");
+  const [view, setView] = useState<LobbyView>("entry");
   const [room, setRoom] = useState<RoomState | null>(null);
   const [status, setStatus] = useState<ConnStatus>(client.getStatus());
   const [joinCode, setJoinCode] = useState(initialCode ?? "");
@@ -142,7 +187,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   const armyDeadlineRef = useRef<number | null>(null);
   const roomRef = useRef<RoomState | null>(null);
   roomRef.current = room;
-  const viewRef = useRef<View>(view);
+  const viewRef = useRef<LobbyView>(view);
   viewRef.current = view;
   const autoJoinedRef = useRef(false);
   const goOnlineRef = useRef(onOnlineGame);
@@ -158,6 +203,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
     (r: RoomState) => {
       const saved = readLastArmy();
       const preset = saved && saved.color === r.color ? saved.units : makePreset("Классика", r.color);
+      setCodexOpen(false);
       setMyArmy(preset);
       setArmyError(null);
       setArmySubmitted(false);
@@ -400,15 +446,22 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
 
   const connDot =
     status === "open" ? "green" : status === "closed" ? "red" : "yellow";
+  const canPickInCodex = isLobbyCodexPickable(view, armySubmitted);
+  const openCodex = () => setCodexOpen(true);
+
+  let content: ReactNode;
 
   if (view === "entry") {
-    return (
+    content = (
       <main className="lobby page">
         <div className="screen-bar">
           <button className="text-button" onClick={onExit}>
             ← В меню
           </button>
-          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          <div className="screen-bar-actions">
+            <LobbyCodexButton onClick={openCodex} t={t} />
+            <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          </div>
         </div>
         <section className="menu-hero lobby-hero">
           <div className="eyebrow">ОНЛАЙН <span className="slash">/</span> ДРУЗЬЯ</div>
@@ -498,16 +551,17 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         )}
       </main>
     );
-  }
-
-  if (view === "queue") {
-    return (
+  } else if (view === "queue") {
+    content = (
       <main className="lobby page">
         <div className="screen-bar">
           <button className="text-button" onClick={handleQueueCancel}>
             ← Отмена
           </button>
-          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          <div className="screen-bar-actions">
+            <LobbyCodexButton onClick={openCodex} t={t} />
+            <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          </div>
         </div>
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
@@ -525,15 +579,17 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         </section>
       </main>
     );
-  }
-
-  if (!room) {
-    return (
+  } else if (!room) {
+    content = (
       <main className="lobby page">
         <div className="screen-bar">
           <button className="text-button" onClick={onExit}>
             ← В меню
           </button>
+          <div className="screen-bar-actions">
+            <LobbyCodexButton onClick={openCodex} t={t} />
+            <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          </div>
         </div>
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
@@ -541,16 +597,17 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         </section>
       </main>
     );
-  }
-
-  if (view === "waiting") {
-    return (
+  } else if (view === "waiting") {
+    content = (
       <main className="lobby page">
         <div className="screen-bar">
           <button className="text-button" onClick={onExit}>
             ← Выйти
           </button>
-          <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          <div className="screen-bar-actions">
+            <LobbyCodexButton onClick={openCodex} t={t} />
+            <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          </div>
         </div>
         <section className="lobby-wait">
           <span className="spinner big" aria-hidden="true" />
@@ -573,16 +630,14 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         </section>
       </main>
     );
-  }
-
-  if (view === "army") {
-    return (
+  } else if (view === "army") {
+    content = (
       <div className="lobby-army-wrap">
         <ArmyPhaseBar
           status={status}
           connDot={connDot}
           secondsLeft={secondsLeft}
-          onOpenCodex={() => setCodexOpen(true)}
+          onOpenCodex={openCodex}
           t={t}
         />
         {armyError && <div className="lobby-error bar">{armyError}</div>}
@@ -607,80 +662,83 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             {armySubmitted ? "Армия отправлена…" : "Отправить армию"} <span>↗</span>
           </button>
         </div>
-        {codexOpen && (
-          <CodexDialog
-            onClose={() => setCodexOpen(false)}
-            onPick={
-              armySubmitted
-                ? undefined
-                : (id) => {
-                    const next = addUnitToArmy(myArmy, id, myColor, limit);
-                    if (next) setMyArmy(next);
-                  }
-            }
-            getPickStatus={(id) => getArmyPickStatus(myArmy, id, myColor, limit)}
-          />
-        )}
       </div>
+    );
+  } else {
+    // reveal-wait | reveal
+    content = (
+      <main className="lobby page">
+        {view === "reveal-wait" ? (
+          <RevealWaitBar
+            status={status}
+            connDot={connDot}
+            onOpenCodex={openCodex}
+            t={t}
+          />
+        ) : (
+          <div className="screen-bar">
+            <span />
+            <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
+          </div>
+        )}
+        <section className={`lobby-wait reveal-wait ${view === "reveal" ? "revealed" : ""}`}>
+          {view === "reveal" && revealed ? (
+            <>
+              <div className="eyebrow">АРМИИ РАСКРЫТЫ</div>
+              <div className="reveal-armies">
+                {(["white", "black"] as const).map((color) => (
+                  <div key={color} className={`reveal-side ${color}`}>
+                    <div className="eyebrow muted">{color === "white" ? "ЯНТАРЬ" : "ЦИАН"}</div>
+                    <div className="reveal-units">
+                      {revealed[color].map((u, i) => (
+                        <span key={`${u.square}-${i}`} title={`${u.type} · ${u.square}`}>
+                          <Glyph type={u.type} color={color} />
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <h2>Партия начинается…</h2>
+            </>
+          ) : (
+            <>
+              <span className="spinner big" aria-hidden="true" />
+              <div className="eyebrow">ARMY SUBMITTED</div>
+              <h2>Ждём армию соперника</h2>
+              <p className="lobby-note">
+                Раскрытие произойдёт, когда обе стороны отправят армии (или через
+                60 секунд — тогда возьмём пресет).
+              </p>
+            </>
+          )}
+        </section>
+      </main>
     );
   }
 
-  // reveal-wait | reveal
   return (
-    <main className="lobby page">
-      <div className="screen-bar">
-        {view === "reveal-wait" ? (
-          <button
-            type="button"
-            className="codex-open-btn"
-            data-testid="lobby-wait-codex-open"
-            title={t("codex.subtitle")}
-            onClick={() => setCodexOpen(true)}
-          >
-            <BookIcon size={14} />
-            <span>{t("codex.title")}</span>
-          </button>
-        ) : (
-          <span />
-        )}
-        <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
-      </div>
-      <section className={`lobby-wait reveal-wait ${view === "reveal" ? "revealed" : ""}`}>
-        {view === "reveal" && revealed ? (
-          <>
-            <div className="eyebrow">АРМИИ РАСКРЫТЫ</div>
-            <div className="reveal-armies">
-              {(["white", "black"] as const).map((color) => (
-                <div key={color} className={`reveal-side ${color}`}>
-                  <div className="eyebrow muted">{color === "white" ? "ЯНТАРЬ" : "ЦИАН"}</div>
-                  <div className="reveal-units">
-                    {revealed[color].map((u, i) => (
-                      <span key={`${u.square}-${i}`} title={`${u.type} · ${u.square}`}>
-                        <Glyph type={u.type} color={color} />
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <h2>Партия начинается…</h2>
-          </>
-        ) : (
-          <>
-            <span className="spinner big" aria-hidden="true" />
-            <div className="eyebrow">ARMY SUBMITTED</div>
-            <h2>Ждём армию соперника</h2>
-            <p className="lobby-note">
-              Раскрытие произойдёт, когда обе стороны отправят армии (или через
-              60 секунд — тогда возьмём пресет).
-            </p>
-          </>
-        )}
-      </section>
-      {view === "reveal-wait" && codexOpen && (
-        <CodexDialog onClose={() => setCodexOpen(false)} />
+    <>
+      {content}
+      {codexOpen && view !== "reveal" && (
+        <CodexDialog
+          onClose={() => setCodexOpen(false)}
+          onPick={
+            canPickInCodex
+              ? (id) => {
+                  const next = addUnitToArmy(myArmy, id, myColor, limit);
+                  if (next) setMyArmy(next);
+                }
+              : undefined
+          }
+          getPickStatus={
+            canPickInCodex
+              ? (id) => getArmyPickStatus(myArmy, id, myColor, limit)
+              : undefined
+          }
+        />
       )}
-    </main>
+    </>
   );
 }
 
