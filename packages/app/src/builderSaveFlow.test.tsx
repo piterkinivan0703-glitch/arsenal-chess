@@ -184,7 +184,7 @@ describe("App: сохранение пресета из Builder (сквозно�
     expect(loadPresets().some((preset) => preset.name === "Живучая")).toBe(true);
   });
 
-  it("стандартная армия не перезаписывается при сохранении её правок", () => {
+  it("стандартная армия редактируется на месте — без создания копии", () => {
     const el = mountApp();
     click(byTestId(el, "menu-army-presets"));
     const standardCard = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
@@ -195,14 +195,15 @@ describe("App: сохранение пресета из Builder (сквозно�
     click(clear ?? null);
     click(byTestId(el, "builder-save-preset"));
 
+    // Правка записалась в тот же пресет, копия не появилась.
     const presets = loadPresets();
-    expect(presets).toHaveLength(2);
-    expect(presets.find((preset) => preset.id === STANDARD_PRESET_ID)!.pieces.length).toBe(
-      getStandardArmy().pieces.length,
-    );
-    const copy = presets.find((preset) => !preset.isDefault)!;
-    expect(copy.name).toContain("копия");
-    expect(copy.pieces).toHaveLength(0);
+    expect(presets).toHaveLength(1);
+    const standard = presets.find((preset) => preset.id === STANDARD_PRESET_ID)!;
+    expect(standard.pieces).toHaveLength(0);
+    expect(standard.name).toBe(getStandardArmy().name);
+    // Вернулись на экран «Мои армии».
+    expect(byTestId(el, "army-presets-empty")).toBeNull();
+    expect(el.querySelector(`[data-preset-id="${STANDARD_PRESET_ID}"]`)).not.toBeNull();
   });
 });
 

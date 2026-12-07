@@ -2,8 +2,9 @@
  * Система пресетов армий («колоды» как в Clash Royale).
  *
  * Игрок хранит до 15 армий в localStorage, выбирает одну перед игрой и
- * редактирует её в Builder. Есть «стандартная» армия (isDefault: true,
- * id "standard"): её нельзя удалить, а редактирование создаёт копию.
+ * редактирует её в Builder. «Стандартная» армия (id "standard") — обычный
+ * пресет-заготовка: создаётся один раз при пустом списке и дальше полностью
+ * под контролем игрока (её можно править и удалять, как любую другую).
  *
  * Модуль не зависит от UI и от движка: только типы, localStorage и
  * преобразования `ArmyUnit ⇄ preset pieces`.
@@ -158,10 +159,10 @@ function writeRaw(key: string, value: string): void {
 /* ── Стандартная армия ────────────────────────────────────────────────────── */
 
 /**
- * Стандартная армия — лёгкая колода (23 из 50, дракона и кристалла нет):
- * командир, 4 пешки, щитоносец, лучник, конь, ударник, жрец и маг льда.
- * Клетки из спецификации пересекались (b1/c1/d1 занимали и пешки, и фигуры),
- * поэтому «лишние» сдвинуты вглубь своей зоны (ранг 2).
+ * Стандартная армия — лёгкая колода ровно на 24 (потолок лёгкого режима):
+ * командир, 5 пешек, щитоносец, лучник, конь, ударник, жрец и маг льда.
+ * Дракона и кристалла нет. Клетки из спецификации пересекались (b1/c1/d1
+ * занимали и пешки, и фигуры), поэтому «лишние» сдвинуты вглубь своей зоны.
  */
 const STANDARD_PIECES: PresetPiece[] = [
   { id: "commander", position: "e1" },
@@ -169,6 +170,8 @@ const STANDARD_PIECES: PresetPiece[] = [
   { id: "pawn", position: "b1" },
   { id: "pawn", position: "c1" },
   { id: "pawn", position: "d1" },
+  // Пятая пешка даёт ровно 24 — потолок лёгкого режима.
+  { id: "pawn", position: "e2" },
   { id: "striker", position: "f1" },
   { id: "archer", position: "g1" },
   { id: "iceMage", position: "h1" },
@@ -182,13 +185,12 @@ const sideSquare = (square: string, side: Color): string =>
   side === "black" ? `${square[0]}${9 - Number(square[1])}` : square;
 
 /**
- * Стандартная армия — лёгкая колода новичка: командир e1, четыре пешки,
- * ударник, лучник, маг льда, щитоносец, конь и жрец. Дракона нет — тяжёлый
- * слот оставлен новичку на эксперименты; кристалла маны тоже нет, иначе
- * армия не влезает в лёгкий режим (24).
+ * Стандартная армия — лёгкая колода новичка: командир e1, пять пешек,
+ * ударник, лучник, маг льда, щитоносец, конь и жрец. Дракона и кристалла
+ * маны нет — иначе армия не влезает в лёгкий режим (24).
  *
- * Вес: 0 + 4×1 + 2 + 3 + 5 + 2 + 3 + 4 = 23 — попадает в лёгкий класс (≤24)
- * и проходит `validateArmy` под лимит 24 (11 фигур, ровно один командир,
+ * Вес: 0 + 5×1 + 2 + 3 + 5 + 2 + 3 + 4 = ровно 24 — потолок лёгкого класса,
+ * проходит `validateArmy` под лимит 24 (12 фигур, ровно один командир,
  * без кристалла и фигур весом ≥ 8).
  */
 export function getStandardPieces(side: Color = "white"): PresetPiece[] {
@@ -301,6 +303,7 @@ export function normalizeName(name: string): string {
  */
 export function loadPresets(): ArmyPreset[] {
   const raw = readRaw(PRESETS_KEY);
+  // Первый запуск: список пуст — создаём стартовую (стандартную) армию.
   if (raw === null) {
     const seeded = [getStandardArmy()];
     savePresets(seeded);
@@ -315,10 +318,8 @@ export function loadPresets(): ArmyPreset[] {
   const list = Array.isArray(parsed)
     ? parsed.map(normalizePreset).filter((preset): preset is ArmyPreset => preset !== null)
     : [];
-  if (!list.some((preset) => preset.isDefault || preset.id === STANDARD_PRESET_ID)) {
-    list.unshift(getStandardArmy());
-    savePresets(list);
-  }
+  // Стандарт больше не воскрешается: если игрок удалил все армии, список
+  // остаётся пустым (экран покажет «Нет доступных армий»).
   return list;
 }
 
@@ -388,19 +389,26 @@ export function updatePreset(id: string, updates: Partial<ArmyPreset>): void {
   if (changed) savePresets(next);
 }
 
-/** Удаляет пресет. Стандартную армию удалить нельзя — возвращает false. */
+/**
+ * Удаляет пресет — любой, включая стандартный. Если удалили выбранную
+ * колоду, выбор сбрасывается (останется getDefaultPreset на чтение).
+ */
 export function deletePreset(id: string): boolean {
   const presets = loadPresets();
   const target = presets.find((preset) => preset.id === id);
-  if (!target || target.isDefault || id === STANDARD_PRESET_ID) return false;
-  savePresets(presets.filter((preset) => preset.id !== id));
-  if (getSelectedPresetId() === id) setSelectedPresetId(STANDARD_PRESET_ID);
+  if (!target) return false;
+  const next = presets.filter((preset) => preset.id !== id);
+  savePresets(next);
+  if (getSelectedPresetId() === id) setSelectedPresetId(next[0]?.id ?? null);
   return true;
 }
 
-/** Стандартная армия из списка (или предопределённая, если списка нет). */
+/**
+ * «Армия по умолчанию» для подстановки: стандарт, иначе первая в списке,
+ * иначе предопределённая заготовка (например, для пустого списка).
+ */
 export function getDefaultPreset(presets: ArmyPreset[] = loadPresets()): ArmyPreset {
-  return presets.find((preset) => preset.isDefault || preset.id === STANDARD_PRESET_ID) ?? getStandardArmy();
+  return presets.find((preset) => preset.id === STANDARD_PRESET_ID) ?? presets[0] ?? getStandardArmy();
 }
 
 /** Пресет по id или null. */
@@ -443,9 +451,11 @@ export function ensureSelectedPreset(): ArmyPreset {
   const presets = loadPresets();
   const selected = findPreset(getSelectedPresetId(), presets);
   if (selected) return selected;
-  const standard = getDefaultPreset(presets);
-  setSelectedPresetId(standard.id);
-  return standard;
+  // Пустой список: возвращаем заготовку, но в localStorage ничего не пишем —
+  // иначе удалённые армии «появятся» снова.
+  const fallback = getDefaultPreset(presets);
+  setSelectedPresetId(fallback.id);
+  return fallback;
 }
 
 /* ── Операции поверх списка (чистые, удобны для UI и тестов) ──────────────── */
@@ -467,7 +477,8 @@ export function saveArmyToPreset(
 ): { presets: ArmyPreset[]; preset: ArmyPreset } {
   const target = presets.find((preset) => preset.id === presetId);
   const now = Date.now();
-  if (target && !target.isDefault && target.id !== STANDARD_PRESET_ID) {
+  // Любой существующий пресет (включая стандарт) сохраняется на месте.
+  if (target) {
     const normalized = normalizePieces(pieces);
     const weight = armyWeightOf(normalized);
     const updated: ArmyPreset = {
@@ -481,11 +492,8 @@ export function saveArmyToPreset(
       preset: updated,
     };
   }
-  // Стандартная (или потерянная) → копия.
-  const copy = createPreset(
-    target ? `${target.name} (копия)` : "Моя армия",
-    pieces,
-  );
+  // Пресета с таким id нет — создаём новый.
+  const copy = createPreset("Моя армия", pieces);
   return { presets: addPresetToList(presets, copy), preset: copy };
 }
 

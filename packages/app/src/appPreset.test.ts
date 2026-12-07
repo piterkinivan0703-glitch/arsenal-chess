@@ -160,21 +160,22 @@ describe("App: сохранение армии из Builder (баг «нельз
     expect(state.selectedPresetId).toBe(custom.id);
   });
 
-  it("сохранение стандартной армии создаёт копию, стандарт не перезаписывается", () => {
+  it("сохранение стандартной армии пишет правки в неё саму", () => {
     const standard = getStandardArmy();
     savePresets([standard]);
     let state = appReducer(initialAppState, { type: "editPreset", id: standard.id });
     state = appReducer(state, {
       type: "savePresetPieces",
       pieces: [{ id: "commander", position: "e1" }],
-      name: "Стандартная (копия)",
     });
     const presets = loadPresets();
-    expect(presets).toHaveLength(2);
-    expect(presets.find((preset) => preset.id === STANDARD_PRESET_ID)!.pieces).toEqual(standard.pieces);
-    const copy = presets.find((preset) => !preset.isDefault)!;
-    expect(copy.name).toBe("Стандартная (копия)");
+    // Стандартная армия — обычный пресет: список не вырос, правка на месте.
+    expect(presets).toHaveLength(1);
+    const saved = presets.find((preset) => preset.id === STANDARD_PRESET_ID)!;
+    expect(saved.isDefault).toBe(true);
+    expect(saved.pieces).toEqual([{ id: "commander", position: "e1" }]);
     expect(state.screen).toBe("presets");
+    expect(state.selectedPresetId).toBe(STANDARD_PRESET_ID);
   });
 
   it("пресет сверх лимита не создаётся: показывается лимит", () => {
