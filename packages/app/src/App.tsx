@@ -157,7 +157,7 @@ type Action =
   /** Выбрать пресет армии (persist) и по желанию запустить действие. */
   | { type: 'selectPreset'; id: string }
   /** Открыть Builder с пресетом (id) или с пустой армией (null + empty). */
-  | { type: 'editPreset'; id: string | null; empty?: boolean }
+  | { type: 'editPreset'; id: string | null; empty?: boolean; weightLimit?: number }
   /** «Сохранить в пресет» из Builder: пишет состав и возвращает к списку. */
   | { type: 'savePresetPieces'; pieces: Array<{ id: string; position: string }>; name?: string }
   /** «Сохранить как новый» из Builder: создаёт пресет и возвращает к списку. */
@@ -256,12 +256,15 @@ export function appReducer(s: State, a: Action): State {
     }
     case 'editPreset': {
       if (a.empty) {
-        // «Создать новую»: пустая армия своей стороны.
+        // «Создать новую»: пустая армия своей стороны. Лимит режима
+        // (если пришли из рекомендаций) сразу подставляется в Builder.
         return {
           ...s,
           screen: 'builder',
           builderPresetId: null,
           builderEmptyArmy: true,
+          modeWeightLimit:
+            a.weightLimit === undefined ? s.modeWeightLimit : normalizeWeightLimit(a.weightLimit),
           armies: { ...s.armies, [s.side]: [] },
           error: null,
         };
@@ -1177,7 +1180,10 @@ export default function App() {
             dispatch({ type: 'screen', value: 'menu' });
           }}
           onEdit={(preset) => dispatch({ type: 'editPreset', id: preset.id })}
-          onCreate={() => dispatch({ type: 'editPreset', id: null, empty: true })}
+          onCreate={(preset) =>
+            // Черновик уже посчитан под лимит режима — передаём его в Builder.
+            dispatch({ type: 'editPreset', id: null, empty: true, weightLimit: preset.weightLimit })
+          }
           onBack={() => dispatch({ type: 'screen', value: 'menu' })}
         />
       )}

@@ -87,13 +87,8 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
  function flashPreset(message:string){setPresetFlash(message);window.setTimeout(()=>setPresetFlash(null),2200);}
  function saveToActivePreset(){
   if(!activePreset||!onSavePreset||overLimit)return;
-  if(standardPreset){
-   // Как в Clash Royale: правка стандартной колоды создаёт копию (один колбэк!).
-   onSavePreset(presetPieces,`${activePreset.name} (${t('army_presets.copySuffix')})`);
-   flashPreset(t('army_presets.savedAsNew'));
-   return;
-  }
-  // Класс армии пересчитывается из лимита режима автоматически.
+  // Стандартная армия — обычный пресет: правка сохраняется в неё же.
+  // Класс армии пересчитывается из фактического веса автоматически.
   const next=saveArmyToPreset(presets,activePreset.id,presetPieces);
   const withClass={...next.preset,weightLimit:modeLimit,weightClass:weight>0?weightClassOf(weight):weightClassOf(modeLimit)};
   const list=next.presets.map(p=>p.id===withClass.id?withClass:p);
@@ -145,12 +140,10 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
    {overLimit&&<span className="preset-badge danger" data-testid="builder-over-limit">{t('builder.overLimitBadge')}</span>}
   </div>
   <div className="builder-preset-actions">
-   {onSavePreset&&activePreset&&!standardPreset&&<button type="button" className="primary builder-save-preset" data-testid="builder-save-preset" disabled={overLimit} title={overLimit?t('builder.overLimitLabel'):undefined} onClick={saveToActivePreset}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveToPreset')}</button>}
-   {onSavePreset&&standardPreset&&<button type="button" className="primary builder-save-preset" data-testid="builder-save-preset" disabled={overLimit} title={overLimit?t('builder.overLimitLabel'):undefined} onClick={saveToActivePreset}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveAsNew')}</button>}
-   {canCreateAnother&&(onCreatePreset||onSavePreset)&&<button type="button" className={activePreset&&!standardPreset?'text-button':'primary'} data-testid="builder-save-new" disabled={overLimit} onClick={()=>{setPresetName(activePreset&&!standardPreset?`${activePreset.name} 2`:'');setNewOpen(true);}}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveAsNew')}</button>}
+   {onSavePreset&&activePreset&&<button type="button" className="primary builder-save-preset" data-testid="builder-save-preset" disabled={overLimit} title={overLimit?t('builder.overLimitLabel'):undefined} onClick={saveToActivePreset}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveToPreset')}</button>}
+   {canCreateAnother&&(onCreatePreset||onSavePreset)&&<button type="button" className={activePreset?'text-button':'primary'} data-testid="builder-save-new" disabled={overLimit} onClick={()=>{setPresetName(activePreset?`${activePreset.name} 2`:'');setNewOpen(true);}}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveAsNew')}</button>}
    {!canCreateAnother&&<span className="lobby-note small-note">{t('army_presets.limit_reached',{max:MAX_PRESETS})}</span>}
   </div>
-  {standardPreset&&<p className="builder-preset-note">{t('army_presets.editStandardCopy')}</p>}
  </div>}
  <div className="board-actions"><button onClick={()=>setArmy(side,makePreset('Классика',side))}>✦ Автозаполнение</button><button onClick={randomArmy}>⤨ Случайно</button><button onClick={()=>{setUndo({side,units});setArmy(side,[]);setPicked(null);setSource(null)}}>⌫ Очистить</button><button data-tutorial-target="mirror" onClick={()=>setArmy(side==='white'?'black':'white',mirror(units))}>⇄ Зеркалить</button>{source&&<button onClick={()=>{setArmy(side,units.filter(u=>u.square!==source));setSource(null);setPicked(null)}}>× Удалить</button>}</div>
  <div className="preset-row"><span>ПРЕСЕТЫ</span>{presetNames.map(p=><button key={p} onClick={()=>setArmy(side,makePreset(p,side))}>{p}</button>)}</div>

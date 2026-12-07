@@ -60,6 +60,8 @@ afterEach(() => {
 
 const cards = (el: ParentNode): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('[data-testid="army-preset-card"]')];
 const text = (el: ParentNode): string => el.textContent ?? "";
+const byTestId = <T extends HTMLElement = HTMLElement>(el: ParentNode, id: string): T | null =>
+  el.querySelector<T>(`[data-testid="${id}"]`);
 
 describe("ArmyPresets: экран «Мои армии»", () => {
   it("без параметров показывает стандартную армию с бейджем, весом и счётчиком", () => {
@@ -69,9 +71,9 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     expect(cards(el)).toHaveLength(1);
     expect(cards(el)[0]!.getAttribute("data-preset-id")).toBe(STANDARD_PRESET_ID);
     expect(text(cards(el)[0]!)).toContain("Стандартная");
-    expect(text(cards(el)[0]!)).toContain("23/50");
-    expect(text(cards(el)[0]!)).toContain("11 фигур");
-    // Стандартная армия — лёгкая (вес 23 ≤ 24), зелёный бейдж.
+    expect(text(cards(el)[0]!)).toContain("24/50");
+    expect(text(cards(el)[0]!)).toContain("12 фигур");
+    // Стандартная армия — лёгкая (вес ровно 24), зелёный бейдж.
     const classBadge = cards(el)[0]!.querySelector('[data-testid="preset-class-badge"]')!;
     expect(classBadge.getAttribute("data-weight-class")).toBe("light");
     expect(classBadge.textContent).toContain("Лёгкая");
@@ -95,15 +97,40 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     expect(text(el)).toContain(`2 из ${MAX_PRESETS}`);
   });
 
-  it("удаление стандартной армии заблокировано, у обычной — доступно", () => {
+  it("стандартную армию можно удалить, как и обычную", () => {
     savePresets([getStandardArmy(), createPreset("Своя", [{ id: "commander", position: "e1" }])]);
     const el = mount(createElement(ArmyPresets));
     const buttons = [...el.querySelectorAll<HTMLButtonElement>(".preset-delete")];
     expect(buttons).toHaveLength(2);
-    expect(buttons.filter((button) => button.disabled)).toHaveLength(1);
-    expect(buttons.find((button) => button.disabled)?.closest("[data-preset-id]")?.getAttribute("data-preset-id")).toBe(
-      STANDARD_PRESET_ID,
-    );
+    // Ни одна кнопка удаления не заблокирована.
+    expect(buttons.filter((button) => button.disabled)).toHaveLength(0);
+
+    // Удаляем именно стандартную: диалог → подтверждение.
+    const standardCard = el.querySelector(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    act(() => standardCard.querySelector<HTMLButtonElement>(".preset-delete")!.click());
+    const confirm = [...el.querySelectorAll<HTMLButtonElement>(".modal button")].find((button) =>
+      (button.textContent ?? "").includes("Удалить"),
+    )!;
+    act(() => confirm.click());
+
+    expect(el.querySelector(`[data-preset-id="${STANDARD_PRESET_ID}"]`)).toBeNull();
+    expect(loadPresets().some((preset) => preset.id === STANDARD_PRESET_ID)).toBe(false);
+    expect(cards(el)).toHaveLength(1);
+  });
+
+  it("после удаления всех армий показывается «Нет доступных армий»", () => {
+    savePresets([getStandardArmy()]);
+    const el = mount(createElement(ArmyPresets));
+    act(() => el.querySelector<HTMLButtonElement>(".preset-delete")!.click());
+    const confirm = [...el.querySelectorAll<HTMLButtonElement>(".modal button")].find((button) =>
+      (button.textContent ?? "").includes("Удалить"),
+    )!;
+    act(() => confirm.click());
+
+    expect(loadPresets()).toHaveLength(0);
+    const empty = byTestId(el, "army-presets-empty")!;
+    expect(empty.textContent).toContain("Нет доступных армий. Создайте новую, чтобы начать игру.");
+    expect(byTestId(el, "army-presets-empty-create")).not.toBeNull();
   });
 
   it("помечает выбранный пресет бейджем «Выбрана»", () => {
@@ -148,7 +175,7 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     const standard = getStandardArmy();
     expect(previewPieces(standard).shown).toHaveLength(PREVIEW_GLYPHS);
     expect(previewPieces(standard).extra).toBe(standard.pieces.length - PREVIEW_GLYPHS);
-    expect(presetWeight(standard)).toBe(23);
+    expect(presetWeight(standard)).toBe(24);
   });
 
   it("показывает статистику побед и поражений", () => {
@@ -172,7 +199,8 @@ describe("ArmyPresets: экран «Мои армии»", () => {
   it("клик по имени открывает поле переименования (maxlength 20)", () => {
     savePresets([getStandardArmy(), createPreset("Старое имя", [{ id: "commander", position: "e1" }])]);
     const el = mount(createElement(ArmyPresets));
-    const nameButton = el.querySelector<HTMLButtonElement>(".preset-name:not(.static)")!;
+    const card = el.querySelector<HTMLElement>(".preset-card:not([data-preset-id=\"standard\"])")!;
+    const nameButton = card.querySelector<HTMLButtonElement>(".preset-name")!;
     expect(nameButton.textContent).toContain("Старое имя");
     act(() => nameButton.click());
     const input = el.querySelector<HTMLInputElement>(".preset-name-input");
@@ -184,7 +212,8 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     const custom = createPreset("Старое имя", [{ id: "commander", position: "e1" }]);
     savePresets([getStandardArmy(), custom]);
     const el = mount(createElement(ArmyPresets));
-    act(() => el.querySelector<HTMLButtonElement>(".preset-name:not(.static)")!.click());
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${custom.id}"]`)!;
+    act(() => card.querySelector<HTMLButtonElement>(".preset-name")!.click());
     const input = el.querySelector<HTMLInputElement>(".preset-name-input")!;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -198,10 +227,20 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     expect(saved?.name).toBe("Новое имя");
   });
 
-  it("стандартную армию нельзя переименовать в карточке (статичный заголовок)", () => {
+  it("стандартную армию можно переименовать прямо в карточке", () => {
     const el = mount(createElement(ArmyPresets));
-    expect(el.querySelector(".preset-name:not(.static)")).toBeNull();
-    expect(el.querySelector(".preset-name.static")?.textContent).toContain("Стандартная");
+    const card = el.querySelector(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    const nameButton = card.querySelector<HTMLButtonElement>(".preset-name")!;
+    expect(nameButton).not.toBeNull();
+    act(() => nameButton.click());
+    const input = el.querySelector<HTMLInputElement>(".preset-name-input")!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "Моя основа");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(loadPresets().find((preset) => preset.id === STANDARD_PRESET_ID)!.name).toBe("Моя основа");
   });
 
   it("удаление обычного пресета требует подтверждения и удаляет его", () => {
@@ -594,7 +633,8 @@ describe("ArmyPresets: рекомендации по диапазону веса
   it("карточка показывает лимит режима пресета", () => {
     seedRangePresets();
     const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 36 }));
-    expect(el.querySelectorAll('[data-testid="preset-weight-limit"]').length).toBe(4);
+    // Три армии в фикстуре (стандарт больше не добавляется автоматически).
+    expect(el.querySelectorAll('[data-testid="preset-weight-limit"]').length).toBe(3);
     expect(text(el)).toContain("Лимит режима");
   });
 

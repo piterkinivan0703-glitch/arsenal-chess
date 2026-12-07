@@ -65,13 +65,13 @@ beforeEach(() => {
 });
 
 describe("armyPresets: стандартная армия", () => {
-  it("стандартная армия — лёгкая, вес 23 (в лимите 24) и валидна", () => {
+  it("стандартная армия — лёгкая, ровно 24 веса и валидна", () => {
     const army = getStandardArmy("white");
     expect(army.id).toBe(STANDARD_PRESET_ID);
     expect(army.isDefault).toBe(true);
-    // Лёгкий класс: ≤24. 11 фигур (минимум для validateArmy — 8).
-    expect(weightOfPreset(army)).toBe(23);
-    expect(army.pieces).toHaveLength(11);
+    // Потолок лёгкого класса — ровно 24, 12 фигур.
+    expect(weightOfPreset(army)).toBe(24);
+    expect(army.pieces).toHaveLength(12);
     expect(army.weightClass).toBe("light");
     expect(army.weightLimit).toBe(24);
     // Валидна под лёгкий лимит для обеих сторон.
@@ -109,10 +109,12 @@ describe("armyPresets: стандартная армия", () => {
     expect(validateArmy(army, "black", 50, defaultCatalog)).toEqual([]);
   });
 
-  it("повреждённый localStorage восстанавливается", () => {
+  it("повреждённый localStorage не воскрешает армии: список пуст", () => {
     window.localStorage.setItem(PRESETS_KEY, "{не json");
     const presets = loadPresets();
-    expect(presets).toHaveLength(1);
+    // Битые данные = пустой список; экран покажет «Нет доступных армий».
+    expect(presets).toHaveLength(0);
+    // Заготовка для подстановки всё ещё доступна без записи в список.
     expect(getDefaultPreset(presets).id).toBe(STANDARD_PRESET_ID);
   });
 });
@@ -172,10 +174,23 @@ describe("armyPresets: CRUD", () => {
     expect(findPreset(custom.id, loadPresets())).toBeNull();
   });
 
-  it("deletePreset отказывает для стандартной армии", () => {
+  it("deletePreset удаляет стандартную армию, как и любую другую", () => {
     loadPresets();
-    expect(deletePreset(STANDARD_PRESET_ID)).toBe(false);
-    expect(findPreset(STANDARD_PRESET_ID, loadPresets())).not.toBeNull();
+    expect(deletePreset(STANDARD_PRESET_ID)).toBe(true);
+    expect(findPreset(STANDARD_PRESET_ID, loadPresets())).toBeNull();
+    // Повторное открытие списка не возвращает удалённую армию.
+    expect(loadPresets()).toHaveLength(0);
+  });
+
+  it("после удаления всех армий список остаётся пустым", () => {
+    loadPresets();
+    const extra = createPreset("Вторая", pieces);
+    savePresets([getStandardArmy(), extra]);
+    expect(deletePreset(STANDARD_PRESET_ID)).toBe(true);
+    expect(deletePreset(extra.id)).toBe(true);
+    expect(loadPresets()).toHaveLength(0);
+    // Выбор сброшен — иначе «висящий» id указывал бы в никуда.
+    expect(getSelectedPresetId()).toBeNull();
   });
 
   it("лимит — 10 армий", () => {
@@ -203,13 +218,14 @@ describe("armyPresets: CRUD", () => {
     ]);
   });
 
-  it("saveArmyToPreset копирует стандартную армию в новый пресет", () => {
+  it("saveArmyToPreset сохраняет правки прямо в стандартную армию", () => {
     const standard = getStandardArmy();
     const next = saveArmyToPreset([standard], standard.id, pieces);
-    expect(next.presets).toHaveLength(2);
-    expect(next.preset.isDefault).toBe(false);
-    expect(next.preset.id).not.toBe(STANDARD_PRESET_ID);
-    expect(next.preset.name).toContain("копия");
+    // Пресет тот же: никакой копии не появляется.
+    expect(next.presets).toHaveLength(1);
+    expect(next.preset.id).toBe(STANDARD_PRESET_ID);
+    expect(next.preset.name).toBe(standard.name);
+    expect(next.preset.pieces).toEqual(pieces);
   });
 
   it("saveArmyToPreset не создаёт 11-й пресет", () => {
@@ -330,15 +346,17 @@ describe("armyPresetsStore: сохранение из Builder попадает �
     expect(loadPresets()).toHaveLength(2);
   });
 
-  it("savePiecesToPreset для стандарта создаёт копию с переданным именем", () => {
+  it("savePiecesToPreset пишет правки в саму стандартную армию", () => {
     loadPresets();
-    const result = savePiecesToPreset(STANDARD_PRESET_ID, pieces, "Стандартная (копия)");
+    const result = savePiecesToPreset(STANDARD_PRESET_ID, pieces);
     expect(result).not.toBeNull();
-    expect(result!.preset.isDefault).toBe(false);
-    expect(result!.preset.name).toBe("Стандартная (копия)");
+    expect(result!.preset.id).toBe(STANDARD_PRESET_ID);
+    // Копий не появилось: в списке по-прежнему одна армия.
+    expect(loadPresets()).toHaveLength(1);
     const standard = loadPresets().find((preset) => preset.id === STANDARD_PRESET_ID)!;
-    expect(standard.pieces).toHaveLength(getStandardArmy().pieces.length);
-    expect(loadPresets()).toHaveLength(2);
+    expect(standard.pieces).toEqual(pieces);
+    // Пустой состав у стандарта даёт лёгкий класс по лимиту 24.
+    expect(standard.weightLimit).toBe(24);
   });
 
   it("savePiecesToPreset для несуществующего пресета возвращает null", () => {
@@ -398,9 +416,9 @@ describe("armyPresetsStore: weightLimit пресета", () => {
       { id: "preset-y", name: "Y", pieces, createdAt: 1, updatedAt: 1, isDefault: false, weightLimit: "abc" },
     ];
     window.localStorage.setItem(PRESETS_KEY, JSON.stringify(broken));
-    // Стандарт добавляется автоматически (его не было в списке) — у него лимит 24.
-    expect(loadPresets().map((preset) => preset.weightLimit)).toEqual([24, 50, 50]);
-    expect(loadPresets().filter((preset) => preset.id !== STANDARD_PRESET_ID)).toHaveLength(2);
+    // Стандарт больше не добавляется сам — в списке ровно две армии.
+    expect(loadPresets().map((preset) => preset.weightLimit)).toEqual([50, 50]);
+    expect(loadPresets()).toHaveLength(2);
   });
 
   it("стандартная армия объявлена под лёгкий лимит 24", () => {

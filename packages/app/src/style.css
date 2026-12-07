@@ -1517,6 +1517,12 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .bot-mode-class.class-heavy{color:#f0a794}
 .bot-mode-class.class-heavy::before{background:#e08074}
 .army-presets-toolbar{align-items:center;gap:14px}
+/* Пустые состояния «Моих армий»: сообщение по центру + кнопка создания. */
+.army-presets-empty-state{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:48px 20px;text-align:center;border:1px dashed #2f3230;background:#141614}
+.army-presets-empty-state .empty-mark{font-size:34px;line-height:1;color:#6d6f68}
+.army-presets-empty-state .army-presets-empty{margin:0;max-width:44ch;font-size:13px;color:#b9bbb3}
+.army-presets-empty-state .empty-hint{display:block;margin-top:6px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8b8d86}
+.army-presets-empty-state .primary{min-width:180px}
 .army-presets-filter{border:1px solid #4b5047;padding:9px 14px;font-size:10px;letter-spacing:.06em}
 .army-presets-filter.active{background:#2a2f28;color:#dfe4d4;border-color:#6a6f60}
 .tutorial-flash.warn{background:#6d3a33}

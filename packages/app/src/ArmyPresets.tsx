@@ -223,11 +223,8 @@ export function PresetCard({
       aria-label={`${preset.name}${preset.isDefault ? ` · ${t("army_presets.standard")}` : ""}`}
     >
       <header className="preset-card-head">
-        {preset.isDefault ? (
-          <span className="preset-name static">{preset.name}</span>
-        ) : (
-          <EditableName preset={preset} onRename={onRename} />
-        )}
+        {/* Стандартная армия — обычный пресет: имя тоже редактируется. */}
+        <EditableName preset={preset} onRename={onRename} />
         <span className="preset-badges">
           {recommended && (
             <span className="preset-badge recommended" data-testid="preset-recommended-badge">
@@ -306,8 +303,7 @@ export function PresetCard({
         <button
           type="button"
           className="text-button danger preset-delete"
-          disabled={preset.isDefault}
-          title={preset.isDefault ? t("army_presets.standard") : t("army_presets.delete")}
+          title={t("army_presets.delete")}
           onClick={onDelete}
         >
           {t("army_presets.delete")}
@@ -399,18 +395,24 @@ export default function ArmyPresets({
   };
 
   const handleDelete = (preset: ArmyPreset): void => {
-    if (preset.isDefault) return;
     if (confirming?.id === preset.id) {
       if (deletePreset(preset.id)) {
+        // Локальный список — без удалённой армии (включая стандарт).
         const next = presets.filter((item) => item.id !== preset.id);
         setPresets(next);
-        if (chosenId === preset.id) setSelected(getDefaultPreset(next).id);
+        if (chosenId === preset.id) setSelected(next[0]?.id ?? null);
       }
       setConfirming(null);
       return;
     }
     setConfirming(preset);
   };
+
+  /** Лимит для новой армии: лимит открытого режима, иначе общий лимит экрана. */
+  const createLimit =
+    recommendedWeightLimit !== undefined
+      ? recommendedWeightLimit
+      : weightLimit ?? DEFAULT_WEIGHT_LIMIT;
 
   const handleCreate = (): void => {
     if (atLimit) return;
@@ -422,8 +424,8 @@ export default function ArmyPresets({
       createdAt: Date.now(),
       updatedAt: Date.now(),
       isDefault: false,
-      weightLimit: weightLimit ?? DEFAULT_WEIGHT_LIMIT,
-      weightClass: weightClassOf(weightLimit ?? DEFAULT_WEIGHT_LIMIT),
+      weightLimit: createLimit,
+      weightClass: weightClassOf(createLimit),
     });
   };
 
@@ -477,13 +479,42 @@ export default function ArmyPresets({
       </div>
 
       {presets.length === 0 ? (
-        <p className="army-presets-empty">{t("army_presets.empty")}</p>
+        /* Нет ни одной армии: подсказка + кнопка, ведущая в Builder. */
+        <div className="army-presets-empty-state" data-testid="army-presets-empty">
+          <div className="empty-mark" aria-hidden="true">⛨</div>
+          <p className="army-presets-empty">{t("army_presets.empty")}</p>
+          <button
+            type="button"
+            className="primary"
+            data-testid="army-presets-empty-create"
+            onClick={handleCreate}
+          >
+            <span aria-hidden="true">＋</span> {t("army_presets.emptyCreate")}
+          </button>
+        </div>
       ) : (
         <section className="army-presets-grid" aria-label={t("army_presets.title")}>
           {visiblePresets.length === 0 && (
-            <p className="army-presets-empty" data-testid="army-presets-filtered-empty">
-              {t("army_presets.noMatching", { limit: recommendedWeightLimit })}
-            </p>
+            /* Армии есть, но ни одна не проходит по весу режима. */
+            <div className="army-presets-empty-state" data-testid="army-presets-filtered-empty">
+              <div className="empty-mark" aria-hidden="true">⚖</div>
+              <p className="army-presets-empty">
+                {t("army_presets.noMatching")}
+                {recommendedWeightLimit !== undefined && (
+                  <small className="empty-hint">
+                    {t("army_presets.noMatchingHint", { limit: recommendedWeightLimit })}
+                  </small>
+                )}
+              </p>
+              <button
+                type="button"
+                className="primary"
+                data-testid="army-presets-filtered-create"
+                onClick={handleCreate}
+              >
+                <span aria-hidden="true">＋</span> {t("army_presets.emptyCreate")}
+              </button>
+            </div>
           )}
           {visiblePresets.map((preset) => (
             <PresetCard
@@ -509,7 +540,7 @@ export default function ArmyPresets({
         </div>
       )}
 
-      {confirming && !confirming.isDefault && (
+      {confirming && (
         <div className="overlay" role="alertdialog" aria-modal="true">
           <div className="modal">
             <div className="modal-symbol">⛨</div>
@@ -584,6 +615,11 @@ export function PresetPicker({
         <p>{hint ?? t("army_presets.quickHint")}</p>
         {locked && lockedNote && <div className="lobby-error bar">{lockedNote}</div>}
         <div className="preset-picker-list">
+          {presets.length === 0 && (
+            <p className="army-presets-empty" data-testid="preset-picker-empty">
+              {t("army_presets.empty")}
+            </p>
+          )}
           {presets.map((preset) => {
             const weight = presetWeight(preset);
             const hasMode = recommendedWeightLimit !== undefined;

@@ -19,8 +19,8 @@ import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 
 /**
  * Builder + пресеты: загрузка колоды по presetId, «Сохранить в пресет» для
- * обычного пресета, «Сохранить как новый» с модалкой имени, копия при
- * попытке сохранить стандартную армию.
+ * обычного пресета, «Сохранить как новый» с модалкой имени, запись правок
+ * в тот же пресет (стандартная армия — обычный пресет).
  */
 
 let root: Root | null = null;
@@ -133,9 +133,11 @@ describe("Builder: пресеты армий", () => {
     expect(loadPresets()).toHaveLength(2);
   });
 
-  it("сохранение стандартной армии предлагает копию (один колбэк с именем копии)", () => {
+  it("сохранение стандартной армии пишет правки в тот же пресет", () => {
     loadPresets();
     const h = makeHarness();
+    // «Пустая» армия — как после кнопки «Очистить»: сохраняем без фигур.
+    h.armies = { ...h.armies, white: [] };
     const saved: Array<{ name?: string }> = [];
     const el = mountBuilder(h, {
       presetId: STANDARD_PRESET_ID,
@@ -143,11 +145,15 @@ describe("Builder: пресеты армий", () => {
     });
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="builder-save-preset"]')!.click());
     expect(saved).toHaveLength(1);
-    expect(saved[0]!.name).toContain("копия");
-    // Стандарт не изменился: Builder сам его не перезаписывает.
-    const standard = loadPresets().find((preset) => preset.id === STANDARD_PRESET_ID)!;
+    // Колбэк получает имя самого пресета, а не «копии».
+    expect(saved[0]!.name).toBe(loadPresets().find((preset) => preset.id === STANDARD_PRESET_ID)!.name);
+    expect(saved[0]!.name).not.toContain("копия");
+    // Список пресетов не вырос, стандарт сохранил флаг и записал правку.
+    const presets = loadPresets();
+    expect(presets).toHaveLength(1);
+    const standard = presets.find((preset) => preset.id === STANDARD_PRESET_ID)!;
     expect(standard.isDefault).toBe(true);
-    expect(standard.pieces).toHaveLength(getStandardArmy().pieces.length);
+    expect(standard.pieces).toHaveLength(0);
   });
 
   it("«Сохранить как новый»: модалка имени → пресет создан в localStorage", () => {
