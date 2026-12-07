@@ -17,6 +17,9 @@ import {
   ensureSelectedPreset,
   findPreset,
   fitPiecesToLimit,
+  clampPiecesToLimit,
+  clampPiecesToLimitPieces,
+  withArmyMeta,
   getDefaultPreset,
   getSelectedPresetId,
   getStandardArmy,
@@ -438,6 +441,43 @@ describe("armyPresetsStore: weightLimit пресета", () => {
     savePresets([getStandardArmy(), custom]);
     savePiecesToPreset(custom.id, pieces);
     expect(loadPresets().find((preset) => preset.id === custom.id)!.weightLimit).toBe(40);
+  });
+
+  it("withArmyMeta: weightLimit — выбранный лимит, weightClass — по фактическому весу", () => {
+    // Стандарт 24 → light, даже если выбрали лимит 36.
+    expect(withArmyMeta(getStandardArmy().pieces, 36)).toEqual({ weightLimit: 36, weightClass: "light" });
+    // 24 + дракон 8 = 32 → medium под лимитом 50.
+    const medium = [...getStandardArmy().pieces, { id: "dragon", position: "h2" }];
+    expect(withArmyMeta(medium, 50)).toEqual({ weightLimit: 50, weightClass: "medium" });
+    // 32 + маг льда 5 + жрец 4 = 41 → heavy.
+    const heavy = [...medium, { id: "iceMage", position: "g2" }, { id: "priest", position: "f2" }];
+    expect(withArmyMeta(heavy, 50)).toEqual({ weightLimit: 50, weightClass: "heavy" });
+    // Лимит нормализуется (999 → 50).
+    expect(withArmyMeta(getStandardArmy().pieces, 999).weightLimit).toBe(50);
+  });
+
+  it("clampPiecesToLimitPieces урезает состав до лимита и не трогает влезающий", () => {
+    const pieces = [
+      ...getStandardArmy().pieces,
+      { id: "dragon", position: "h2" },
+      { id: "iceMage", position: "g2" },
+    ];
+    const weighs = (items: Array<{ id: string }>): number =>
+      items.reduce((sum, item) => sum + weightOf(item.id), 0);
+    // Уже влезает — тот же массив (одна и та же ссылка).
+    const standardPieces = getStandardArmy().pieces;
+    expect(clampPiecesToLimitPieces(standardPieces, 24, weightOf)).toBe(standardPieces);
+    const fitted = clampPiecesToLimitPieces(pieces, 24, weightOf);
+    expect(fitted.length).toBeLessThan(pieces.length);
+    expect(weighs(fitted)).toBeLessThanOrEqual(24);
+  });
+
+  it("clampPiecesToLimit возвращает тот же пресет, если армия проходит лимит", () => {
+    const preset = createPreset("Стандарт 24", getStandardArmy().pieces, { weightLimit: 50 });
+    expect(clampPiecesToLimit(preset, 50, weightOf)).toBe(preset);
+    const clamped = clampPiecesToLimit(preset, 24, weightOf);
+    expect(clamped.weightLimit).toBe(50);
+    expect(clamped.pieces).toHaveLength(preset.pieces.length);
   });
 
   it("updatePreset меняет weightLimit и нормализует его", () => {

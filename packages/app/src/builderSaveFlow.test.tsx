@@ -270,7 +270,7 @@ describe("App: режимы бота → рекомендации пресето
   it("«Новичок» (24): стандартная лёгкая армия рекомендуется, средняя — блокируется", () => {
     // Средняя армия: стандарт (23) + дракон (8) = 31 → собрана под 36.
     const medium = createPreset(
-      "Средняя 31",
+      "Средняя 32",
       [...getStandardArmy().pieces, { id: "dragon", position: "h2" }],
       { weightLimit: 36 },
     );
@@ -286,6 +286,105 @@ describe("App: режимы бота → рекомендации пресето
     // Пресет, собранный под 36, под лёгким режимом недоступен.
     const mediumCard = el.querySelector<HTMLElement>(`[data-preset-id="${medium.id}"]`)!;
     expect(mediumCard.getAttribute("data-too-heavy")).toBe("true");
+  });
+
+  it("«Мастер» → редактировать армию: Builder стартует с лимита 50, а не 24", () => {
+    savePresets([getStandardArmy()]);
+    const el = mountApp();
+    pickModeAndLevel(el, "master");
+
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    click(card.querySelector(".preset-edit"));
+
+    // Переключатель «Лимит режима» стоит на 50 — знаменатели тоже 50.
+    const active = el.querySelector(".limit-switch button.active")!;
+    expect(active.textContent).toBe("50");
+    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("/50");
+    expect(byTestId(el, "builder-weight")!.textContent).toContain("/ 50");
+    // Стандартная армия (24) под 50 не в перевесе — сохранять можно.
+    expect(byTestId<HTMLButtonElement>(el, "builder-save-preset")!.disabled).toBe(false);
+  });
+
+  it("«Новичок» → редактировать армию: Builder стартует с лимита 24", () => {
+    savePresets([getStandardArmy()]);
+    const el = mountApp();
+    pickModeAndLevel(el, "novice");
+
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${STANDARD_PRESET_ID}"]`)!;
+    click(card.querySelector(".preset-edit"));
+    expect(el.querySelector(".limit-switch button.active")!.textContent).toBe("24");
+    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("/24");
+  });
+
+  it("«Мои армии» → «Создать новую»: стартовый лимит 50 (можно собрать любую армию)", () => {
+    savePresets([getStandardArmy()]);
+    const el = mountApp();
+    click(byTestId(el, "menu-army-presets"));
+    click(byTestId(el, "army-preset-create"));
+    expect(el.querySelector(".limit-switch button.active")!.textContent).toBe("50");
+    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("0/50");
+  });
+
+  it("переключатель лимита в Builder ведёт знаменатели и вес (36): перевес не врёт", () => {
+    const medium = createPreset(
+      "Средняя 31",
+      [...getStandardArmy().pieces, { id: "dragon", position: "h2" }],
+      { weightLimit: 36 },
+    );
+    savePresets([getStandardArmy(), medium]);
+    const el = mountApp();
+    click(byTestId(el, "menu-army-presets"));
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${medium.id}"]`)!;
+    click(card.querySelector(".preset-edit"));
+
+    // В нейтральном экране Builder стартует с 50.
+    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("/50");
+    const btn36 = [...el.querySelectorAll<HTMLButtonElement>(".limit-switch button")].find(
+      (button) => button.textContent === "36",
+    )!;
+    click(btn36);
+
+    // 24 (стандарт) + дракон 8 = 32 ≤ 36 → перевеса нет, знаменатель 36.
+    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("32/36");
+    expect(byTestId(el, "builder-weight")!.textContent).toContain("/ 36");
+    expect(byTestId(el, "builder-over-limit")).toBeNull();
+    expect(byTestId(el, "builder-army-class")!.textContent).toContain("(32/36)");
+    const save = byTestId<HTMLButtonElement>(el, "builder-save-preset")!;
+    expect(save.disabled).toBe(false);
+
+    act(() => save.click());
+    const stored = loadPresets().find((preset) => preset.id === medium.id)!;
+    expect(stored.weightLimit).toBe(36);
+    expect(stored.weightClass).toBe("medium");
+  });
+
+  it("лимит 24 подрезает слишком тяжёлую армию, а не блокирует сохранение", () => {
+    const heavy = createPreset(
+      "Тяжёлая 40",
+      [
+        ...getStandardArmy().pieces,
+        { id: "dragon", position: "h2" },
+        { id: "iceMage", position: "g2" },
+        { id: "iceMage", position: "f2" },
+      ],
+      { weightLimit: 50 },
+    );
+    savePresets([getStandardArmy(), heavy]);
+    const el = mountApp();
+    click(byTestId(el, "menu-army-presets"));
+    const card = el.querySelector<HTMLElement>(`[data-preset-id="${heavy.id}"]`)!;
+    click(card.querySelector(".preset-edit"));
+    const btn24 = [...el.querySelectorAll<HTMLButtonElement>(".limit-switch button")].find(
+      (button) => button.textContent === "24",
+    )!;
+    click(btn24);
+
+    // Армия урезана под 24 — перевеса нет, сохранять можно.
+    expect(byTestId(el, "builder-over-limit")).toBeNull();
+    expect(byTestId<HTMLButtonElement>(el, "builder-save-preset")!.disabled).toBe(false);
+    const weightText = byTestId(el, "builder-weight")!.textContent ?? "";
+    const weight = Number(weightText.split("/")[0]!.trim());
+    expect(weight).toBeLessThanOrEqual(24);
   });
 
   it("сохранение из Builder под режимом 36 записывает weightLimit и weightClass", () => {

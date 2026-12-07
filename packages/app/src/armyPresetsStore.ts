@@ -505,7 +505,7 @@ export function armyWeight(units: Array<{ type: string }>, weightOf: (type: stri
 /* ── Совместимость с лимитом режима ───────────────────────────────────────── */
 
 /**
- * Стандартная армия весит 23 и сама проходит лёгкий лимит 24. Если колода
+ * Стандартная армия весит 24 и сама проходит лёгкий лимит 24. Если колода
  * тяжелее лимита (например, пресет под 50 в комнате на 24), убираем самые
  * тяжёлые «не-обязательные» фигуры (кристалл маны, маг льда), затем пешки,
  * чтобы армия всегда была валидной.
@@ -544,6 +544,48 @@ export function presetArmyForLimit(
     position: side === "black" ? `${piece.position[0]}${9 - Number(piece.position[1])}` : piece.position,
   }));
   return piecesToArmy(fitPiecesToLimit(rotated, limit, weightOf));
+}
+
+/**
+ * Урезает состав пресета под другой лимит режима.
+ *
+ * Если армия уже проходит лимит — возвращается тот же объект (ничего не
+ * «пересобираем» без нужды). Если нет — убираются самые тяжёлые не-обязательные
+ * фигуры через `fitPiecesToLimit`, чтобы в Builder переключатель 24/36/50
+ * всегда открывался на валидной армии под этот лимит.
+ */
+export function clampPiecesToLimit(
+  preset: ArmyPreset,
+  limit: number,
+  weightOf: (type: string) => number,
+): ArmyPreset {
+  const target = normalizeWeightLimit(limit);
+  const pieces = clampPiecesToLimitPieces(preset.pieces, target, weightOf);
+  return pieces === preset.pieces ? preset : { ...preset, pieces };
+}
+
+/** Состав, урезанный до лимита (тот же массив, если перевеса нет). */
+export function clampPiecesToLimitPieces(
+  pieces: PresetPiece[],
+  limit: number,
+  weightOf: (type: string) => number,
+): PresetPiece[] {
+  const total = pieces.reduce((sum, piece) => sum + weightOf(piece.id), 0);
+  return total <= limit ? pieces : fitPiecesToLimit(pieces, limit, weightOf);
+}
+
+/**
+ * Метаданные армии для сохранения: `weightLimit` — выбранный лимит режима,
+ * `weightClass` — класс по ФАКТИЧЕСКОМУ весу состава (≤24 light, 25–36 medium,
+ * 37–50 heavy), а не по лимиту.
+ */
+export function withArmyMeta(pieces: PresetPiece[], weightLimit: number): {
+  weightLimit: number;
+  weightClass: WeightClass;
+} {
+  const limit = normalizeWeightLimit(weightLimit);
+  const weight = armyWeightOf(pieces);
+  return { weightLimit: limit, weightClass: weight > 0 ? weightClassOf(weight) : weightClassOf(limit) };
 }
 
 /* ── Сохранение состава из Builder (с немедленной записью в localStorage) ─── */
