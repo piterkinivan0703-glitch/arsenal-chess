@@ -191,16 +191,18 @@ export function PresetCard({
     count === 1 ? t("army_presets.pieces_one", { count }) : t("army_presets.pieces", { count });
   /*
    * Классификация под режим (только когда экран открыт под лимит):
-   * — «Рекомендуется»: вес армии внутри рекомендуемого диапазона режима;
-   * — «Подходит»: тяжелее рекомендуемого, но не выше лимита режима;
-   * — «Слишком тяжёлая»: вес армии больше лимита режима → блокировка.
-   * Класс армии (лёгкая/средняя/тяжёлая) считается по лимиту пресета.
+   * — «Рекомендуется»: фактический вес армии внутри диапазона режима;
+   * — «Подходит»: в пределах лимита, но вне рекомендуемого диапазона;
+   * — «Слишком тяжёлая»: фактический вес больше лимита режима → блокировка.
+   *
+   * Доступность зависит ТОЛЬКО от фактического веса состава. `weightLimit`
+   * пресета — метаданные «под какой лимит собиралась» и на блокировку не влияет.
+   * Сравнение inclusive: армия весом ровно 24 доступна в режиме 24.
    */
   const range = rangeProp ?? (recommendedWeightLimit !== undefined ? recommendedRangeForLimit(recommendedWeightLimit) : null);
   const hasMode = recommendedWeightLimit !== undefined;
-  // Перевес: пресет собран под более тяжёлый режим или армия тяжелее лимита.
-  const tooHeavy =
-    hasMode && (preset.weightLimit > recommendedWeightLimit || weight > recommendedWeightLimit);
+  // Перевес: только фактический вес армии больше лимита режима.
+  const tooHeavy = hasMode && weight > recommendedWeightLimit;
   // «Рекомендуется»: вес армии попадает в диапазон режима (24 → 1–24, 36 → 25–36, 50 → 37–50).
   const recommended =
     hasMode && !tooHeavy && range !== null && weight >= range.min && weight <= range.max;
@@ -263,7 +265,7 @@ export function PresetCard({
           <dd>{piecesLabel}</dd>
         </div>
         <div>
-          <dt>{t("army_presets.modeLimit")}</dt>
+          <dt>{t("army_presets.buildLimit")}</dt>
           <dd data-testid="preset-weight-limit">{t("army_presets.weight", { weight: preset.weightLimit, limit: 50 })}</dd>
         </div>
         {preset.stats && (
@@ -344,10 +346,12 @@ export default function ArmyPresets({
   /** Рекомендуемый диапазон веса режима (24 → 1–24, 36 → 25–36, 50 → 37–50). */
   const range = rangeProp ?? (hasMode ? recommendedRangeForLimit(recommendedWeightLimit) : null);
 
-  /** Пресет тяжелее лимита режима — выбирать нельзя. */
+  /**
+   * Пресет тяжелее лимита режима — выбирать нельзя.
+   * Только по фактическому весу: `weightLimit` пресета — метаданные сборки.
+   */
   const isTooHeavy = (preset: ArmyPreset): boolean =>
-    hasMode &&
-    (preset.weightLimit > recommendedWeightLimit || presetWeight(preset) > recommendedWeightLimit);
+    hasMode && presetWeight(preset) > recommendedWeightLimit;
 
   /** Вес армии попадает в рекомендуемый диапазон режима. */
   const isRecommended = (preset: ArmyPreset): boolean =>
@@ -623,7 +627,8 @@ export function PresetPicker({
           {presets.map((preset) => {
             const weight = presetWeight(preset);
             const hasMode = recommendedWeightLimit !== undefined;
-            const tooHeavy = hasMode && (preset.weightLimit > recommendedWeightLimit || weight > recommendedWeightLimit);
+            // Только фактический вес: лимит пресета не влияет на доступность.
+            const tooHeavy = hasMode && weight > recommendedWeightLimit;
             const recommended =
               hasMode && !tooHeavy && range !== null && weight >= range.min && weight <= range.max;
             const suitable = hasMode && !recommended && !tooHeavy;
@@ -663,7 +668,7 @@ export function PresetPicker({
                 <PresetPreview preset={preset} side={side} />
                 <span className="preset-picker-meta">
                   {t("army_presets.weight", { weight, limit: weightLimit })} ·{" "}
-                  {t("army_presets.modeLimit")} {preset.weightLimit} ·{" "}
+                  {t("army_presets.buildLimit")} {preset.weightLimit} ·{" "}
                   {preset.pieces.length === 1
                     ? t("army_presets.pieces_one", { count: preset.pieces.length })
                     : t("army_presets.pieces", { count: preset.pieces.length })}
