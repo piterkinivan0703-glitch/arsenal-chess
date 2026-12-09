@@ -390,6 +390,16 @@ export class ArsenalClient {
       this.setStatus("open");
       this.retryAttempt = 0;
       this.lastSeen = Date.now();
+      /*
+       * Немедленный ping.
+       *
+       * Раньше первый ping уходил только через 15 с (первый тик heartbeat).
+       * Если сервер убивает сокет через ~250 мс, клиент не успевал отправить
+       * НИ ОДНОГО кадра — отсюда «0.0 kB / Finished» в DevTools и полное
+       * отсутствие `message` в логах воркера. Теперь первый кадр уходит сразу
+       * после open: видно и на клиенте, и в tail.
+       */
+      this.ping();
       this.startHeartbeat();
       if (this.session) {
         trackEvent("reconnect", { phase: "attempt" });
