@@ -12,7 +12,7 @@ class FakeSocket {
   static instances: FakeSocket[] = [];
   readyState = 0;
   onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: { code: number; reason: string; wasClean: boolean }) => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   sent: string[] = [];
@@ -24,7 +24,7 @@ class FakeSocket {
   }
   close(): void {
     this.readyState = 3;
-    this.onclose?.();
+    this.onclose?.({ code: 1006, reason: "", wasClean: false });
   }
   /** Сервер принял handshake. */
   open(): void {
@@ -34,7 +34,7 @@ class FakeSocket {
   /** Handshake отвергнут (403 CORS / 5xx / неверный URL). */
   reject(): void {
     this.readyState = 3;
-    this.onclose?.();
+    this.onclose?.({ code: 1006, reason: "", wasClean: false });
   }
 }
 
