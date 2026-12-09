@@ -186,6 +186,8 @@ const RU = {
     recommendedRange: 'Рекомендуемый вес: {{min}}–{{max}}',
     classBadge: '{{label}}',
     modeLimit: 'Лимит режима',
+    /** Подпись `weightLimit` пресета — под какой лимит собиралась армия (не режим). */
+    buildLimit: 'Лимит сборки',
     tooHeavy: 'Вес армии превышает лимит режима',
     tooHeavyBlocked: 'Армия слишком тяжёлая для этого режима',
     onlyMatching: 'Показать только подходящие',
@@ -648,6 +650,8 @@ const EN: Resource = {
     recommendedRange: 'Recommended weight: {{min}}–{{max}}',
     classBadge: '{{label}}',
     modeLimit: 'Mode limit',
+    /** Preset `weightLimit` label — the limit the army was built under (not the mode). */
+    buildLimit: 'Build limit',
     tooHeavy: 'Army weight exceeds the mode limit',
     tooHeavyBlocked: 'Army is too heavy for this mode',
     onlyMatching: 'Show only matching',

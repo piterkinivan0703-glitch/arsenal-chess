@@ -215,9 +215,19 @@ describe("RoomLobby: пресеты армий", () => {
 
 describe("RoomLobby: лимит веса режима", () => {
   it("тяжёлый пресет блокируется в пикере, лёгкий выбирается", () => {
-    const standard = getStandardArmy(); // лёгкая, вес 23, лимит 24
-    const heavy = createPreset("Тяжёлая", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
-    // Стандарт (23) + дракон (8) = 31 → под режим 36 попадает в диапазон 25–36.
+    const standard = getStandardArmy(); // лёгкая, вес 24, лимит 24
+    // Тяжёлая по ФАКТИЧЕСКОМУ весу (41), а не только по лимиту пресета.
+    const heavy = createPreset(
+      "Тяжёлая",
+      [
+        ...standard.pieces,
+        { id: "dragon", position: "h2" },
+        { id: "iceMage", position: "g2" },
+        { id: "priest", position: "f2" },
+      ],
+      { weightLimit: 50 },
+    );
+    // Стандарт (24) + дракон (8) = 32 → под режим 36 попадает в диапазон 25–36.
     const light = createPreset(
       "Лёгкая",
       [...standard.pieces, { id: "dragon", position: "h2" }],
@@ -246,7 +256,17 @@ describe("RoomLobby: лимит веса режима", () => {
   });
 
   it("при выборе тяжёлого пресета через applyPreset показывается предупреждение", () => {
-    const heavy = createPreset("Тяжёлая", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
+    // Тяжёлая по фактическому весу (41 > 36).
+    const heavy = createPreset(
+      "Тяжёлая",
+      [
+        ...getStandardArmy().pieces,
+        { id: "dragon", position: "h2" },
+        { id: "iceMage", position: "g2" },
+        { id: "priest", position: "f2" },
+      ],
+      { weightLimit: 50 },
+    );
     savePresets([getStandardArmy(), heavy]);
     const toasts: string[] = [];
     const fake = fakeClient();
@@ -267,7 +287,16 @@ describe("RoomLobby: лимит веса режима", () => {
   });
 
   it("без weightLimit режима тяжёлые пресеты не блокируются", () => {
-    const heavy = createPreset("Тяжёлая", [{ id: "commander", position: "e1" }], { weightLimit: 50 });
+    const heavy = createPreset(
+      "Тяжёлая",
+      [
+        ...getStandardArmy().pieces,
+        { id: "dragon", position: "h2" },
+        { id: "iceMage", position: "g2" },
+        { id: "priest", position: "f2" },
+      ],
+      { weightLimit: 50 },
+    );
     savePresets([getStandardArmy(), heavy]);
     const fake = fakeClient();
     mountLobby(fake, { selectedPresetId: STANDARD_PRESET_ID });
