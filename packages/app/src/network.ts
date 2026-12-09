@@ -207,6 +207,17 @@ export type ServerMessage =
 
 export type ConnStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
+/**
+ * Почему соединение не установилось. Браузер не отдаёт детали handshake,
+ * поэтому различаем только то, что реально наблюдаемо:
+ * - `offline`      — нет сети у устройства (navigator.onLine === false);
+ * - `rejected`     — сервер отверг handshake (403 CORS/ALLOWED_ORIGINS, 5xx,
+ *                     либо воркер не ответил 101). В консоли это выглядит как
+ *                     «WebSocket connection failed»;
+ * - `unreachable`  — URL не резолвится / TLS / DNS / воркер не задеплоен.
+ */
+export type ConnFailure = "offline" | "rejected" | "unreachable";
+
 export interface OnlineSession {
   roomId: string;
   code: string;
@@ -285,6 +296,8 @@ export class ArsenalClient {
   private watchdogTimer = 0;
   /** Задержка последней успешной отправки (сырой pong). */
   private lastSeen = 0;
+  /** Причина последнего неудачного подключения (диагностика для UI). */
+  private failure: ConnFailure | null = null;
 
   constructor(readonly url: string = defaultServerUrl()) {}
 
@@ -302,6 +315,11 @@ export class ArsenalClient {
 
   getStatus(): ConnStatus {
     return this.status;
+  }
+
+  /** Причина последнего неудачного подключения (null — не падало). */
+  getFailure(): ConnFailure | null {
+    return this.failure;
   }
 
   getSession(): OnlineSession | null {
@@ -326,29 +344,23 @@ export class ArsenalClient {
     }
     this.closedIntentionally = false;
     window.clearTimeout(this.retryTimer);
+    // Устройство офлайн: браузеру нечего открывать — фиксируем причину.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      this.failure = "offline";
+      this.setStatus("closed");
+      return;
+    }
+    this.failure = null;
     this.setStatus(this.session ? "reconnecting" : "connecting");
     let ws: WebSocket;
     try {
       ws = new WebSocket(this.url);
     } catch {
+      this.failure = "unreachable";
       this.setStatus("closed");
       return;
     }
     this.ws = ws;
-    ws.onopen = () => {
-      this.setStatus("open");
-      this.retryAttempt = 0;
-      this.lastSeen = Date.now();
-      this.startHeartbeat();
-      if (this.session) {
-        trackEvent("reconnect", { phase: "attempt" });
-        this.rawSend({ type: "reconnect", roomId: this.session.roomId, token: this.session.token });
-      }
-      while (this.outbox.length > 0) {
-        const queued = this.outbox.shift();
-        if (queued !== undefined) ws.send(queued);
-      }
-    };
     ws.onmessage = (event: MessageEvent) => {
       this.lastSeen = Date.now();
       let msg: ServerMessage;
@@ -371,15 +383,43 @@ export class ArsenalClient {
       }
       for (const handler of this.handlers) handler(msg);
     };
+    /** Сокет успел открыться — обрыв после этого считаем сетевым. */
+    let opened = false;
+    ws.onopen = () => {
+      opened = true;
+      this.setStatus("open");
+      this.retryAttempt = 0;
+      this.lastSeen = Date.now();
+      this.startHeartbeat();
+      if (this.session) {
+        trackEvent("reconnect", { phase: "attempt" });
+        this.rawSend({ type: "reconnect", roomId: this.session.roomId, token: this.session.token });
+      }
+      while (this.outbox.length > 0) {
+        const queued = this.outbox.shift();
+        if (queued !== undefined) ws.send(queued);
+      }
+    };
     ws.onclose = () => {
       if (this.ws === ws) this.ws = null;
       this.stopHeartbeat();
-      if (!this.closedIntentionally) {
-        this.setStatus("reconnecting");
-        this.scheduleRetry();
-      } else {
+      if (this.closedIntentionally) {
         this.setStatus("closed");
+        return;
       }
+      /*
+       * Handshake не состоялся, и это не первый звонок: значит сервер
+       * стабильно отвергает соединение (403 из-за ALLOWED_ORIGINS, 5xx в
+       * воркере, либо неверный URL). Бесконечно долбиться смысла нет —
+       * сообщаем `rejected` и отдаём решение экрану (кнопка «Повторить»).
+       */
+      if (!opened && this.retryAttempt >= 2) {
+        this.failure = "rejected";
+        this.setStatus("closed");
+        return;
+      }
+      this.setStatus("reconnecting");
+      this.scheduleRetry();
     };
     ws.onerror = () => {
       // onclose последует автоматически

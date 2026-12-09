@@ -60,7 +60,11 @@ export type ProfileLoadState =
   | { status: "idle" }
   | { status: "loading"; attempt: number; timedOut: boolean }
   | { status: "done" }
-  | { status: "error"; reason: "timeout" | "network" | "invalid"; message: string | null }
+  | {
+      status: "error";
+      reason: "timeout" | "network" | "invalid" | "rejected" | "offline";
+      message: string | null;
+    }
   | { status: "offline" };
 
 /** Локальная армия для офлайн-карточки (вес считается по каталогу). */
@@ -363,12 +367,23 @@ export default function Profile({
     if (client.getStatus() === "open") request();
     const offStatus = client.onStatus((status) => {
       if (status === "open") request();
-      // `closed` — намеренное закрытие или мгновенный отказ WebSocket.
-      // `reconnecting` — сеть отвалилась: клиент сам ретраится, но профиль
-      // уже не загрузится за пару секунд, поэтому не держим спиннер —
-      // показываем ошибку и локальные данные (таймер при этом гасится).
+      /*
+       * `closed` — соединение отвергнуто или намеренно закрыто.
+       * `reconnecting` — сеть отвалилась: клиент ретраится сам, но профиль
+       * за пару секунд не загрузится, поэтому не держим спиннер — показываем
+       * ошибку и локальные данные (таймер при этом гасится).
+       *
+       * Причину уточняем у клиента: 403 из-за ALLOWED_ORIGINS, офлайн или
+       * недоступный URL выглядят в браузере одинаково («connection failed»),
+       * но починка у них разная — поэтому показываем её игроку.
+       */
       else if (status === "closed" || status === "reconnecting") {
-        settle({ status: "error", reason: "network", message: null });
+        const failure = client.getFailure?.() ?? null;
+        settle({
+          status: "error",
+          reason: failure === "rejected" ? "rejected" : failure === "offline" ? "offline" : "network",
+          message: null,
+        });
       }
     });
 
@@ -453,7 +468,11 @@ export default function Profile({
                 ? t("profile.errorTimeout", { seconds: Math.round(PROFILE_TIMEOUT_MS / 1000) })
                 : load.reason === "invalid"
                   ? t("profile.errorInvalid")
-                  : load.message ?? t("profile.errorNetwork")}
+                  : load.reason === "rejected"
+                    ? t("profile.errorRejected")
+                    : load.reason === "offline"
+                      ? t("profile.errorOffline")
+                      : load.message ?? t("profile.errorNetwork")}
             </p>
             <div className="profile-error-actions">
               <button

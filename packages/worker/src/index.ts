@@ -1,17 +1,12 @@
 import { handleAdminRequest, jsonResponse } from "./admin";
 import { parseEnv } from "./config";
 import { D1Store } from "./d1";
+import { originAllowed } from "./originGuard";
 import type { Env } from "./env";
 
 export { RoomDO } from "./do/RoomDO";
 export { MatchmakingQueueDO } from "./do/MatchmakingQueueDO";
 export { SessionDO } from "./do/SessionDO";
-
-function originAllowed(allowed: string[] | null, origin: string | null): boolean {
-  if (!allowed) return true;
-  if (!origin) return true;
-  return allowed.includes(origin);
-}
 
 /**
  * Точка входа Cloudflare Worker для «Арсенала» (Этап 7).
@@ -80,8 +75,15 @@ export default {
     }
 
     // WebSocket upgrade
-    if (!originAllowed(cfg.allowedOrigins, request.headers.get("origin"))) {
-      return new Response("Forbidden", { status: 403 });
+    const origin = request.headers.get("origin");
+    if (!originAllowed(cfg.allowedOrigins, origin)) {
+      // Браузер прячет тело ответа, поэтому причину видно только в консоли
+      // воркера. Добавляем её в текст: без этого 403 выглядит в DevTools
+      // просто как «WebSocket connection failed».
+      return new Response(
+        `Forbidden: origin ${origin ?? "(none)"} не входит в ALLOWED_ORIGINS (${cfg.allowedOrigins?.join(", ") ?? "—"}).`,
+        { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } },
+      );
     }
 
     // Опциональный прямой маршрут в RoomDO (/ws/room/123456)

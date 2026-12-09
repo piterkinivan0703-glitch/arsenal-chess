@@ -271,6 +271,9 @@ const RU = {
     errorTimeout: 'Сервер не ответил за {{seconds}} с.',
     errorNetwork: 'Нет связи с сервером.',
     errorInvalid: 'Сервер вернул некорректные данные.',
+    errorRejected:
+      'Сервер отклонил подключение. Проверьте ALLOWED_ORIGINS воркера (домен сайта) или повторите позже.',
+    errorOffline: 'Нет подключения к интернету — показаны данные с устройства.',
     retry: 'Повторить',
     offlineTitle: 'Офлайн-профиль',
     offlineHint: 'Сервер недоступен — показаны данные, сохранённые на этом устройстве.',
@@ -752,6 +755,9 @@ const EN: Resource = {
     errorTimeout: 'The server did not respond within {{seconds}} s.',
     errorNetwork: 'No connection to the server.',
     errorInvalid: 'The server returned invalid data.',
+    errorRejected:
+      'The server rejected the connection. Check the worker ALLOWED_ORIGINS (site domain) or try again later.',
+    errorOffline: 'No internet connection — showing data saved on this device.',
     retry: 'Retry',
     offlineTitle: 'Offline profile',
     offlineHint: 'The server is unreachable — showing data saved on this device.',

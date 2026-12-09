@@ -164,12 +164,29 @@ export class SessionDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ binding: this.binding, playerId: this.playerId });
 
-    // Как в wsServer.ts: при подключении сразу шлём текущий сезон.
-    const season = await this.store.ensureSeason(this.cfg.seasonAutoRollover);
-    this.sendMsg(server, {
-      type: "season_state",
-      season: { ...season },
-      reward: null,
+    /*
+     * 101 возвращаем СРАЗУ, не дожидаясь D1.
+     *
+     * Раньше здесь стоял `await this.store.ensureSeason(...)` до ответа:
+     * если D1 не смигрирована (нет таблицы Season) или database_id в
+     * wrangler.toml не совпадает с реальной базой, промис отклонялся,
+     * `fetch` падал и браузер видел «WebSocket connection failed» —
+     * при том что curl с Upgrade-заголовком получал 101 (у curl нет Origin,
+     * но главное — ошибка случалась уже после апгрейда в DO).
+     * Теперь сезон досылается отдельным сообщением после рукопожатия.
+     */
+    void this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        const season = await this.store.ensureSeason(this.cfg.seasonAutoRollover);
+        this.sendMsg(server, {
+          type: "season_state",
+          season: { ...season },
+          reward: null,
+        });
+      } catch {
+        // D1 недоступна — сезон придёт позже (после миграций) или клиент
+        // покажет дефолтный. Само соединение это не должно ронять.
+      }
     });
 
     return new Response(null, { status: 101, webSocket: client });
