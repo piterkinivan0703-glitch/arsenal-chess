@@ -30,6 +30,16 @@ function defaultName(color: Color): string {
   return color === "white" ? "Янтарь" : "Циан";
 }
 
+/** Тип сообщения для логов; битый JSON не должен бросать исключение. */
+function safeMessageType(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as { type?: unknown };
+    return typeof parsed?.type === "string" ? parsed.type.slice(0, 40) : "(no type)";
+  } catch {
+    return "(bad json)";
+  }
+}
+
 function randomCode(): string {
   const arr = new Uint32Array(1);
   crypto.getRandomValues(arr);
@@ -164,40 +174,64 @@ export class SessionDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ binding: this.binding, playerId: this.playerId });
 
+    console.log(`[SessionDO] upgrade ${this.sessionId()} accepted`);
     /*
      * 101 возвращаем СРАЗУ, не дожидаясь D1.
      *
-     * Раньше здесь стоял `await this.store.ensureSeason(...)` до ответа:
-     * если D1 не смигрирована (нет таблицы Season) или database_id в
-     * wrangler.toml не совпадает с реальной базой, промис отклонялся,
-     * `fetch` падал и браузер видел «WebSocket connection failed» —
-     * при том что curl с Upgrade-заголовком получал 101 (у curl нет Origin,
-     * но главное — ошибка случалась уже после апгрейда в DO).
-     * Теперь сезон досылается отдельным сообщением после рукопожатия.
+     * ВАЖНО: досыл сезона идёт через `ctx.waitUntil`, а НЕ через
+     * `blockConcurrencyWhile`. Исключение из `blockConcurrencyWhile` на
+     * проде считается фатальной ошибкой изолята (Miniflare это смягчает,
+     * чем и маскировал баг в тестах): `void`-промис отклоняется уже после
+     * того, как 101 отдан, и Cloudflare закрывает все сокеты этого DO
+     * кодом 1011/1006 сразу после открытия — ровно тот симптом, когда
+     * curl получает 101, а браузер видит «Finished, 0.0 kB».
+     *
+     * Любая ошибка D1 здесь лишь логируется: соединение и дальше
+     * обслуживает ping/profile_request.
      */
-    void this.ctx.blockConcurrencyWhile(async () => {
-      try {
-        const season = await this.store.ensureSeason(this.cfg.seasonAutoRollover);
-        this.sendMsg(server, {
-          type: "season_state",
-          season: { ...season },
-          reward: null,
-        });
-      } catch {
-        // D1 недоступна — сезон придёт позже (после миграций) или клиент
-        // покажет дефолтный. Само соединение это не должно ронять.
-      }
-    });
+    this.ctx.waitUntil(
+      this.store
+        .ensureSeason(this.cfg.seasonAutoRollover)
+        .then((season) => {
+          this.sendMsg(server, {
+            type: "season_state",
+            season: { ...season },
+            reward: null,
+          });
+        })
+        .catch((error: unknown) => {
+          console.error(`[SessionDO] ensureSeason failed: ${String(error)}`);
+        }),
+    );
 
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
+    const type = safeMessageType(raw);
+    // ping/pong идут каждые 15 с — их не логируем, иначе tail зашумлён.
+    if (type !== "ping") console.log(`[SessionDO] message ${this.sessionId()} type=${type}`);
+    /*
+     * Ни одно сообщение клиента не должно ронять сокет. Исключение из
+     * webSocketMessage закрывает соединение (1006/1011), поэтому все
+     * ошибки (D1, DO, парсинг) логируем и отвечаем клиенту `error`.
+     */
+    try {
+      await this.dispatchMessage(ws, raw, type);
+    } catch (error) {
+      console.error(
+        `[SessionDO] message failed type=${type}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`,
+      );
+      this.sendError(ws, "INTERNAL", "Внутренняя ошибка сервера.");
+    }
+  }
+
+  private async dispatchMessage(ws: WebSocket, raw: string, type: string): Promise<void> {
     const att = ws.deserializeAttachment() as AttachmentState | null;
     if (!this.binding && att?.binding) this.binding = att.binding;
     if (!this.playerId && att?.playerId) this.playerId = att.playerId;
 
-    const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
     const parsed = parseClientMessageJson(raw);
     if (!parsed.ok) {
       this.sendError(ws, parsed.code, parsed.message);
@@ -271,7 +305,20 @@ export class SessionDO extends DurableObject<Env> {
     }
   }
 
-  override async webSocketClose(): Promise<void> {
+  override async webSocketClose(
+    ws: WebSocket,
+    code: number,
+    reason: string,
+    wasClean: boolean,
+  ): Promise<void> {
+    /*
+     * Ключевая диагностика с прода: именно здесь видно ФАКТИЧЕСКИЙ код
+     * закрытия (1000 штатно, 1006 аварийно, 1011 ошибка воркера).
+     * `wrangler tail` покажет эту строку.
+     */
+    console.log(
+      `[SessionDO] close ${this.sessionId()} code=${code} reason="${reason}" clean=${wasClean}`,
+    );
     await this.cancelBothQueues(false);
     if (this.binding) {
       try {
@@ -284,8 +331,15 @@ export class SessionDO extends DurableObject<Env> {
     }
   }
 
-  override async webSocketError(): Promise<void> {
-    await this.webSocketClose();
+  override async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
+    console.error(
+      `[SessionDO] socket error ${this.sessionId()}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+    );
+    try {
+      await this.webSocketClose(ws, 1011, "socket error", false);
+    } catch (closeError) {
+      console.error(`[SessionDO] cleanup after error failed: ${String(closeError)}`);
+    }
   }
 
   // ——————————————————————————————

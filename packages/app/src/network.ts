@@ -400,7 +400,16 @@ export class ArsenalClient {
         if (queued !== undefined) ws.send(queued);
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
+      /*
+       * Код закрытия — главный след для диагностики: 1000 = штатно,
+       * 1006 = аварийный обрыв без close-кадра (изолят упал / сеть),
+       * 1011 = ошибка воркера. Дублируем в консоль, чтобы причина была
+       * видна и в DevTools, и в логах wrangler tail (с серверной стороны).
+       */
+      console.log(
+        `[ws] closed code=${event.code} reason="${event.reason}" wasClean=${event.wasClean} opened=${opened}`,
+      );
       if (this.ws === ws) this.ws = null;
       this.stopHeartbeat();
       if (this.closedIntentionally) {
@@ -452,22 +461,25 @@ export class ArsenalClient {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.heartbeatTimer = window.setInterval(() => {
-      this.ping();
-      this.watchdogTimer = window.setInterval(() => {
-        if (Date.now() - this.lastSeen > 30_000) {
-          // Сервер молчит 30 с — считаем связь потерянной.
-          this.stopHeartbeat();
-          const ws = this.ws;
-          this.ws = null;
-          try {
-            ws?.close();
-          } catch {
-            /* уже мёртв */
-          }
+    this.heartbeatTimer = window.setInterval(() => this.ping(), 15_000);
+    /*
+     * Раньше watchdog создавался ВНУТРИ пинга — каждые 15 с появлялся ещё
+     * один бессмертный интервал (утечка таймеров на каждом реконнекте).
+     * Теперь он один и живёт столько же, сколько пинг.
+     */
+    this.watchdogTimer = window.setInterval(() => {
+      if (Date.now() - this.lastSeen > 30_000) {
+        // Сервер молчит дольше 30 с — считаем связь потерянной.
+        this.stopHeartbeat();
+        const ws = this.ws;
+        this.ws = null;
+        try {
+          ws?.close();
+        } catch {
+          /* уже мёртв */
         }
-      }, 10_000);
-    }, 15_000);
+      }
+    }, 10_000);
   }
 
   private stopHeartbeat(): void {
