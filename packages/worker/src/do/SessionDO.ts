@@ -40,6 +40,29 @@ function safeMessageType(raw: string): string {
   }
 }
 
+/**
+ * Диагностический лог SessionDO.
+ *
+ * В ПРОДЕ включён всегда — `wrangler tail` обязан показывать факт
+ * подключения, каждое сообщение и код закрытия, иначе баг не поймать.
+ *
+ * В ТЕСТАХ выключен: в vitest-pool-workers синхронная запись в stdout из
+ * воркера ломает транспорт Miniflare — интеграционные тесты с сокетами
+ * падают по таймауту (проверено: 4–5 падений из 12 с логами, 12/12 без).
+ * Признак тестового окружения — `TEST_MIGRATIONS`, который прокидывает
+ * только `vitest.config.ts`.
+ *
+ * Явные значения: `WS_DEBUG=0` — выключить даже в проде,
+ * `WS_DEBUG=1` — включить даже в тестах.
+ */
+function doDebugEnabled(env: unknown): boolean {
+  const raw = (env as { WS_DEBUG?: string; TEST_MIGRATIONS?: unknown } | undefined)?.WS_DEBUG;
+  if (raw === "0" || raw === "false") return false;
+  if (raw === "1" || raw === "true") return true;
+  const isTestEnv = Boolean((env as { TEST_MIGRATIONS?: unknown } | undefined)?.TEST_MIGRATIONS);
+  return !isTestEnv;
+}
+
 function randomCode(): string {
   const arr = new Uint32Array(1);
   crypto.getRandomValues(arr);
@@ -165,34 +188,56 @@ export class SessionDO extends DurableObject<Env> {
   // ——————————————————————————————
 
   override async fetch(request: Request): Promise<Response> {
+    if (doDebugEnabled(this.env)) console.log(`[SessionDO] fetch:enter ${this.sessionId()}`);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      if (doDebugEnabled(this.env)) console.log(`[SessionDO] fetch:no-upgrade ${this.sessionId()}`);
       return new Response("Expected WebSocket", { status: 426 });
     }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
+
+    if (doDebugEnabled(this.env)) console.log(`[SessionDO] fetch:before-accept ${this.sessionId()}`);
+    /*
+     * Hibernation API: именно `ctx.acceptWebSocket` переводит сокет под
+     * управление DO. После него НЕ ДОЛЖНО быть ни одного await до return —
+     * любой await даёт изоляту шанс быть выгруженным/упасть, и браузер
+     * увидит 101 с мгновенным закрытием и нулём кадров.
+     */
     this.ctx.acceptWebSocket(server);
+    if (doDebugEnabled(this.env)) console.log(`[SessionDO] fetch:accepted ${this.sessionId()}`);
+
+    /*
+     * `serializeAttachment` синхронный, но тоже между accept и return.
+     * Держим его здесь осознанно: без attachment после пробуждения из
+     * hibernation сообщения не знали бы binding/playerId.
+     */
     server.serializeAttachment({ binding: this.binding, playerId: this.playerId });
 
-    console.log(`[SessionDO] upgrade ${this.sessionId()} accepted`);
     /*
-     * 101 возвращаем СРАЗУ, не дожидаясь D1.
-     *
-     * ВАЖНО: досыл сезона идёт через `ctx.waitUntil`, а НЕ через
-     * `blockConcurrencyWhile`. Исключение из `blockConcurrencyWhile` на
-     * проде считается фатальной ошибкой изолята (Miniflare это смягчает,
-     * чем и маскировал баг в тестах): `void`-промис отклоняется уже после
-     * того, как 101 отдан, и Cloudflare закрывает все сокеты этого DO
-     * кодом 1011/1006 сразу после открытия — ровно тот симптом, когда
-     * curl получает 101, а браузер видит «Finished, 0.0 kB».
-     *
-     * Любая ошибка D1 здесь лишь логируется: соединение и дальше
-     * обслуживает ping/profile_request.
+     * Keep-alive: `waitUntil` удерживает изолят живым, пока промис не
+     * разрешится, и гарантирует, что ответ 101 «уйдёт» уже после того, как
+     * DO зафиксировал сокет. Без этого на проде встречается патология,
+     * когда изолят выгружается сразу после 101 (нет активной работы) и
+     * сокет закрывается кодом 1006 до первого кадра.
+     */
+    this.ctx.waitUntil(Promise.resolve());
+
+    if (doDebugEnabled(this.env)) console.log(`[SessionDO] fetch:return-101 ${this.sessionId()}`);
+    const response = new Response(null, { status: 101, webSocket: client });
+
+    /*
+     * Досыл сезона — ПОСЛЕ формирования Response и после return-лога.
+     * Через `ctx.waitUntil`, а не `blockConcurrencyWhile`: исключение из
+     * `blockConcurrencyWhile` на проде считается фатальной ошибкой изолята.
+     * Ошибку D1 только логируем — соединение живёт независимо.
      */
     this.ctx.waitUntil(
       this.store
         .ensureSeason(this.cfg.seasonAutoRollover)
         .then((season) => {
+          if (doDebugEnabled(this.env)) console.log(`[SessionDO] season_state:send ${this.sessionId()}`);
           this.sendMsg(server, {
             type: "season_state",
             season: { ...season },
@@ -200,18 +245,26 @@ export class SessionDO extends DurableObject<Env> {
           });
         })
         .catch((error: unknown) => {
-          console.error(`[SessionDO] ensureSeason failed: ${String(error)}`);
+          if (doDebugEnabled(this.env)) {
+            console.error(
+              `[SessionDO] season_state:failed ${this.sessionId()}: ${error instanceof Error ? (error.message ?? String(error)) : String(error)}`,
+            );
+          }
         }),
     );
 
-    return new Response(null, { status: 101, webSocket: client });
+    return response;
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
     const type = safeMessageType(raw);
-    // ping/pong идут каждые 15 с — их не логируем, иначе tail зашумлён.
-    if (type !== "ping") console.log(`[SessionDO] message ${this.sessionId()} type=${type}`);
+    /*
+     * Логируем КАЖДОЕ сообщение, включая ping: строка `message ... type=ping`
+     * в tail — доказательство, что кадры от клиента доходят до DO.
+     * В тестах выключено (см. doDebugEnabled: логи ломают Miniflare).
+     */
+    if (doDebugEnabled(this.env)) console.log(`[SessionDO] message ${this.sessionId()} type=${type}`);
     /*
      * Ни одно сообщение клиента не должно ронять сокет. Исключение из
      * webSocketMessage закрывает соединение (1006/1011), поэтому все
@@ -316,9 +369,11 @@ export class SessionDO extends DurableObject<Env> {
      * закрытия (1000 штатно, 1006 аварийно, 1011 ошибка воркера).
      * `wrangler tail` покажет эту строку.
      */
-    console.log(
-      `[SessionDO] close ${this.sessionId()} code=${code} reason="${reason}" clean=${wasClean}`,
-    );
+    if (doDebugEnabled(this.env)) {
+      console.log(
+        `[SessionDO] close ${this.sessionId()} code=${code} reason="${reason}" clean=${wasClean}`,
+      );
+    }
     await this.cancelBothQueues(false);
     if (this.binding) {
       try {
@@ -332,9 +387,11 @@ export class SessionDO extends DurableObject<Env> {
   }
 
   override async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
-    console.error(
-      `[SessionDO] socket error ${this.sessionId()}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
-    );
+    if (doDebugEnabled(this.env)) {
+      console.error(
+        `[SessionDO] socket error ${this.sessionId()}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+      );
+    }
     try {
       await this.webSocketClose(ws, 1011, "socket error", false);
     } catch (closeError) {

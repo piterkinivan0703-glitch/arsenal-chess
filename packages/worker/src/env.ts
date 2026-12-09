@@ -19,4 +19,6 @@ export interface Env {
   MATCH_TIMEOUT_MS?: string;
   CLOCK_SYNC_MS?: string;
   ROOM_TTL_MS?: string;
+  /** Диагностика WS в `wrangler tail`: "0" полностью выключает логи. */
+  WS_DEBUG?: string;
 }

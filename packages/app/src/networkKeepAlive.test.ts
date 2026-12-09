@@ -73,6 +73,23 @@ function connected(): FakeSocket {
 }
 
 describe("ArsenalClient: соединение не закрывается само", () => {
+  it("первый ping уходит сразу при открытии, не через 15 с", () => {
+    client = new ArsenalClient("wss://example.test/ws");
+    client.connect();
+    const socket = connected();
+
+    /*
+     * Регрессия бага «0.0 kB»: если первый кадр уходит только через 15 с,
+     * а сервер убивает сокет за ~250 мс, клиент не отправляет НИЧЕГО и
+     * DevTools показывает пустую вкладку WS.
+     */
+    const immediate = socket.sent.filter((raw) => JSON.parse(raw).type === "ping");
+    expect(immediate).toHaveLength(1);
+
+    vi.advanceTimersByTime(15_000);
+    expect(socket.sent.filter((raw) => JSON.parse(raw).type === "ping")).toHaveLength(2);
+  });
+
   it("без приветствия от сервера клиент не закрывает сокет и шлёт ping", () => {
     client = new ArsenalClient("wss://example.test/ws");
     client.connect();
@@ -130,7 +147,8 @@ describe("ArsenalClient: соединение не закрывается сам
 
     vi.advanceTimersByTime(180_000);
     const pings = socket.sent.filter((raw) => JSON.parse(raw).type === "ping");
-    expect(pings).toHaveLength(12);
+    // 1 немедленный ping при open + 12 тиков за 180 с = 13.
+    expect(pings).toHaveLength(13);
     expect(socket.closeCalls).toBe(0);
 
     /*
