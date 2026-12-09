@@ -17,4 +17,7 @@ export type ArenaClientLike = Pick<
   | "requestProfile"
   | "requestLeaderboard"
   | "requestRatingHistory"
->;
+> & {
+  /** Причина последнего отказа соединения (реализации-заглушки могут не иметь). */
+  getFailure?: () => "offline" | "rejected" | "unreachable" | null;
+};

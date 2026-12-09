@@ -1,4 +1,4 @@
-import { env } from "cloudflare:test";
+import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { listMoves } from "@arsenal/rules-engine";
 import type { Color } from "@arsenal/rules-engine";
@@ -189,5 +189,47 @@ describe("интеграция: два клиента играют партию 
 
     direct.close();
     b.close();
+  });
+});
+
+/**
+ * Регрессия «браузер не может открыть WebSocket, а curl может».
+ *
+ * Тесты connect() ходили БЕЗ заголовка Origin — ровно так, как curl.
+ * Браузер Origin шлёт всегда, и именно он проходит через originAllowed().
+ */
+describe("CORS/Origin при WebSocket-upgrade", () => {
+  async function upgrade(origin?: string) {
+    const headers: Record<string, string> = { Upgrade: "websocket" };
+    if (origin !== undefined) headers.Origin = origin;
+    return SELF.fetch(`https://example.com/ws`, { headers });
+  }
+
+  it("без Origin (curl) handshake проходит", async () => {
+    const res = await upgrade();
+    expect(res.status).toBe(101);
+    res.webSocket?.accept();
+    res.webSocket?.close();
+  });
+
+  it("браузерный Origin pages.dev при пустом ALLOWED_ORIGINS проходит", async () => {
+    // В тестовом окружении ALLOWED_ORIGINS не задан → разрешены все.
+    const res = await upgrade("https://arsenal-chess.pages.dev");
+    expect(res.status).toBe(101);
+    res.webSocket?.accept();
+    res.webSocket?.close();
+  });
+
+  it("localhost в dev тоже проходит", async () => {
+    const res = await upgrade("http://localhost:5173");
+    expect(res.status).toBe(101);
+    res.webSocket?.accept();
+    res.webSocket?.close();
+  });
+
+  it("остальные маршруты живы: /healthz отвечает 200", async () => {
+    const res = await SELF.fetch("https://example.com/healthz");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("arsenal-worker ok");
   });
 });

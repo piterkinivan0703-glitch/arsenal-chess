@@ -23,7 +23,7 @@ type StatusHandler = (status: ConnStatus) => void;
  * можно двигать вручную. Повторяет поведение настоящего ArsenalClient,
  * когда WebSocket не открывается: requestProfile уходит в никуда.
  */
-function fakeClient(initial: ConnStatus = "connecting") {
+function fakeClient(initial: ConnStatus = "connecting", failure: "offline" | "rejected" | "unreachable" | null = null) {
   const handlers = new Set<Handler>();
   const statusHandlers = new Set<StatusHandler>();
   let status: ConnStatus = initial;
@@ -34,6 +34,7 @@ function fakeClient(initial: ConnStatus = "connecting") {
     },
     close: () => undefined,
     getStatus: () => status,
+    getFailure: () => failure,
     onStatus: (handler: StatusHandler) => {
       statusHandlers.add(handler);
       return () => statusHandlers.delete(handler);
@@ -156,6 +157,23 @@ describe("Profile: загрузка не может зависнуть", () => {
     expect(q(el, "profile-loading")).toBeNull();
     expect(q(el, "profile-error")).not.toBeNull();
     expect(q(el, "profile-error-reason")!.textContent).toContain("Нет связи с сервером");
+  });
+
+  it("сервер отверг соединение (403/CORS): в ошибке понятная причина", () => {
+    const fake = fakeClient("connecting", "rejected");
+    const el = mount({ client: fake.client });
+    act(() => fake.setStatus("closed"));
+    expect(q(el, "profile-loading")).toBeNull();
+    expect(q(el, "profile-error")).not.toBeNull();
+    expect(q(el, "profile-error-reason")!.textContent).toContain("Сервер отклонил подключение");
+    expect(q(el, "profile-error-reason")!.textContent).toContain("ALLOWED_ORIGINS");
+  });
+
+  it("устройство офлайн: в ошибке «нет интернета»", () => {
+    const fake = fakeClient("connecting", "offline");
+    const el = mount({ client: fake.client });
+    act(() => fake.setStatus("closed"));
+    expect(q(el, "profile-error-reason")!.textContent).toContain("Нет подключения к интернету");
   });
 
   it("сеть отвалилась (reconnecting): ошибка сразу, без вечного спиннера", () => {
