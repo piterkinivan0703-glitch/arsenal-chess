@@ -1083,6 +1083,9 @@ export default function App() {
             onExit={() => dispatch({ type: 'screen', value: 'menu' })}
             onLeaderboard={() => dispatch({ type: 'screen', value: 'leaderboard' })}
             onToast={(message) => dispatch({ type: 'toast', value: message })}
+            // Локальные данные: показываются, пока сервер не ответил, и при ошибке сети.
+            localNickname={nicknameRef.current || readNickname()}
+            localTitle={s.title}
           />
         </Suspense>
       )}
