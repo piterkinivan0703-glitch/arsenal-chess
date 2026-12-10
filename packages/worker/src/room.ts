@@ -627,6 +627,30 @@ export class Room {
     return true;
   }
 
+  /**
+   * Отправляет текущее состояние партии одному игроку.
+   *
+   * Клиент запрашивает его при входе на экран партии: снимок рассылается в
+   * момент старта игры, а экран монтируется позже (анимация раскрытия армий),
+   * и без дозапроса первое состояние терялось — игрок навсегда оставался на
+   * «Синхронизация с сервером…».
+   */
+  sendStateTo(slot: RoomSlot): void {
+    if (!this.state) return;
+    const view = this.clock?.view() ?? { white: 0, black: 0 };
+    this.transport.sendToSlot(this.id, slot.color, {
+      type: "state_snapshot",
+      roomId: this.id,
+      seq: this.seq,
+      phase: this.phase,
+      state: this.state,
+      events: [],
+      clock: view,
+      pending: this.pendingView(),
+      players: this.playersView(),
+    });
+  }
+
   async reconnect(
     socketId: string,
     token: string,

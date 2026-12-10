@@ -21,6 +21,8 @@ let host: HTMLElement | null = null;
 
 type MsgHandler = (msg: ServerMessage) => void;
 
+let requested = 0;
+
 function fakeClient() {
   const handlers: MsgHandler[] = [];
   return {
@@ -45,6 +47,9 @@ function fakeClient() {
       drawDecline: () => undefined,
       rematch: () => undefined,
       syncMoveSeq: () => undefined,
+      requestState: () => {
+        requested += 1;
+      },
     } as never,
     emit: (msg: Record<string, unknown>) => {
       handlers.forEach((cb) => cb(msg as unknown as ServerMessage));
@@ -151,6 +156,14 @@ describe("OnlineGame: таймаут экрана синхронизации", (
 
     expect(el.textContent).toContain("Синхронизация с сервером");
     expect(el.querySelector(".spinner")).not.toBeNull();
+  });
+
+  it("при монтировании экран запрашивает состояние (иначе снимок терялся)", () => {
+    requested = 0;
+    mount();
+    // Экран партии открывается уже после стартового state_snapshot —
+    // без дозапроса state остался бы null до первого хода.
+    expect(requested).toBe(1);
   });
 
   it("если снимок пришёл раньше — ошибка не показывается", () => {
