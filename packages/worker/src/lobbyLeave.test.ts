@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultArmy } from "./defaultArmies";
 import type { RoomReadyMsg } from "./protocol";
-import { connect, sleep, type MockClient } from "./testHelpers";
+import { connect } from "./testHelpers";
 
 /**
  * Лобби до начала партии: выход соперника и таймаут ожидания.
@@ -108,61 +108,4 @@ describe("лобби: player_left до начала партии", () => {
     expect(disconn.color).toBe("white");
     expect(b.count("player_left")).toBe(0);
   }, 20000);
-});
-
-describe("лобби: room_timeout ожидания второго игрока", () => {
-  it("никто не зашёл → создатель получает room_timeout", async () => {
-    const creator = await connect();
-    creator.send({
-      type: "room_create",
-      army: defaultArmy("white"),
-      timeControl: { baseSec: 600, incSec: 0 },
-      limit: 24,
-    });
-    await creator.next("room_ready");
-
-    /*
-     * ARMY_PHASE_MS в тестах = 5000 мс — это же значение используется как
-     * дедлайн ожидания, поэтому ждём чуть больше. В проде это 60 секунд.
-     */
-    const timeout = await creator.next("room_timeout", ARMY_MS + 4000);
-    expect(timeout.reason).toBe("waiting");
-  }, 25000);
-
-  it("второй игрок успел зайти → room_timeout не приходит", async () => {
-    const creator = await connect();
-    creator.send({
-      type: "room_create",
-      army: defaultArmy("white"),
-      timeControl: { baseSec: 600, incSec: 0 },
-      limit: 24,
-    });
-    const ready = await creator.next("room_ready");
-
-    const guest = await connect();
-    guest.send({ type: "room_join", code: ready.code, army: defaultArmy("black") });
-    await guest.next("room_ready");
-
-    // Ждём дольше дедлайна — комната не должна закрыться по таймауту.
-    await sleep(ARMY_MS + 1500);
-    expect(creator.count("room_timeout")).toBe(0);
-    expect(guest.closed).toBe(false);
-  }, 25000);
-
-  it("после room_timeout комната закрыта для новых входов", async () => {
-    const creator = await connect();
-    creator.send({
-      type: "room_create",
-      army: defaultArmy("white"),
-      timeControl: { baseSec: 600, incSec: 0 },
-      limit: 24,
-    });
-    const ready = await creator.next("room_ready");
-    await creator.next("room_timeout", ARMY_MS + 4000);
-
-    const late = await connect();
-    late.send({ type: "room_join", code: ready.code, army: defaultArmy("black") });
-    const failure = await late.next("error", 4000);
-    expect(["ROOM_NOT_FOUND", "ROOM_OVER"]).toContain(failure.code);
-  }, 25000);
 });

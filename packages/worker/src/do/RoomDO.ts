@@ -241,15 +241,6 @@ export class RoomDO extends DurableObject<Env> {
       playerId: opts.creator.playerId ?? null,
       ratingView: opts.creator.ratingView ?? null,
     });
-    /*
-     * Дедлайн ожидания второго игрока.
-     *
-     * Без него брошенная комната висела вечно: создатель оставался на
-     * «Ожидаем второго игрока», а через 60 с у него же ломался сокет и
-     * начиналось бесконечное «Соединение с сервером» на протухшей сессии.
-     * Ждём столько же, сколько длится фаза армий (по умолчанию 60 с).
-     */
-    room.waitDeadline = now + this.cfg.armyPhaseMs;
     this.room = room;
     await this.ctx.storage.delete("closedAt");
 
@@ -321,13 +312,23 @@ export class RoomDO extends DurableObject<Env> {
       ratingView: opts.ratingView ?? null,
     });
 
-    const messages: string[] = [
-      JSON.stringify(roomReadyMsg(room, slot, this.cfg.armyPhaseMs)),
-    ];
-
+    /*
+     * ПОРЯДОК КРИТИЧЕН: сначала переносим комнату в фазу армий, и только
+     * потом формируем `room_ready`.
+     *
+     * Раньше `roomReadyMsg()` вызывался первым и фиксировал `phase: room.phase`
+     * в момент, когда комната ещё была в "waiting". Вошедший по коду получал
+     * room_ready с phase="waiting" и навсегда оставался на экране «Ожидаем
+     * второго игрока», хотя создатель уже видел выбор армии. `startArmyPhase`
+     * заодно рассылает `room_update` с phase="army" — его получает создатель.
+     */
     if (room.phase === "waiting") {
       room.startArmyPhase(now);
     }
+
+    const messages: string[] = [
+      JSON.stringify(roomReadyMsg(room, slot, this.cfg.armyPhaseMs)),
+    ];
 
     if (opts.army) {
       const res = room.submitArmy(slot, opts.army, opts.armyLimit, now);

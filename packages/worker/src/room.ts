@@ -123,8 +123,6 @@ export interface SerializedRoom {
   botMoveAt: number | null;
   roomTtlAt: number | null;
   botSeqCounter: number;
-  /** Дедлайн ожидания второго игрока (создатель ждёт в пустой комнате). */
-  waitDeadline?: number | null;
 }
 
 export class Room {
@@ -146,15 +144,6 @@ export class Room {
   searchPenaltyColor: Color | null = null;
 
   armyDeadline: number | null = null;
-  /**
-   * Дедлайн ожидания второго игрока.
-   *
-   * Пока в комнате один человек, он видит «Ожидаем второго игрока». Без
-   * дедлайна это ожидание бесконечное: если никто не зашёл, комната висела
-   * вечно, а создатель потом получал «Соединение с сервером» на истёкшей
-   * сессии. `null` — ждать больше не надо (второй игрок зашёл).
-   */
-  waitDeadline: number | null = null;
   /**
    * Последняя отправленная «осталось секунд» по каждому цвету.
    *
@@ -200,8 +189,6 @@ export class Room {
       ratingView: opts.ratingView ?? null,
     };
     this.slots[color] = slot;
-    // Второй игрок появился — ждать больше некого.
-    if (this.slots.white && this.slots.black) this.waitDeadline = null;
     return slot;
   }
 
@@ -270,7 +257,6 @@ export class Room {
   startArmyPhase(now: number): void {
     if (this.phase !== "waiting") return;
     this.phase = "army";
-    this.waitDeadline = null;
     this.armyDeadline = now + this.cfg.armyPhaseMs;
     this.transport.broadcastRoom(this.id, {
       type: "room_update",
@@ -740,22 +726,6 @@ export class Room {
       return;
     }
 
-    /*
-     * Ожидание второго игрока истекло: в комнате так и один человек.
-     * Уведомляем создателя и закрываем комнату — иначе он навсегда остаётся
-     * на экране «Ожидаем второго игрока».
-     */
-    if (this.phase === "waiting" && this.waitDeadline !== null && now >= this.waitDeadline) {
-      this.waitDeadline = null;
-      for (const color of ["white", "black"] as const) {
-        if (this.slots[color]?.connected) {
-          this.transport.sendToSlot(this.id, color, { type: "room_timeout", reason: "waiting" });
-        }
-      }
-      this.closeRoom();
-      return;
-    }
-
     // Отсчёт таймера отключения: раз в секунду оставшемуся игроку.
     this.tickDisconnectTimers(now);
 
@@ -855,9 +825,6 @@ export class Room {
           candidates.push(now + 1000);
         }
       }
-    }
-    if (this.phase === "waiting" && this.waitDeadline !== null) {
-      candidates.push(this.waitDeadline);
     }
     if (this.phase === "army" && this.armyDeadline !== null) {
       candidates.push(this.armyDeadline);
@@ -1010,7 +977,6 @@ export class Room {
 
   private clearTimers(): void {
     this.armyDeadline = null;
-    this.waitDeadline = null;
     this.botMoveAt = null;
     this.roomTtlAt = null;
     for (const slot of [this.slots.white, this.slots.black]) {
@@ -1050,7 +1016,6 @@ export class Room {
       botMoveAt: this.botMoveAt,
       roomTtlAt: this.roomTtlAt,
       botSeqCounter: this.botSeqCounter,
-      waitDeadline: this.waitDeadline,
     };
   }
 
@@ -1081,7 +1046,6 @@ export class Room {
     room.lastClockSync = data.lastClockSync;
     room.botMoveAt = data.botMoveAt;
     room.roomTtlAt = data.roomTtlAt;
-    room.waitDeadline = data.waitDeadline ?? null;
     room.botSeqCounter = data.botSeqCounter;
     return room;
   }

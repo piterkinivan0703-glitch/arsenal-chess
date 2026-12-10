@@ -24,6 +24,9 @@ import { hapticForGame } from "./native";
  *   серверный dedupe по seq.
  */
 
+/** Сколько ждём первый снимок состояния, прежде чем показать ошибку. */
+const SYNC_TIMEOUT_MS = 12_000;
+
 interface Props {
   client: ArsenalClient;
   meta: OnlineGameMeta;
@@ -55,6 +58,16 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const [move, setMove] = useState<Move | null>(null);
   const [casts, setCasts] = useState<Cast[]>([]);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
+  /**
+   * Экран «Синхронизация с сервером…» не должен висеть вечно.
+   *
+   * `false` — ждём первый снимок, `true` — время вышло, показываем ошибку с
+   * «Повторить» и «В меню». Раньше при потере комнаты (или любом сбое, после
+   * которого `state_snapshot` не приходил) спиннер крутился бесконечно.
+   */
+  const [syncFailed, setSyncFailed] = useState(false);
+  /** Ручная попытка синхронизации: перезапускает таймаут и переподключение. */
+  const [retryKey, setRetryKey] = useState(0);
   /**
    * Таймер отключения соперника.
    *
@@ -188,6 +201,22 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
+  /*
+   * Таймаут синхронизации: 12 с на первый снимок. Даёт запас на холодный
+   * старт Durable Object + D1, но не оставляет игрока на вечном спиннере.
+   */
+  useEffect(() => {
+    if (state || ended) {
+      setSyncFailed(false);
+      return;
+    }
+    setSyncFailed(false);
+    const id = window.setTimeout(() => setSyncFailed(true), SYNC_TIMEOUT_MS);
+    return () => window.clearTimeout(id);
+    // Перезапускаем отсчёт при каждой новой попытке (retry увеличивает счётчик).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, ended, retryKey]);
+
   // ——— Локальный тик часов между clock_sync ———
 
   const [now, setNow] = useState(Date.now());
@@ -284,8 +313,39 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           <span className={`conn-dot ${status === "open" ? "green" : status === "closed" ? "red" : "yellow"}`} />
         </div>
         <section className="lobby-wait">
-          <span className="spinner big" aria-hidden="true" />
-          <p>{t("online.sync")}</p>
+          {/*
+            Спиннер ограничен таймаутом: по истечении показываем понятную
+            ошибку и два выхода. Раньше экран «Синхронизация с сервером…»
+            висел вечно, если снимок не приходил (комната закрыта, сбой
+            сервера, потерянный кадр).
+          */}
+          {syncFailed ? (
+            <>
+              <div className="eyebrow">{t("online.syncFailedEyebrow")}</div>
+              <h2>{t("online.syncFailedTitle")}</h2>
+              <p>{t("online.syncFailedBody")}</p>
+              <div className="sync-actions">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setSyncFailed(false);
+                    setRetryKey((n) => n + 1);
+                    client.connect();
+                  }}
+                >
+                  {t("online.retry")}
+                </button>
+                <button className="cancel-turn" onClick={onExit}>
+                  {t("online.toMenu")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="spinner big" aria-hidden="true" />
+              <p>{t("online.sync")}</p>
+            </>
+          )}
         </section>
       </main>
     );
