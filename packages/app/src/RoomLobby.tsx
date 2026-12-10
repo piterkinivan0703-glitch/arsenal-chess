@@ -198,13 +198,6 @@ export function lobbyArmyFromPreset(
 const weightOf = (type: string): number =>
   defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0;
 
-/**
- * Сколько ждём второго игрока. Совпадает с серверным дедлайном
- * (`ARMY_PHASE_MS`, по умолчанию 60 с): сервер присылает `room_timeout`,
- * а этот отсчёт нужен, чтобы игрок видел оставшееся время даже без сети.
- */
-const WAIT_TIMEOUT_MS = 60_000;
-
 export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, onToast, selectedPresetId = null, weightLimit }: Props) {
   const { t } = useI18n();
   const [codexOpen, setCodexOpen] = useState(false);
@@ -222,14 +215,6 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   const [armyError, setArmyError] = useState<string | null>(null);
   const [armySubmitted, setArmySubmitted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
-  /**
-   * Отсчёт ожидания второго игрока (те же 60 с, что и дедлайн на сервере).
-   * `null` — ожидание неактивно. По нулю показываем «Время ожидания истекло»
-   * и кнопку выхода: сервер к этому моменту уже закрыл комнату и прислал
-   * `room_timeout`, но полагаться только на сеть нельзя.
-   */
-  const [waitLeft, setWaitLeft] = useState<number | null>(null);
-  const waitDeadlineRef = useRef<number | null>(null);
   const [queueSeconds, setQueueSeconds] = useState(0);
   const [queueTc, setQueueTc] = useState<TimeControlView>(LOBBY_TIME_CONTROLS[1]!);
   const [revealed, setRevealed] = useState<{ white: ArmyUnit[]; black: ArmyUnit[] } | null>(null);
@@ -389,13 +374,6 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           onExit();
           break;
         }
-        case "room_timeout": {
-          // Никто не зашёл за отведённое время — комната закрыта сервером.
-          clearOnlineSession();
-          toastRef.current(t("game.waitTimeout"));
-          onExit();
-          break;
-        }
         case "error": {
           toastRef.current(`${msg.message}`);
           if (viewRef.current === "army") setArmyError(msg.message);
@@ -415,24 +393,6 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   }, [client]);
 
   // ——— Таймеры: отсчёт армии и очереди ———
-
-  // Ожидание второго игрока: локальный отсчёт с тем же сроком, что на сервере.
-  useEffect(() => {
-    if (view !== "waiting") {
-      waitDeadlineRef.current = null;
-      setWaitLeft(null);
-      return;
-    }
-    if (waitDeadlineRef.current === null) waitDeadlineRef.current = Date.now() + WAIT_TIMEOUT_MS;
-    const tick = () => {
-      const deadline = waitDeadlineRef.current;
-      if (deadline === null) return;
-      setWaitLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
-    };
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-  }, [view]);
 
   useEffect(() => {
     if (view !== "army") return;
@@ -750,23 +710,6 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           <p className="lobby-note">
             Отправьте код или ссылку другу. Ожидаем второго игрока…
           </p>
-          {waitLeft !== null && (
-            <div className="wait-timer" role="timer" aria-live="polite">
-              {waitLeft > 0 ? (
-                <>
-                  <span className="wait-seconds">{waitLeft}</span>
-                  <small>сек до закрытия комнаты</small>
-                </>
-              ) : (
-                <>
-                  <strong>Время ожидания истекло</strong>
-                  <button className="primary" onClick={onExit}>
-                    Выйти в меню
-                  </button>
-                </>
-              )}
-            </div>
-          )}
         </section>
       </main>
     );

@@ -124,32 +124,28 @@ describe("RoomLobby: соперник покинул лобби", () => {
     expect(readOnlineSession()).toBeNull();
   });
 
-  it("room_timeout → toast «Время ожидания истекло» + возврат в меню", () => {
+  it("room_update phase=army переводит экран waiting → army", () => {
     const fake = fakeClient();
-    const toast = vi.fn();
-    writeOnlineSession({ roomId: "room-1", code: "123456", token: "tok", color: "white" });
-
-    const { onExit } = mountLobby(fake, { onToast: toast });
+    const onOnlineGame = vi.fn();
+    mountLobby(fake, { onOnlineGame });
     act(() => fake.emit(roomReady()));
 
-    act(() => fake.emit({ type: "room_timeout", reason: "waiting" }));
+    // Пока второй игрок не зашёл — экран ожидания с кодом комнаты.
+    expect(document.body.textContent).toContain("123456");
 
-    expect(toast).toHaveBeenCalledWith("Время ожидания истекло");
-    expect(onExit).toHaveBeenCalled();
-    expect(readOnlineSession()).toBeNull();
-  });
+    act(() =>
+      fake.emit({
+        type: "room_update",
+        phase: "army",
+        players: {
+          white: { name: "Алиса", color: "white", connected: true, bot: false, lastSeq: 0 },
+          black: { name: "Боб", color: "black", connected: true, bot: false, lastSeq: 0 },
+        },
+      }),
+    );
 
-  it("экран ожидания показывает обратный отсчёт", () => {
-    const fake = fakeClient();
-    const { host: el } = mountLobby(fake);
-    act(() => fake.emit(roomReady()));
-
-    // Отсчёт стартует сразу и виден игроку.
-    const timer = el.querySelector('[role="timer"]');
-    expect(timer).not.toBeNull();
-    const seconds = Number(timer!.querySelector(".wait-seconds")?.textContent);
-    expect(seconds).toBeGreaterThan(0);
-    expect(seconds).toBeLessThanOrEqual(60);
+    // Появилась палитра армии (экран выбора), а не бесконечное ожидание.
+    expect(document.querySelector(".builder-layout")).not.toBeNull();
   });
 
   it("кнопка «Выйти» на экране ожидания вызывает onExit", () => {
