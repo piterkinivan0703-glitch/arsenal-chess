@@ -112,12 +112,16 @@ export type ServerMessage =
       clock: { white: number; black: number };
       pending: Record<Color, Cast[]>;
       players: PlayersView;
+      /** Аддитивно: счётчики за партию (взятия/касты/полуходы). */
+      stats?: GameStats;
     }
   | { type: "clock_sync"; white: number; black: number }
   | {
       type: "game_over";
       reason: string;
       winner: Color | null;
+      /** Аддитивно: итоговые счётчики за партию. */
+      stats?: GameStats;
       ratingDelta?: number;
       rating?: RatingDeltaView;
       ratings?: Partial<Record<Color, RatingDeltaView>>;
@@ -208,6 +212,18 @@ export type ServerMessage =
       lastDailyBonus: string | null;
     }
   | { type: "account_deleted"; playerId: string };
+
+/**
+ * Счётчики за партию от сервера (аддитивное поле snapshot/game_over).
+ *
+ * `halfmoves` — всего полуходов на двоих, `captures`/`casts` — за партию.
+ * В офлайне клиент продолжает считать их локально.
+ */
+export interface GameStats {
+  halfmoves: number;
+  captures: number;
+  casts: number;
+}
 
 export type ConnStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 

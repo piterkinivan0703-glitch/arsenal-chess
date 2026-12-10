@@ -184,6 +184,22 @@ export interface ArmyRevealMsg {
   catalogVersion: string;
 }
 
+/**
+ * Счётчики за партию (аддитивное поле снимка и game_over).
+ *
+ * Клиент раньше показывал в модалке конца игры захардкоженные нули для
+ * взятий и кастов, а «полуходов» — без пояснения. Теперь сервер ведёт
+ * счётчики сам и отдаёт их готовыми.
+ */
+export interface GameStats {
+  /** Полуходов всего (ход белых + ход чёрных = 2). */
+  halfmoves: number;
+  /** Взятий за партию (обе стороны). */
+  captures: number;
+  /** Активированных способностей за партию (обе стороны). */
+  casts: number;
+}
+
 export interface SnapshotMsg {
   type: "state_snapshot";
   roomId: string;
@@ -194,6 +210,8 @@ export interface SnapshotMsg {
   clock: { white: number; black: number };
   pending: Record<Color, Cast[]>;
   players: PlayersView;
+  /** Аддитивно: счётчики за партию. */
+  stats?: GameStats;
 }
 
 export interface ClockSyncMsg {
@@ -217,6 +235,8 @@ export interface GameOverMsg {
   rating?: RatingDeltaView;
   ratings?: Partial<Record<Color, RatingDeltaView>>;
   searchPenaltyMs?: number;
+  /** Аддитивно: итоговые счётчики за партию. */
+  stats?: GameStats;
 }
 
 export interface ErrorMsg {

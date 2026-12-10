@@ -123,6 +123,9 @@ export interface SerializedRoom {
   botMoveAt: number | null;
   roomTtlAt: number | null;
   botSeqCounter: number;
+  /** Счётчики за партию (аддитивно для старых снапшотов). */
+  captures?: number;
+  casts?: number;
 }
 
 export class Room {
@@ -156,6 +159,15 @@ export class Room {
   botMoveAt: number | null = null;
   roomTtlAt: number | null = null;
   private botSeqCounter = 0;
+  /**
+   * Счётчики за партию: взятий и активированных способностей.
+   *
+   * Полуходов отдельно не держим — это `state.totalHalfmoves` от движка.
+   * Раньше клиент брал взятия/касты из локального офлайн-счётчика, и в
+   * онлайне в модалке конца игры всегда были нули.
+   */
+  captures = 0;
+  casts = 0;
 
   ratingLookup: ((playerId: string) => RatingViewData | undefined) | null = null;
 
@@ -265,21 +277,35 @@ export class Room {
     });
   }
 
-  submitArmy(slot: RoomSlot, army: ArmyUnit[], limit: number | undefined, now: number): StepResult {
+  /**
+   * Приём армии от игрока.
+   *
+   * Лимит веса — свойство КОМНАТЫ, а не игрока: он выбран один раз при
+   * создании и одинаков для обеих сторон. Раньше здесь стояло
+   * `this.limit = ...(limit от клиента)`, поэтому второй игрок мог прислать
+   * армию под свой локальный лимит (36 в комнате на 24), перезаписать лимит
+   * комнаты и пройти валидацию. Теперь любой присланный клиентом лимит
+   * игнорируется, а армия проверяется строго по `this.limit`.
+   */
+  submitArmy(slot: RoomSlot, army: ArmyUnit[], _clientLimit: number | undefined, now: number): StepResult {
     if (this.phase === "over") return err("GAME_OVER", "Партия уже завершена.");
     if (this.phase === "playing" || this.phase === "reveal") {
       return err("ARMY_PHASE_OVER", "Выбор армий уже пройден.");
     }
     if (slot.bot) return err("NOT_HUMAN", "Бот не отправляет армию.");
-    if (typeof limit === "number") {
-      this.limit = Math.min(50, Math.max(16, Math.trunc(limit)));
-    }
-    const errors = validateArmy(army, slot.color, this.limit, defaultCatalog);
+    const roomLimit = this.limit;
+    const errors = validateArmy(army, slot.color, roomLimit, defaultCatalog);
     if (errors.length > 0) {
-      return err(
-        errors[0]?.code ?? "INVALID_ARMY",
-        errors.map((e) => e.message).join(" "),
-      );
+      /*
+       * Перевес — самая частая причина отказа, и сообщение должно называть
+       * лимит КОМНАТЫ: игрок не выбирает его в фазе армии и по тексту сразу
+       * понимает, под какой вес пересобирать состав.
+       */
+      const overWeight = errors.some((e) => e.code === "WEIGHT_EXCEEDED");
+      const message = overWeight
+        ? `Лимит веса комнаты: ${roomLimit}. Ваша армия тяжелее — уменьшите состав.`
+        : errors.map((e) => e.message).join(" ");
+      return err(errors[0]?.code ?? "INVALID_ARMY", message);
     }
     slot.army = army;
     if (this.phase === "army" && this.armiesReady()) {
@@ -457,6 +483,13 @@ export class Room {
       return { ok: false, code: result.error.code, message: result.error.message };
     }
     this.state = result.state;
+    /*
+     * Счётчики за партию: считаем по фактически применённым событиям, а не
+     * по намерению клиента. Каст, который не прошёл проверку движка, сюда
+     * не попадает.
+     */
+    this.captures += result.events.filter((e) => e.type === "capture").length;
+    this.casts += turn.casts.length;
     slot.pendingCasts = [];
     slot.lastSeq = Math.max(slot.lastSeq, seq);
     this.replay.push(turn);
@@ -648,6 +681,7 @@ export class Room {
       clock: view,
       pending: this.pendingView(),
       players: this.playersView(),
+      stats: this.stats(),
     });
   }
 
@@ -736,6 +770,9 @@ export class Room {
     this.searchPenaltyColor = null;
     this.roomTtlAt = null;
     this.lastGameOver = null;
+    // Реванш — новая партия: счётчики начинаются с нуля.
+    this.captures = 0;
+    this.casts = 0;
     this.beginGame(now);
   }
 
@@ -875,6 +912,15 @@ export class Room {
     });
   }
 
+  /** Итоговые счётчики за партию (полуходы — из состояния движка). */
+  stats(): { halfmoves: number; captures: number; casts: number } {
+    return {
+      halfmoves: this.state?.totalHalfmoves ?? 0,
+      captures: this.captures,
+      casts: this.casts,
+    };
+  }
+
   private broadcastSnapshot(events: GameEvent[]): void {
     const view = this.clock?.view() ?? { white: 0, black: 0 };
     const msg: SnapshotMsg = {
@@ -887,6 +933,7 @@ export class Room {
       clock: view,
       pending: this.pendingView(),
       players: this.playersView(),
+      stats: this.stats(),
     };
     this.transport.broadcastRoom(this.id, msg);
   }
@@ -915,6 +962,7 @@ export class Room {
               type: "game_over",
               reason,
               winner,
+              stats: this.stats(),
               rating: outcome[color].update,
               ratingDelta: outcome[color].update.delta,
               ratings: {
@@ -925,7 +973,7 @@ export class Room {
                 ? { searchPenaltyMs: this.searchPenaltyMs }
                 : {}),
             }
-          : { type: "game_over", reason, winner };
+          : { type: "game_over", reason, winner, stats: this.stats() };
         this.transport.sendToSlot(this.id, color, message);
       }
 
@@ -1040,6 +1088,8 @@ export class Room {
       botMoveAt: this.botMoveAt,
       roomTtlAt: this.roomTtlAt,
       botSeqCounter: this.botSeqCounter,
+      captures: this.captures,
+      casts: this.casts,
     };
   }
 
@@ -1071,6 +1121,8 @@ export class Room {
     room.botMoveAt = data.botMoveAt;
     room.roomTtlAt = data.roomTtlAt;
     room.botSeqCounter = data.botSeqCounter;
+    room.captures = data.captures ?? 0;
+    room.casts = data.casts ?? 0;
     return room;
   }
 }
