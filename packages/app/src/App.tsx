@@ -6,8 +6,8 @@ import type { BotLevel, BotMove } from '@arsenal/bot';
 import Builder from './Builder';
 import Game from './Game';
 import Menu from './Menu';
-import OnlineGame from './OnlineGame';
-import RoomLobby from './RoomLobby';
+import OnlineGame, { closeOnlineSession } from './OnlineGame';
+import RoomLobby, { leaveLobby } from './RoomLobby';
 import type { OnlineGameMeta } from './RoomLobby';
 import RatedLobby from './RatedLobby';
 // Тяжёлые экраны грузятся по требованию: доска и партия остаются в основном бандле.
@@ -31,6 +31,7 @@ import {
   hasNickname,
   clearAccountData,
   readNickname,
+  clearOnlineSession,
   readOnlineSession,
   writeNickname,
 } from './storage';
@@ -559,6 +560,15 @@ export default function App() {
   const client = useMemo(() => {
     const saved = readOnlineSession();
     const instance = new ArsenalClient();
+    /*
+     * Сессия протухла: комната закрылась или TTL истёк, пока вкладка была
+     * закрыта. Клиент сообщает об этом при reconnect — стираем сессию, чтобы
+     * следующая попытка создать комнату не упёрлась в «Вы уже находитесь в
+     * комнате» (SessionDO держал `binding` на несуществующую комнату).
+     */
+    instance.onSessionInvalid = () => {
+      clearOnlineSession();
+    };
     if (saved) {
       instance.setSession({ roomId: saved.roomId, token: saved.token, color: saved.color, code: saved.code });
       instance.connect();
@@ -1011,7 +1021,16 @@ export default function App() {
           weightLimit={s.modeWeightLimit ?? DEFAULT_WEIGHT_LIMIT}
           initialCode={deepLinkCode}
           onExit={() => {
-            client.close();
+            /*
+             * Корень бага «Вы уже находитесь в комнате»: сессия оставалась в
+             * localStorage после выхода. При следующем входе клиент находил её,
+             * слал `reconnect` несуществующей комнаты, а SessionDO видел живой
+             * `binding` и отвечал ALREADY_IN_ROOM — создать новую комнату
+             * становилось невозможно.
+             *
+             * `leaveLobby` закрывает соединение И чистит `arsenal.onlineSession`.
+             */
+            leaveLobby(client);
             dispatch({ type: 'screen', value: 'menu' });
           }}
           onOnlineGame={(meta) => dispatch({ type: 'onlineStart', meta })}
@@ -1025,7 +1044,7 @@ export default function App() {
           meta={s.online}
           onExit={() => {
             dispatch({ type: 'exit' });
-            clientRef.current.close();
+            closeOnlineSession(clientRef.current);
           }}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
           cosmetics={gameCosmetics(cosmetics)}

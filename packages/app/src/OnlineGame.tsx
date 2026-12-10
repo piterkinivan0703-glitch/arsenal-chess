@@ -55,6 +55,14 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const [move, setMove] = useState<Move | null>(null);
   const [casts, setCasts] = useState<Cast[]>([]);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
+  /**
+   * Таймер отключения соперника.
+   *
+   * `secondsLeft === null` означает «соперник отключился, но сервер ещё не
+   * прислал отсчёт» — оверлей показывается сразу по `player_disconnected`
+   * (graceSec из сообщения), а точные секунды приходят тиками.
+   */
+  const [disconnectTimer, setDisconnectTimer] = useState<{ secondsLeft: number } | null>(null);
   const [rematchAsked, setRematchAsked] = useState(false);
   /** Награда золотом начисляется один раз на партию. */
   const rewardedRef = useRef(false);
@@ -94,6 +102,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
         }
         case "reconnected": {
+          setDisconnectTimer(null);
           if (msg.state) {
             setState(msg.state);
             setEvents(msg.events);
@@ -116,6 +125,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
         }
         case "game_over": {
+          setDisconnectTimer(null);
           setEnded({ reason: msg.reason, winner: msg.winner });
           hapticForGame([], true, msg.winner === myColor);
           if (!rewardedRef.current) {
@@ -131,6 +141,27 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
               searchPenaltyMs: msg.searchPenaltyMs,
             });
           }
+          break;
+        }
+        case "player_disconnected": {
+          /*
+           * Соперник потерял связь (закрыл вкладку/сеть). Показываем обратный
+           * отсчёт грейс-периода: если он не вернётся, сервер засчитает ему
+           * техническое поражение и пришлёт `game_over` с reason=disconnect.
+           *
+           * Это срабатывает ТОЛЬКО на обрыв связи — «думающий» игрок
+           * соединения не теряет, поэтому таймер не запускается.
+           */
+          if (msg.color !== myColor) setDisconnectTimer({ secondsLeft: msg.graceSec });
+          break;
+        }
+        case "disconnect_timer_tick": {
+          if (msg.color !== myColor) setDisconnectTimer({ secondsLeft: msg.secondsLeft });
+          break;
+        }
+        case "player_reconnected": {
+          // Соперник вернулся — отсчёт отменён, партия продолжается.
+          if (msg.color !== myColor) setDisconnectTimer(null);
           break;
         }
         case "draw_offer": {
@@ -205,6 +236,12 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
       connection: status === "open" ? "green" : status === "closed" ? "red" : "yellow",
       opponentName: opponent?.name ?? t("online.waiting"),
       opponentConnected: opponent?.connected ?? false,
+      /*
+       * Таймер живёт на локальном состоянии, а не на `opponent.connected`:
+       * снимки состояния приходят с задержкой, и оверлей должен появляться
+       * сразу по `player_disconnected`, не дожидаясь следующего snapshot.
+       */
+      disconnectSec: disconnectTimer ? disconnectTimer.secondsLeft : null,
       drawIncoming,
       drawOutgoing,
       onDrawOffer: () => {

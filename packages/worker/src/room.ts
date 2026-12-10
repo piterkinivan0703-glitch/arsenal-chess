@@ -144,6 +144,14 @@ export class Room {
   searchPenaltyColor: Color | null = null;
 
   armyDeadline: number | null = null;
+  /**
+   * Последняя отправленная «осталось секунд» по каждому цвету.
+   *
+   * Таймер отключения живёт на `graceDeadline` слота (персистится, переживает
+   * hibernation). Это поле — только дедупликация: тик раз в секунду, чтобы
+   * не спамить `disconnect_timer_tick` на каждом alarm.
+   */
+  disconnectTickSent: { white: number | null; black: number | null } = { white: null, black: null };
   lastClockSync = 0;
   botMoveAt: number | null = null;
   roomTtlAt: number | null = null;
@@ -678,6 +686,10 @@ export class Room {
       this.closeRoom();
       return;
     }
+
+    // Отсчёт таймера отключения: раз в секунду оставшемуся игроку.
+    this.tickDisconnectTimers(now);
+
     for (const color of ["white", "black"] as const) {
       const slot = this.slots[color];
       if (slot && !slot.connected && slot.graceDeadline !== null && now >= slot.graceDeadline) {
@@ -713,6 +725,54 @@ export class Room {
     }
   }
 
+  /**
+   * Секунды до истечения грейса отключившегося игрока.
+   *
+   * `null` — никто не отключён (или партия не идёт). Используется и для
+   * сообщений, и для `nextAlarmAt`, чтобы alarm просыпался каждую секунду и
+   * отсчёт шёл ровно, а не только на финальном дедлайне.
+   */
+  disconnectTimerView(
+    now: number,
+  ): { color: Color; playerId: string; secondsLeft: number } | null {
+    if (this.phase !== "playing" || this.state?.status !== "ongoing") return null;
+    for (const color of ["white", "black"] as const) {
+      const slot = this.slots[color];
+      if (slot && !slot.bot && !slot.connected && slot.graceDeadline !== null) {
+        const secondsLeft = Math.max(0, Math.ceil((slot.graceDeadline - now) / 1000));
+        return { color, playerId: slot.playerId ?? color, secondsLeft };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Рассылает `disconnect_timer_tick` оставшемуся игроку раз в секунду.
+   *
+   * Сам дедлайн и техпоражение обрабатывает существующая grace-логика ниже:
+   * таймер — это отображение уже существующей механики, а не её дубль.
+   */
+  private tickDisconnectTimers(now: number): void {
+    const view = this.disconnectTimerView(now);
+    for (const color of ["white", "black"] as const) {
+      if (!view || view.color !== color) {
+        this.disconnectTickSent[color] = null;
+        continue;
+      }
+      if (this.disconnectTickSent[color] === view.secondsLeft) continue;
+      this.disconnectTickSent[color] = view.secondsLeft;
+      const other = opponent(color);
+      const otherSlot = this.slots[other];
+      if (otherSlot && otherSlot.connected && !otherSlot.bot) {
+        this.transport.sendToSlot(this.id, other, {
+          type: "disconnect_timer_tick",
+          color,
+          secondsLeft: view.secondsLeft,
+        });
+      }
+    }
+  }
+
   /** Ближайший момент времени, когда DO должен проснуться (для ctx.storage.setAlarm). */
   nextAlarmAt(now: number): number | null {
     if (this.closed) return null;
@@ -721,6 +781,10 @@ export class Room {
     for (const slot of [this.slots.white, this.slots.black]) {
       if (slot && !slot.connected && slot.graceDeadline !== null) {
         candidates.push(slot.graceDeadline);
+        // Тик раз в секунду: иначе оставшийся игрок не увидит отсчёт.
+        if (this.phase === "playing" && this.state?.status === "ongoing") {
+          candidates.push(now + 1000);
+        }
       }
     }
     if (this.phase === "army" && this.armyDeadline !== null) {

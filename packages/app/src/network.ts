@@ -155,6 +155,8 @@ export type ServerMessage =
   | { type: "pong"; t: number }
   | { type: "player_disconnected"; color: Color; graceSec: number }
   | { type: "player_reconnected"; color: Color }
+  /** Отсчёт до техпоражения соперника: 60 → 0 секунд. */
+  | { type: "disconnect_timer_tick"; color: Color; secondsLeft: number }
   | { type: "draw_offer"; color: Color }
   | { type: "draw_declined"; color: Color }
   | { type: "rematch_offer"; color: Color }
@@ -217,6 +219,9 @@ export type ConnStatus = "idle" | "connecting" | "open" | "reconnecting" | "clos
  * - `unreachable`  — URL не резолвится / TLS / DNS / воркер не задеплоен.
  */
 export type ConnFailure = "offline" | "rejected" | "unreachable";
+
+/** Коды ошибок, означающие, что сохранённая сессия больше не действительна. */
+const ROOM_GONE_CODES = new Set(["ROOM_NOT_FOUND", "BAD_TOKEN", "INVALID_TOKEN"]);
 
 export interface OnlineSession {
   roomId: string;
@@ -292,6 +297,12 @@ export class ArsenalClient {
   private retryAttempt = 0;
   private retryTimer = 0;
   // ——— heartbeat: пинг каждые 15 с, тишина 30 с = разрыв ———
+  /**
+   * Хук «сессия протухла»: UI очищает localStorage и сбрасывает экран лобби.
+   * Вызывается при ROOM_NOT_FOUND / BAD_TOKEN / INVALID_TOKEN от сервера.
+   */
+  onSessionInvalid: ((code: string) => void) | null = null;
+
   private heartbeatTimer = 0;
   private watchdogTimer = 0;
   /** Задержка последней успешной отправки (сырой pong). */
@@ -380,6 +391,15 @@ export class ArsenalClient {
           token: this.session?.token ?? "",
           color: msg.color,
         };
+      } else if (msg.type === "error" && ROOM_GONE_CODES.has(msg.code)) {
+        /*
+         * Комната исчезла (закрыта/истёк TTL) или токен недействителен.
+         * Хранить такую сессию нельзя: со старым `binding` в SessionDO любая
+         * попытка создать новую комнату упиралась в ALREADY_IN_ROOM.
+         * Чистим сессию сразу, до того как UI покажет ошибку.
+         */
+        this.session = null;
+        this.onSessionInvalid?.(msg.code);
       }
       for (const handler of this.handlers) handler(msg);
     };

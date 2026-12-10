@@ -413,10 +413,39 @@ export class SessionDO extends DurableObject<Env> {
     return [...m1, ...m2];
   }
 
+  /**
+   * Жива ли комната, к которой привязана сессия.
+   *
+   * Если DO комнаты уже закрыт (игрок вышел, TTL истёк, комната распалась),
+   * привязка — мусор. Держать её нельзя: любая попытка создать новую комнату
+   * упиралась бы в ALREADY_IN_ROOM, и игрок навсегда застревал.
+   */
+  private async bindingIsAlive(): Promise<boolean> {
+    if (!this.binding) return false;
+    try {
+      const stub = this.env.ROOM_DO.get(this.env.ROOM_DO.idFromName(this.binding.roomId));
+      // Комната доступна для новой игры → прежняя закрыта → привязка мертва.
+      return !(await stub.isAvailable());
+    } catch {
+      // DO комнаты недоступен — считаем привязку мёртвой, чистим.
+      return false;
+    }
+  }
+
+  /** Сбрасывает привязку, если комната больше не существует. */
+  private async releaseStaleBinding(): Promise<void> {
+    if (!this.binding) return;
+    if (await this.bindingIsAlive()) return;
+    console.log(`[SessionDO] stale binding released ${this.sessionId()}`);
+    await this.setBinding(null);
+  }
+
   private async handleRoomCreate(
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: "room_create" }>,
   ): Promise<void> {
+    // Мёртвую привязку отпускаем сами, а не показываем «вы уже в комнате».
+    await this.releaseStaleBinding();
     if (this.binding) {
       this.sendError(ws, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
       return;
@@ -457,6 +486,7 @@ export class SessionDO extends DurableObject<Env> {
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: "room_join" }>,
   ): Promise<void> {
+    await this.releaseStaleBinding();
     if (this.binding) {
       this.sendError(ws, "ALREADY_IN_ROOM", "Вы уже находитесь в комнате.");
       return;
@@ -484,7 +514,13 @@ export class SessionDO extends DurableObject<Env> {
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: "reconnect" }>,
   ): Promise<void> {
-    if (this.binding) {
+    /*
+     * Реконнект в ту же комнату, к которой уже привязаны, — штатный сценарий
+     * (перезагрузка вкладки). Мешает только привязка к ДРУГОЙ комнате, а
+     * мёртвую привязку надо просто отпустить, иначе игрок застревает.
+     */
+    await this.releaseStaleBinding();
+    if (this.binding && this.binding.roomId !== msg.roomId) {
       this.sendError(ws, "ALREADY_IN_ROOM", "Соединение уже привязано к комнате.");
       return;
     }

@@ -323,6 +323,17 @@ export type ServerMessage =
   | { type: "pong"; t: number }
   | { type: "player_disconnected"; color: Color; graceSec: number }
   | { type: "player_reconnected"; color: Color }
+  /**
+   * Отсчёт до технического поражения отключившегося игрока.
+   *
+   * Таймер — отображение уже существующей серверной механики грейс-периода
+   * (`RECONNECT_GRACE_MS`, по умолчанию 60 с), а не новая логика поражения:
+   * истечение срока закрывает партию существующим `finish("disconnect")`.
+   *
+   * `color` — кто отключился (получатель всегда его соперник),
+   * `secondsLeft` — сколько осталось до техпоражения, 0 — истекает.
+   */
+  | { type: "disconnect_timer_tick"; color: Color; secondsLeft: number }
   | { type: "draw_offer"; color: Color }
   | { type: "draw_declined"; color: Color }
   | { type: "rematch_offer"; color: Color }
