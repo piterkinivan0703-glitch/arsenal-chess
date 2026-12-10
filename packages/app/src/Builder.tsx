@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { defaultCatalog } from '@arsenal/catalog';
 import { validateArmy } from '@arsenal/rules-engine';
 import type { Armies, ArmyUnit, Color } from '@arsenal/rules-engine';
-import { colorName, def, defs, descriptions, makePreset, mirror, presetNames, squares } from './data';
+import { colorName, def, defs, descriptions, makePreset, mirror, presetNames } from './data';
+import { boardSquaresFor, fileLabelsFor, isDarkSquare, rankLabelsFor } from './boardOrientation';
 import Glyph from './Glyph';
 import CodexDialog from './CodexDialog';
 import BookIcon from './CodexIcon';
@@ -121,7 +122,14 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
  }
  const [codexOpen,setCodexOpen]=useState(false);
  const [undo,setUndo]=useState<{side:Color;units:ArmyUnit[]}|null>(null); const [picked,setPicked]=useState<string|null>(null); const [source,setSource]=useState<string|null>(null); const [filter,setFilter]=useState('all'); const [weightFilter,setWeightFilter]=useState('all');
- const units=armies[side]; const presetPieces=armyToPieces(units); const errors=validateArmy(units,side,modeLimit,defaultCatalog); const allErrors=[...validateArmy(armies.white,'white',modeLimit,defaultCatalog),...validateArmy(armies.black,'black',modeLimit,defaultCatalog)];
+ const units=armies[side];
+ /*
+  * Ориентация: за кого строим — у того зона внизу. Порядок рендера зависит
+  * от стороны, ключи клеток (a1…h8) не меняются, поэтому валидация,
+  * подсветка зоны и drag&drop остаются корректными.
+  */
+ const boardSquares=boardSquaresFor(side); const rankLabels=rankLabelsFor(side); const fileLabels=fileLabelsFor(side);
+ const presetPieces=armyToPieces(units); const errors=validateArmy(units,side,modeLimit,defaultCatalog); const allErrors=[...validateArmy(armies.white,'white',modeLimit,defaultCatalog),...validateArmy(armies.black,'black',modeLimit,defaultCatalog)];
  const weight=units.reduce((n,u)=>n+(def(u.type)?.weight??0),0);
  // Перевес — только относительно выбранного лимита режима (modeLimit).
  const overLimit=weight>modeLimit;
@@ -136,7 +144,7 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
  function randomArmy(){const options=presetNames;const p=options[Math.floor(Math.random()*options.length)]!; const base=makePreset(p,side); const shuffled=base.map(u=>u.square).sort(()=>Math.random()-.5);setArmy(side,base.map((u,i)=>({...u,square:shuffled[i]!})));}
  return <main className="builder page"><div className="intro"><div><div className="eyebrow"><span className="tiny-diamond">◆</span> ПОДГОТОВКА К СРАЖЕНИЮ <span className="slash">/</span> 01</div><h1>Соберите <em>армию.</em></h1><p>Две стороны. Бесконечное множество стратегий.<br/>Расставьте фигуры и приготовьтесь к бою.</p></div><div className="intro-mark">✳</div></div>
  <div className="builder-layout"><section className="workspace"><div className="section-top"><div><div className="eyebrow muted">ВАША РАССТАНОВКА <span className="slash">/</span> 01</div><h2>Поле построения</h2></div><div className="side-switch">{lockSide?<><button className={side==='white'?'active amber':''} disabled><i/> Янтарь</button><button className={side==='black'?'active cyan':''} disabled><i/> Циан</button></>:<><button className={side==='white'?'active amber':''} onClick={()=>{setSide('white');setPicked(null);setSource(null)}}><i/> Янтарь</button><button className={side==='black'?'active cyan':''} onClick={()=>{setSide('black');setPicked(null);setSource(null)}}><i/> Циан</button></>}</div></div>
- <div className="board-wrap"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div><div className="board builder-board" data-tutorial-target="builder-board" data-tutorial="builder-board">{squares.map((sq,i)=>{const unit=units.find(u=>u.square===sq);const zone=side==='white'?+sq[1]!<=2:+sq[1]!>=7;return <button aria-label={`${sq}${unit?' '+def(unit.type)?.name:''}`} key={sq} data-square={sq} data-tutorial-target={`square-${sq}`} className={`square ${(Math.floor(i/8)+i%8)%2?'dark':'light'} ${zone?'zone':'outside'} ${source===sq?'selected':''}`} onClick={()=>place(sq)} onDragOver={e=>{if(zone)e.preventDefault()}} onDrop={e=>{e.preventDefault();const raw=e.dataTransfer.getData('text/plain');if(raw){const [type,from]=raw.split('|');place(sq,type,from||null)}}}>{unit&&<span draggable data-tutorial-target={`piece-${sq}`} data-tutorial-target-piece={unit.type} onDragStart={e=>e.dataTransfer.setData('text/plain',`${unit.type}|${sq}`)}><Glyph type={unit.type} color={side} detail="board"/></span>}{zone&&!unit&&<span className="place-plus">+</span>}</button>})}</div><div className="file-labels">{'abcdefgh'.split('').map(c=><span key={c}>{c}</span>)}</div></div>
+ <div className="board-wrap"><div className="rank-labels">{rankLabels.map(n=><span key={n}>{n}</span>)}</div><div className="board builder-board" data-tutorial-target="builder-board" data-tutorial="builder-board">{boardSquares.map((sq,i)=>{const unit=units.find(u=>u.square===sq);const zone=side==='white'?+sq[1]!<=2:+sq[1]!>=7;return <button aria-label={`${sq}${unit?' '+def(unit.type)?.name:''}`} key={sq} data-square={sq} data-tutorial-target={`square-${sq}`} className={`square ${isDarkSquare(i)?'dark':'light'} ${zone?'zone':'outside'} ${source===sq?'selected':''}`} onClick={()=>place(sq)} onDragOver={e=>{if(zone)e.preventDefault()}} onDrop={e=>{e.preventDefault();const raw=e.dataTransfer.getData('text/plain');if(raw){const [type,from]=raw.split('|');place(sq,type,from||null)}}}>{unit&&<span draggable data-tutorial-target={`piece-${sq}`} data-tutorial-target-piece={unit.type} onDragStart={e=>e.dataTransfer.setData('text/plain',`${unit.type}|${sq}`)}><Glyph type={unit.type} color={side} detail="board"/></span>}{zone&&!unit&&<span className="place-plus">+</span>}</button>})}</div><div className="file-labels">{fileLabels.map(c=><span key={c}>{c}</span>)}</div></div>
  <p className="board-hint"><span>✥</span> Выберите фигуру и клетку или перетащите её на поле</p>
  {(onSavePreset||onCreatePreset||activePreset||showLimitPanel)&&<div className="builder-preset-bar" data-testid="builder-preset-bar">
   <div className="builder-preset-info">
