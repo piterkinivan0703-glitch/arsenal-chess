@@ -35,6 +35,7 @@ import {
   leagueProgress,
 } from "@arsenal/rating";
 import type { League } from "@arsenal/rating";
+import type { Color } from "@arsenal/rules-engine";
 import SeasonBanner from "./SeasonBanner";
 import CodexDialog from "./CodexDialog";
 import CodexIcon from "./CodexIcon";
@@ -127,6 +128,17 @@ type Props = {
   season: SeasonBannerData | null;
   /** Баланс «золота» для плашки в меню. */
   gold: number;
+  /**
+   * Живая онлайн-партия (игрок вышел в меню, но грейс ещё идёт).
+   * Показываем баннер «У вас идёт партия» с возвратом.
+   */
+  liveGame?: { code: string; color: Color } | null;
+  /** Вернуться в живую партию. */
+  onResumeGame?: () => void;
+  /** Покинуть партию окончательно (без сдачи). */
+  onAbandonGame?: () => void;
+  /** Идёт возврат: блокируем повторный клик. */
+  resuming?: boolean;
 };
 
 /** Полоса прогресса до следующей лиги (или калибровки). */
@@ -195,6 +207,10 @@ export default function Menu({
   rating,
   season,
   gold,
+  liveGame = null,
+  onResumeGame,
+  onAbandonGame,
+  resuming = false,
 }: Props) {
   const { t, lang } = useI18n();
   const [picking, setPicking] = useState(false);
@@ -232,6 +248,38 @@ export default function Menu({
 
   return (
     <main className="main-menu page">
+      {/*
+        Живая партия: игрок вышел в меню, но сервер держит 60-секундный грейс.
+        Раньше вернуться было нечем — сессия стиралась, а экран не знал о партии.
+      */}
+      {liveGame && (
+        <section className="resume-banner" data-testid="resume-banner" role="status">
+          <span className={`conn-dot ${liveGame.color === "white" ? "green" : "yellow"}`} />
+          <div className="resume-copy">
+            <strong>{t("online.liveGameTitle")}</strong>
+            <span className="resume-room">
+              {t("online.liveGameRoom", { code: liveGame.code })}
+            </span>
+            <small>{t("online.liveGameHint")}</small>
+          </div>
+          <button
+            className="primary"
+            data-testid="resume-game"
+            disabled={resuming}
+            onClick={onResumeGame}
+          >
+            {resuming ? t("online.resuming") : t("online.resumeGame")} <span>↗</span>
+          </button>
+          <button
+            className="text-button"
+            data-testid="abandon-game"
+            disabled={resuming}
+            onClick={onAbandonGame}
+          >
+            {t("online.abandonGame")}
+          </button>
+        </section>
+      )}
       <section className="menu-hero">
         <div className="eyebrow">{t("menu.eyebrow")}</div>
         <h1>

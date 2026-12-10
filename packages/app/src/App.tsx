@@ -6,7 +6,7 @@ import type { BotLevel, BotMove } from '@arsenal/bot';
 import Builder from './Builder';
 import Game from './Game';
 import Menu from './Menu';
-import OnlineGame, { closeOnlineSession } from './OnlineGame';
+import OnlineGame from './OnlineGame';
 import RoomLobby, { leaveLobby } from './RoomLobby';
 import type { OnlineGameMeta } from './RoomLobby';
 import RatedLobby from './RatedLobby';
@@ -35,8 +35,10 @@ import {
   readOnlineSession,
   writeNickname,
 } from './storage';
+import type { OnlineSessionData } from './storage';
 import type { ProfileMsgLike } from './Profile';
-import type { LeaderboardEntryView } from './network';
+import type { LeaderboardEntryView, ServerMessage } from './network';
+import { ROOM_GONE_CODES } from './network';
 import type { SeasonBannerData } from './SeasonBanner';
 import type { League } from '@arsenal/rating';
 import {
@@ -468,7 +470,12 @@ export function appReducer(s: State, a: Action): State {
         ...s,
         screen: s.mode === 'bot' || s.mode === 'online' ? 'menu' : 'builder',
         game: null,
-        online: s.mode === 'online' ? null : s.online,
+        /*
+         * Мета онлайн-партии СОХРАНЯЕТСЯ: «Выйти» — это отключение с
+         * 60-секундным грейсом, а не сдача. Пока сессия жива, в меню висит
+         * баннер «У вас идёт партия» с возвратом. Стирает мету только явный
+         * разрыв (кнопка «Покинуть») или game_over/ошибка комнаты.
+         */
         ...freshGameFields,
       };
     case 'select':
@@ -576,6 +583,15 @@ export default function App() {
     return instance;
   }, []);
   const clientRef = useRef(client);
+  /**
+   * Живая сессия партии: пока она есть, в меню висит баннер «У вас идёт
+   * партия» с кнопкой «Вернуться». Ставим из localStorage при старте (после
+   * перезагрузки/выхода в меню) и снимаем после успешного возврата, явного
+   * «Покинуть» или когда сервер сообщил, что партия закончилась.
+   */
+  const [liveSession, setLiveSession] = useState<OnlineSessionData | null>(() => readOnlineSession());
+  /** Флаг «ждём ответ сервера на возврат» — блокирует повторные клики. */
+  const [resuming, setResuming] = useState(false);
   /** Этап 5: стабильный рейтинговый id (localStorage), ник и сводка. */
   const playerIdRef = useRef<string>('');
   if (!playerIdRef.current) playerIdRef.current = ensurePlayerId();
@@ -591,6 +607,120 @@ export default function App() {
     saveCosmeticAccount(next);
     setCosmetics(next);
     if (client.getStatus() === 'open') client.syncCosmetics(next);
+  };
+
+  /**
+   * Глобальный слушатель возврата в партию.
+   *
+   * Раньше `reconnected` обрабатывали только внутренние экраны (Od, лобби):
+   * при старте приложения и при возврате из меню сокет поднимался, сервер
+   * присылал снимок, но слушать его было некому — экран оставался меню, и
+   * вернуться в живую партию было нельзя.
+   */
+  useEffect(() => {
+    const off = client.onMessage((msg: ServerMessage) => {
+      if (msg.type === 'reconnected') {
+        /*
+         * Партия, из которой игрок вышел, успела закончиться (например,
+         * истёк 60-секундный грейс) — возвращаться некуда.
+         */
+        if (msg.gameOver || msg.phase === 'over' || !msg.state) {
+          clearOnlineSession();
+          setLiveSession(null);
+          setResuming(false);
+          if (msg.gameOver) {
+            const lost = msg.gameOver.winner !== null && msg.gameOver.winner !== msg.color;
+            dispatch({
+              type: 'toast',
+              value: lost
+                ? t('online.disconnectLoss')
+                : t('online.gameUnavailable'),
+            });
+          }
+          return;
+        }
+        /*
+         * Партия жива и идёт: поднимаем экран Od с восстановленным снимком.
+         * Мета собирается из самого reconnected — сервер знает всё, что нужно.
+         */
+        if (msg.phase === 'playing') {
+          clearOnlineSession();
+          setLiveSession(null);
+          setResuming(false);
+          dispatch({
+            type: 'onlineStart',
+            meta: {
+              roomId: msg.roomId,
+              code: msg.code,
+              token: client.getSession()?.token ?? readOnlineSession()?.token ?? '',
+              color: msg.color,
+              players: msg.players,
+              timeControl: msg.timeControl,
+              limit: msg.limit,
+              mode: 'casual',
+            },
+          });
+        }
+        return;
+      }
+      // Дедлайн грейса истёк, пока игрок был в меню: сервер закрыл комнату.
+      if (msg.type === 'error' && ROOM_GONE_CODES.has(msg.code)) {
+        clearOnlineSession();
+        setLiveSession(null);
+        setResuming(false);
+        dispatch({ type: 'toast', value: t('online.gameUnavailable') });
+      }
+    });
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+
+  /*
+   * Синхронизация баннера с хранилищем.
+   *
+   * Сессию пишет лобби (room_ready), а также сервер при реконнекте. Баннер
+   * должен появляться и исчезать сам, без перезагрузки: читаем storage при
+   * каждой смене экрана. Пока игрок на экране партии, баннер не нужен.
+   */
+  useEffect(() => {
+    if (s.screen === 'online' || s.screen === 'rated') {
+      setLiveSession(null);
+      return;
+    }
+    setLiveSession(readOnlineSession());
+  }, [s.screen]);
+
+  /** Кнопка «Вернуться» в баннере: поднять сокет и попросить состояние. */
+  const resumeGame = (): void => {
+    if (resuming) return;
+    setResuming(true);
+    const saved = readOnlineSession();
+    if (!saved) {
+      setLiveSession(null);
+      setResuming(false);
+      return;
+    }
+    /*
+     * Сессию НЕ чистим: сначала ждём ответ сервера. Если партия жива —
+     * придёт `reconnected` со снимком и экран партии откроется; если грейс
+     * истёк — `reconnected` с gameOver, и тогда сессию уберём (обработчик
+     * onMessage ниже). `requestState` — для случая, когда сокет уже открыт
+     * и reconnect-кадр не уйдёт повторно.
+     */
+    client.setSession({ roomId: saved.roomId, token: saved.token, color: saved.color, code: saved.code });
+    client.connect();
+    client.requestState();
+    // Страховка: если сервер промолчал, не держим кнопку вечно в «Подключаемся…».
+    window.setTimeout(() => setResuming(false), 10_000);
+  };
+
+  /** «Покинуть» в баннере: окончательно выйти, без сдачи и без грейса. */
+  const abandonGame = (): void => {
+    client.close();
+    clearOnlineSession();
+    setLiveSession(null);
+    setResuming(false);
+    dispatch({ type: 'toast', value: t('online.gameLeft') });
   };
 
   /**
@@ -996,6 +1126,10 @@ export default function App() {
             dispatch({ type: 'botLevelChosen', level, weightLimit });
           }}
           onOpenPresetsForMode={(weightLimit) => dispatch({ type: 'presetsForMode', value: weightLimit })}
+          liveGame={liveSession ? { code: liveSession.code, color: liveSession.color } : null}
+          onResumeGame={resumeGame}
+          onAbandonGame={abandonGame}
+          resuming={resuming}
           onHotseat={() => dispatch({ type: 'hotseatStart' })}
           onOnline={() => dispatch({ type: 'screen', value: 'online' })}
           onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
@@ -1042,9 +1176,14 @@ export default function App() {
         <OnlineGame
           client={client}
           meta={s.online}
+          /*
+           * «Выйти» из партии — отключение с грейсом, а не сдача и не разрыв
+           * сессии. Detach уже сделан внутри OnlineGame (client.detach()),
+           * поэтому здесь только возвращаемся в меню и оставляем сессию,
+           * чтобы баннер «Вернуться» появился.
+           */
           onExit={() => {
             dispatch({ type: 'exit' });
-            closeOnlineSession(clientRef.current);
           }}
           onToast={(message) => dispatch({ type: 'toast', value: message })}
           cosmetics={gameCosmetics(cosmetics)}

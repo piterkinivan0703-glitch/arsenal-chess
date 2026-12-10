@@ -1546,3 +1546,8 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .room-limit-pill{font-size:11px;letter-spacing:.06em;color:#c9a070;border:1px solid #4a4133;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .room-limit-pill strong{color:#f0c68b}
 .end-stat-hint{font-size:10px;color:#868984;letter-spacing:.04em;margin-left:4px}
+.resume-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 auto 18px;max-width:920px;padding:14px 18px;border:1px solid #4a4133;border-left:3px solid #e5ad55;border-radius:6px;background:#211d16}
+.resume-copy{display:flex;flex-direction:column;gap:2px;flex:1;min-width:180px}
+.resume-copy strong{font:500 15px Unbounded,sans-serif;color:#f0c68b}
+.resume-copy .resume-room{font-size:12px;color:#c9a070;letter-spacing:.06em}
+.resume-copy small{font-size:10px;color:#868984}

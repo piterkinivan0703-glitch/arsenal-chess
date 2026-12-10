@@ -239,7 +239,16 @@ export type ConnStatus = "idle" | "connecting" | "open" | "reconnecting" | "clos
 export type ConnFailure = "offline" | "rejected" | "unreachable";
 
 /** Коды ошибок, означающие, что сохранённая сессия больше не действительна. */
-const ROOM_GONE_CODES = new Set(["ROOM_NOT_FOUND", "BAD_TOKEN", "INVALID_TOKEN"]);
+/**
+ * Коды ошибок «комнаты больше нет»: закрыта, истёк TTL или токен протух.
+ * При возврате в партию из меню они означают: возвращаться некуда.
+ */
+export const ROOM_GONE_CODES: ReadonlySet<string> = new Set([
+  "ROOM_NOT_FOUND",
+  "BAD_TOKEN",
+  "INVALID_TOKEN",
+  "ROOM_CLOSED",
+]);
 
 export interface OnlineSession {
   roomId: string;
@@ -492,6 +501,33 @@ export class ArsenalClient {
     const ws = this.ws;
     this.ws = null;
     this.setStatus("closed");
+    try {
+      ws?.close();
+    } catch {
+      /* уже закрыт */
+    }
+  }
+
+  /**
+   * Отключиться, сохранив право вернуться в партию.
+   *
+   * В отличие от `close()` НЕ обнуляет `session` и НЕ удаляет сохранённую
+   * сессию из хранилища: сервер ставит 60-секундный грейс, и игрок может
+   * вернуться в ту же партию из главного меню (или после перезагрузки).
+   *
+   * Это и есть «Выйти» из онлайн-партии: закрыть вкладку/уйти в меню — не
+   * то же самое, что сдаться.
+   */
+  detach(): void {
+    this.closedIntentionally = true;
+    // session НЕ трогаем — по ней потом поднимем партию обратно.
+    window.clearTimeout(this.retryTimer);
+    this.stopHeartbeat();
+    const ws = this.ws;
+    this.ws = null;
+    // «idle», а не «closed»: соединения нет по нашей воле, но сессия жива —
+    // UI не должен рисовать «Не удалось подключиться».
+    this.setStatus("idle");
     try {
       ws?.close();
     } catch {
