@@ -241,6 +241,15 @@ export class RoomDO extends DurableObject<Env> {
       playerId: opts.creator.playerId ?? null,
       ratingView: opts.creator.ratingView ?? null,
     });
+    /*
+     * Дедлайн ожидания второго игрока.
+     *
+     * Без него брошенная комната висела вечно: создатель оставался на
+     * «Ожидаем второго игрока», а через 60 с у него же ломался сокет и
+     * начиналось бесконечное «Соединение с сервером» на протухшей сессии.
+     * Ждём столько же, сколько длится фаза армий (по умолчанию 60 с).
+     */
+    room.waitDeadline = now + this.cfg.armyPhaseMs;
     this.room = room;
     await this.ctx.storage.delete("closedAt");
 
@@ -607,6 +616,24 @@ export class RoomDO extends DurableObject<Env> {
     const slot = room.slots[color];
     if (!slot || slot.socketId !== sessionId) return;
 
+    /*
+     * До начала партии «сокет закрылся» — это выход из лобби, а не временный
+     * обрыв: реконнектиться некуда. Раньше здесь безоговорочно вызывался
+     * `room.disconnect()`, который лишь ставил грейс-дедлайн, и оставшийся
+     * игрок бесконечно видел «Ожидаем второго игрока».
+     *
+     * Это точка входа ВАЖНЕЕ `webSocketClose`: при игре через SessionDO
+     * (основной путь клиента) именно этот метод вызывается на закрытие
+     * сессии, поэтому логику выхода держим здесь.
+     */
+    if (room.phase !== "playing" && room.phase !== "reveal") {
+      console.log(`[RoomDO] player left before start ${room.id} color=${color}`);
+      room.leaveBeforeStart(slot, now);
+      await this.flushOutbox();
+      await this.persistAndSchedule(now);
+      return;
+    }
+
     room.disconnect(slot, now);
     await this.flushOutbox();
     await this.persistAndSchedule(now);
@@ -676,9 +703,34 @@ export class RoomDO extends DurableObject<Env> {
     for (const m of res.callerMessages) ws.send(m);
   }
 
-  override async webSocketClose(ws: WebSocket): Promise<void> {
+  override async webSocketClose(
+    ws: WebSocket,
+    code?: number,
+    reason?: string,
+  ): Promise<void> {
     const att = ws.deserializeAttachment() as { color?: Color; socketId?: string } | null;
     if (att?.color && att.socketId) {
+      const now = Date.now();
+      const room = this.room;
+      const slot = room && !room.closed ? room.slots[att.color] : null;
+
+      /*
+       * До начала партии закрытие сокета — это выход из лобби, а не
+       * временный обрыв: реконнектиться некуда. Раньше здесь безоговорочно
+       * вызывался `disconnectPlayer`, который лишь ставил грейс-дедлайн —
+       * и оставшийся игрок бесконечно видел «Ожидаем второго игрока»,
+       * потому что события `player_left` вообще не существовало.
+       */
+      if (room && slot && slot.socketId === att.socketId && room.phase !== "playing" && room.phase !== "reveal") {
+        console.log(`[RoomDO] player left before start ${room.id} color=${att.color}`);
+        room.leaveBeforeStart(slot, now);
+        await this.flushOutbox();
+        await this.persistAndSchedule(now);
+        return;
+      }
+      console.log(
+        `[RoomDO] socket closed ${this.room?.id ?? "?"} color=${att.color} code=${code ?? "?"} reason=${reason ?? ""}`,
+      );
       await this.disconnectPlayer(att.socketId, att.color);
     }
   }

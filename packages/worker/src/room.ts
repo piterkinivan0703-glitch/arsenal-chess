@@ -123,6 +123,8 @@ export interface SerializedRoom {
   botMoveAt: number | null;
   roomTtlAt: number | null;
   botSeqCounter: number;
+  /** Дедлайн ожидания второго игрока (создатель ждёт в пустой комнате). */
+  waitDeadline?: number | null;
 }
 
 export class Room {
@@ -144,6 +146,15 @@ export class Room {
   searchPenaltyColor: Color | null = null;
 
   armyDeadline: number | null = null;
+  /**
+   * Дедлайн ожидания второго игрока.
+   *
+   * Пока в комнате один человек, он видит «Ожидаем второго игрока». Без
+   * дедлайна это ожидание бесконечное: если никто не зашёл, комната висела
+   * вечно, а создатель потом получал «Соединение с сервером» на истёкшей
+   * сессии. `null` — ждать больше не надо (второй игрок зашёл).
+   */
+  waitDeadline: number | null = null;
   /**
    * Последняя отправленная «осталось секунд» по каждому цвету.
    *
@@ -189,6 +200,8 @@ export class Room {
       ratingView: opts.ratingView ?? null,
     };
     this.slots[color] = slot;
+    // Второй игрок появился — ждать больше некого.
+    if (this.slots.white && this.slots.black) this.waitDeadline = null;
     return slot;
   }
 
@@ -257,6 +270,7 @@ export class Room {
   startArmyPhase(now: number): void {
     if (this.phase !== "waiting") return;
     this.phase = "army";
+    this.waitDeadline = null;
     this.armyDeadline = now + this.cfg.armyPhaseMs;
     this.transport.broadcastRoom(this.id, {
       type: "room_update",
@@ -588,6 +602,45 @@ export class Room {
     }
   }
 
+  /**
+   * Игрок окончательно вышел из лобби до начала партии.
+   *
+   * В отличие от `disconnect()` (обрыв с грейс-периодом и возможным
+   * реконнектом), это осознанный выход: возвращаться некуда, поэтому
+   * оставшемуся сообщаем `player_left`, а комнату закрываем.
+   *
+   * @returns true, если комната закрыта (обработчик должен сохранить состояние).
+   */
+  leaveBeforeStart(slot: RoomSlot, now: number): boolean {
+    if (this.phase === "playing" || this.phase === "reveal") return false;
+    if (this.closed) return false;
+
+    const other = opponent(slot.color);
+    const otherSlot = this.slots[other];
+    const alone = !otherSlot;
+
+    slot.connected = false;
+    slot.graceDeadline = null;
+    slot.disconnectedAt = now;
+
+    if (otherSlot && otherSlot.connected && !otherSlot.bot) {
+      this.transport.sendToSlot(this.id, other, {
+        type: "player_left",
+        color: slot.color,
+        reason: "exit",
+      });
+    }
+
+    /*
+     * Закрываем комнату и когда игрок остался один, и когда соперник ещё
+     * в фазе армий: продолжать партию не с кем, а висеть брошенной комнате
+     * незачем (её TTL всё равно истечёт, но игрок уже ушёл).
+     */
+    this.closeRoom();
+    void alone;
+    return true;
+  }
+
   async reconnect(
     socketId: string,
     token: string,
@@ -683,6 +736,22 @@ export class Room {
   async tick(now: number): Promise<void> {
     if (this.closed) return;
     if (this.roomTtlAt !== null && now >= this.roomTtlAt) {
+      this.closeRoom();
+      return;
+    }
+
+    /*
+     * Ожидание второго игрока истекло: в комнате так и один человек.
+     * Уведомляем создателя и закрываем комнату — иначе он навсегда остаётся
+     * на экране «Ожидаем второго игрока».
+     */
+    if (this.phase === "waiting" && this.waitDeadline !== null && now >= this.waitDeadline) {
+      this.waitDeadline = null;
+      for (const color of ["white", "black"] as const) {
+        if (this.slots[color]?.connected) {
+          this.transport.sendToSlot(this.id, color, { type: "room_timeout", reason: "waiting" });
+        }
+      }
       this.closeRoom();
       return;
     }
@@ -786,6 +855,9 @@ export class Room {
           candidates.push(now + 1000);
         }
       }
+    }
+    if (this.phase === "waiting" && this.waitDeadline !== null) {
+      candidates.push(this.waitDeadline);
     }
     if (this.phase === "army" && this.armyDeadline !== null) {
       candidates.push(this.armyDeadline);
@@ -938,6 +1010,7 @@ export class Room {
 
   private clearTimers(): void {
     this.armyDeadline = null;
+    this.waitDeadline = null;
     this.botMoveAt = null;
     this.roomTtlAt = null;
     for (const slot of [this.slots.white, this.slots.black]) {
@@ -977,6 +1050,7 @@ export class Room {
       botMoveAt: this.botMoveAt,
       roomTtlAt: this.roomTtlAt,
       botSeqCounter: this.botSeqCounter,
+      waitDeadline: this.waitDeadline,
     };
   }
 
@@ -1007,6 +1081,7 @@ export class Room {
     room.lastClockSync = data.lastClockSync;
     room.botMoveAt = data.botMoveAt;
     room.roomTtlAt = data.roomTtlAt;
+    room.waitDeadline = data.waitDeadline ?? null;
     room.botSeqCounter = data.botSeqCounter;
     return room;
   }

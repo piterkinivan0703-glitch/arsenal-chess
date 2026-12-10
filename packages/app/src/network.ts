@@ -155,6 +155,10 @@ export type ServerMessage =
   | { type: "pong"; t: number }
   | { type: "player_disconnected"; color: Color; graceSec: number }
   | { type: "player_reconnected"; color: Color }
+  /** Соперник окончательно вышел из лобби до начала партии. */
+  | { type: "player_left"; color: Color; reason: "exit" }
+  /** Ожидание второго игрока истекло, комната закрыта. */
+  | { type: "room_timeout"; reason: "waiting" }
   /** Отсчёт до техпоражения соперника: 60 → 0 секунд. */
   | { type: "disconnect_timer_tick"; color: Color; secondsLeft: number }
   | { type: "draw_offer"; color: Color }
