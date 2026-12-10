@@ -136,6 +136,53 @@ describe("Menu: «Мои армии»", () => {
     expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
   });
 
+  /*
+   * Онлайн-режимы: армия выбирается в фазе армии лобби по лимиту комнаты,
+   * поэтому быстрый выбор колоды перед лобби — лишний шаг.
+   *
+   * Баг с прода: клик «Игра с друзьями» открывал модалку «Пресеты армий»
+   * ПЕРЕД лобби.
+   */
+  it("«Игра с друзьями» при 2+ пресетах идёт в лобби без модалки", () => {
+    const custom = createPreset("Вторая", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    const onOnline = vi.fn();
+    const el = mountMenu({ onOnline });
+
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-online"]')!.click());
+
+    // Сразу в лобби, модалки нет.
+    expect(onOnline).toHaveBeenCalledTimes(1);
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+    // Последний пресет всё равно запоминается — лобби возьмёт его как стартовую армию.
+    expect(window.localStorage.getItem("selectedPresetId")).toBe(STANDARD_PRESET_ID);
+  });
+
+  it("«Рейтинг» при 2+ пресетах идёт в rated без модалки", () => {
+    const custom = createPreset("Вторая", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    const onRated = vi.fn();
+    const el = mountMenu({ onRated });
+
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-rated"]')!.click());
+
+    expect(onRated).toHaveBeenCalledTimes(1);
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+  });
+
+  it("онлайн-вход запоминает уже выбранный пресет, а не сбрасывает на стандарт", () => {
+    const custom = createPreset("Моя", [{ id: "commander", position: "e1" }]);
+    savePresets([getStandardArmy(), custom]);
+    setSelectedPresetId(custom.id);
+    const onOnline = vi.fn();
+    const el = mountMenu({ onOnline, selectedPresetId: custom.id });
+
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-online"]')!.click());
+
+    expect(onOnline).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
+  });
+
   it("selectedPresetId из пропсов имеет приоритет над сохранённым", () => {
     setSelectedPresetId(STANDARD_PRESET_ID);
     const custom = createPreset("Проп", [{ id: "commander", position: "e1" }]);
@@ -149,12 +196,17 @@ describe("Menu: «Мои армии»", () => {
     expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
   });
 
-  it("onSelectPreset вызывается при выборе колоды", () => {
+  it("onSelectPreset вызывается при выборе колоды (hotseat)", () => {
+    /*
+     * Быстрый выбор колоды остался только у офлайн-режимов. Онлайн-вход
+     * модалку не показывает (армия выбирается в фазе армии лобби), поэтому
+     * сценарий проверяем на хотсите.
+     */
     const custom = createPreset("ПП", [{ id: "commander", position: "e1" }]);
     savePresets([getStandardArmy(), custom]);
     const onSelectPreset = vi.fn();
     const el = mountMenu({ onSelectPreset });
-    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-online"]')!.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
     act(() =>
       el
         .querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${custom.id}"]`)!

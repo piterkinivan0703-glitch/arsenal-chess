@@ -233,8 +233,12 @@ export default function Menu({
   };
 
   /**
-   * Старт режима: нет выбора → автоматически стандартная армия. Если армий
-   * несколько — быстрый выбор («Играть с последней» / «Сменить»).
+   * Старт локального режима: нет выбора → автоматически стандартная армия.
+   * Если армий несколько — быстрый выбор («Играть с последней» / «Сменить»).
+   *
+   * Только для офлайн-режимов (hotseat). В онлайн-режимах армия выбирается
+   * в фазе армии лобби по лимиту комнаты, поэтому модалка там не нужна —
+   * см. `enterMode`.
    */
   const startWithPreset = (presetId: string | null, run: () => void): void => {
     const current = presetId ?? ensureSelectedPreset().id;
@@ -243,6 +247,19 @@ export default function Menu({
       setQuickPick({ presetId: current, run });
       return;
     }
+    run();
+  };
+
+  /**
+   * Вход в ОНЛАЙН-режим («Игра с друзьями», «Рейтинг»).
+   *
+   * Запоминаем последний выбранный пресет (он же стартовая армия лобби), но
+   * НЕ показываем быстрый выбор колоды: в сети армия собирается в фазе армии
+   * с лимитом комнаты, и выбор до лобби — лишний шаг. Раньше клик открывал
+   * модалку «Пресеты армий» перед лобби.
+   */
+  const enterMode = (presetId: string | null, run: () => void): void => {
+    choosePreset(presetId ?? ensureSelectedPreset().id);
     run();
   };
 
@@ -338,7 +355,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" data-tutorial-target="menu-online" onClick={() => startWithPreset(selectedPresetId, onOnline)}>
+        <button className="menu-card" data-tutorial-target="menu-online" onClick={() => enterMode(selectedPresetId, onOnline)}>
           <span className="menu-icon" aria-hidden="true">
             ⚡
           </span>
@@ -351,7 +368,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card rated-card" data-tutorial-target="menu-rated" onClick={() => startWithPreset(selectedPresetId, onRated)}>
+        <button className="menu-card rated-card" data-tutorial-target="menu-rated" onClick={() => enterMode(selectedPresetId, onRated)}>
           <span className="menu-icon" aria-hidden="true">
             ✦
           </span>
