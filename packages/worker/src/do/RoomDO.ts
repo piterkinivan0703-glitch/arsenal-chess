@@ -540,6 +540,14 @@ export class RoomDO extends DurableObject<Env> {
         if (!res.ok) sendErr(res.code, res.message);
         return;
       }
+      case "state_request": {
+        /*
+         * Дозапрос состояния: экран партии монтируется уже после стартового
+         * `state_snapshot`, поэтому без него первый снимок терялся.
+         */
+        room.sendStateTo(slot);
+        return;
+      }
       case "resign": {
         const res = room.resign(slot, now);
         if (!res.ok) sendErr(res.code, res.message);

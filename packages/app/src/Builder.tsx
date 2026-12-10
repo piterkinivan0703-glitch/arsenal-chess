@@ -13,6 +13,7 @@ import {
   PRESET_NAME_MAX,
   armyToPieces,
   findPreset,
+  presetArmyForLimit,
   normalizeName,
   loadPresets,
   piecesToArmy,
@@ -64,6 +65,9 @@ export function addUnitToArmy(units:ArmyUnit[],figureId:string,side:Color,limit:
 
 export type BuilderPresetPieces = Array<{id:string;position:string}>;
 type Props={armies:Armies;limit:number;side:Color;setSide:(c:Color)=>void;setLimit:(n:number)=>void;setArmy:(c:Color,u:ArmyUnit[])=>void;start:()=>void;lockSide?:boolean;/** Только просмотр Кодекса (например, армия уже отправлена в лобби). */codexReadOnly?:boolean;/** Пресет-колода, которую нужно загрузить при открытии (по id). */presetId?:string;/** Сохранение текущего состава в пресет (кнопка «Сохранить в пресет»). */onSavePreset?:(pieces:BuilderPresetPieces,name?:string)=>void;/** Создание нового пресета из текущего состава («Сохранить как новый»). */onCreatePreset?:(pieces:BuilderPresetPieces,name:string)=>void;/** Колбэк после выбора «пустой» армии (новый пресет из экрана «Мои армии»). */emptyArmy?:boolean;/** Показывать панель лимита/сохранения, даже когда пресетов и колбэков нет. */showLimitPanel?:boolean};
+/** Вес фигуры по каталогу — для подгонки пресета под лимит режима. */
+const weightOf=(type:string):number=>def(type)?.weight??0;
+
 export default function Builder({armies,limit,side,setSide,setLimit,setArmy,start,lockSide=false,codexReadOnly=false,presetId,onSavePreset,onCreatePreset,emptyArmy=false,showLimitPanel=false}:Props){
  const {t,lang}=useI18n();
  // Пресеты-колоды: загрузка при открытии и сохранение состава.
@@ -79,10 +83,20 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[emptyArmy]);
  // presetId: подгружаем состав пресета один раз при открытии Builder.
+ //
+ // Позиции в пресете хранятся в АБСОЛЮТНЫХ координатах «как для белых»
+ // (ряды 1–2). За Циан (black) доска перевёрнута, стартовая зона — ряды 7–8,
+ // поэтому состав нужно зеркалить по вертикали. Раньше здесь стоял
+ // `piecesToArmy(preset.pieces)` без поворота: для Янтарь он совпадал с зоной,
+ // а для Циан фигуры падали на ряды 1–2 — вне зоны, и валидатор сыпал
+ // «фигура вне стартовой зоны».
  useEffect(()=>{
   if(!presetId)return;
   const preset=findPreset(presetId,loadPresets());
-  if(preset){setArmy(side,piecesToArmy(preset.pieces));setPicked(null);setSource(null);}
+  if(preset){
+   setArmy(side,presetArmyForLimit(preset,limit,side,weightOf));
+   setPicked(null);setSource(null);
+  }
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[presetId]);
  const standardPreset=activePreset?.isDefault===true;

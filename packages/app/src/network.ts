@@ -592,6 +592,18 @@ export class ArsenalClient {
     this.rawSend({ type: "rematch_request" });
   }
 
+  /**
+   * Запрашивает текущее состояние партии.
+   *
+   * Нужен экрану партии при монтировании: стартовый `state_snapshot` уходит
+   * в момент начала игры, а экран открывается позже (анимация раскрытия
+   * армий ~1.8 с), поэтому без запроса первый снимок теряется и игрок видит
+   * «Синхронизация с сервером…» до первого хода.
+   */
+  requestState(): void {
+    this.rawSend({ type: "state_request" });
+  }
+
   queueJoin(timeControl: TimeControlView, limit?: number): void {
     this.rawSend({ type: "queue_join", timeControl, ...(limit !== undefined ? { limit } : {}) });
   }

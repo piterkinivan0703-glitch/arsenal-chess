@@ -128,6 +128,62 @@ describe("Builder: пресеты армий", () => {
     expect(el.querySelector('[data-testid="builder-preset-bar"]')).not.toBeNull();
   });
 
+  /*
+   * Зеркальность пресета по стороне (баг с прода).
+   *
+   * Позиции в пресете хранятся в абсолютных координатах «как для белых»
+   * (ряды 1–2). За Циан доска перевёрнута, стартовая зона — ряды 7–8.
+   * Раньше Builder грузил пресет через piecesToArmy() без поворота, и за
+   * Циан все фигуры падали в ряды 1–2 — вне зоны, валидатор сыпал
+   * «фигура вне стартовой зоны».
+   */
+  it("пресет за black зеркалится в ряды 7–8", () => {
+    const preset = createPreset("Зеркало", [
+      { id: "commander", position: "e1" },
+      { id: "knight", position: "b1" },
+      { id: "pawn", position: "a2" },
+    ]);
+    savePresets([getStandardArmy(), preset]);
+    const h = makeHarness();
+    h.side = "black";
+    mountBuilder(h, { presetId: preset.id, onSavePreset: noop });
+
+    expect(h.armies.black).toHaveLength(3);
+    for (const unit of h.armies.black) {
+      expect(Number(unit.square[1])).toBeGreaterThanOrEqual(7);
+    }
+    // Ряды 1–2 не должны использоваться вообще.
+    expect(h.armies.black.some((unit) => Number(unit.square[1]) <= 2)).toBe(false);
+    // Файлы сохраняются — это вертикальное отражение, а не сдвиг.
+    expect(h.armies.black.map((unit) => unit.square[0]).sort()).toEqual(["a", "b", "e"]);
+  });
+
+  it("пресет за white остаётся в рядах 1–2", () => {
+    const preset = createPreset("ЗеркалоW", [
+      { id: "commander", position: "e1" },
+      { id: "pawn", position: "a2" },
+    ]);
+    savePresets([getStandardArmy(), preset]);
+    const h = makeHarness();
+    mountBuilder(h, { presetId: preset.id, onSavePreset: noop });
+
+    expect(h.armies.white).toHaveLength(2);
+    for (const unit of h.armies.white) {
+      expect(Number(unit.square[1])).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("стандартная армия за black целиком в зоне 7–8", () => {
+    const presets = loadPresets();
+    const h = makeHarness();
+    h.side = "black";
+    mountBuilder(h, { presetId: STANDARD_PRESET_ID, onSavePreset: noop });
+    expect(presets.length).toBeGreaterThan(0);
+
+    expect(h.armies.black.length).toBeGreaterThanOrEqual(10);
+    expect(h.armies.black.every((unit) => Number(unit.square[1]) >= 7)).toBe(true);
+  });
+
   it("показывает имя активного пресета и бейдж стандарта", () => {
     loadPresets();
     const el = mountBuilder(makeHarness(), { presetId: STANDARD_PRESET_ID, onSavePreset: noop });

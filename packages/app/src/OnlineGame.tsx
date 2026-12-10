@@ -194,6 +194,17 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
       }
     });
+    /*
+     * Дозапрос состояния сразу после подписки.
+     *
+     * Стартовый `state_snapshot` сервер шлёт в момент начала игры, а этот
+     * экран монтируется позже — после анимации раскрытия армий (1.8 с).
+     * Без запроса первый снимок терялся: `state` оставался null, и игрок
+     * навсегда видел «Синхронизация с сервером…» (симптом «оба не выбрали
+     * армию → партия не стартует», хотя сервер уже создал партию).
+     */
+    client.requestState();
+
     return () => {
       offStatus();
       offMsg();
@@ -331,6 +342,9 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
                     setSyncFailed(false);
                     setRetryKey((n) => n + 1);
                     client.connect();
+                    // Соединение могло быть уже открыто — просто connect()
+                    // ничего не пришлёт, поэтому явно просим состояние.
+                    client.requestState();
                   }}
                 >
                   {t("online.retry")}

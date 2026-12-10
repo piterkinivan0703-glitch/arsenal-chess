@@ -88,6 +88,18 @@ export interface ReconnectMsg {
   token: string;
 }
 
+/**
+ * Запрос текущего состояния партии.
+ *
+ * Нужен клиенту при входе на экран партии: `state_snapshot` рассылается
+ * в момент старта игры, но экран онлайн-партии монтируется позже (после
+ * анимации раскрытия армий, ~1.8 с). Без запроса первый снимок терялся и
+ * игрок навсегда оставался на экране «Синхронизация с сервером…».
+ */
+export interface StateRequestMsg {
+  type: "state_request";
+}
+
 export interface QueueJoinMsg {
   type: "queue_join";
   mode?: "casual";
@@ -128,6 +140,7 @@ export type ClientMessage =
   | { type: "draw_accept" }
   | { type: "draw_decline" }
   | ReconnectMsg
+  | StateRequestMsg
   | { type: "rematch_request" }
   | QueueJoinMsg
   | RatedQueueJoinMsg
@@ -567,6 +580,7 @@ export function parseClientMessage(input: unknown): ParseResult {
     case "draw_decline":
     case "rematch_request":
     case "queue_cancel":
+    case "state_request":
     case "ping":
       return { ok: true, msg: { type } };
     case "reconnect": {
