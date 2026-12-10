@@ -139,6 +139,25 @@ describe("RoomLobby: пресеты армий", () => {
     expect(builderNames).toContain("Моя колода");
   });
 
+  /*
+   * Глубокая ссылка /join/:code не меняется: лобби само входит по коду,
+   * а затем показывает фазу армии с «Сменить армию» и лимитом комнаты.
+   */
+  it("вход по коду (initialCode) открывает фазу армии с «Сменить армию»", () => {
+    const fake = fakeClient();
+    mountLobby(fake, { initialCode: "123456" });
+
+    // Авто-вход по deep link: клиент получил room_join с кодом.
+    const join = fake.sent.find((m) => m.kind === "join");
+    expect(join).toBeDefined();
+    expect(join?.code).toBe("123456");
+
+    act(() => fake.emit(roomReady({ limit: 36 })));
+    // Фаза армии: активный пресет, кнопка смены и лимит КОМНАТЫ.
+    expect(document.querySelector('[data-testid="lobby-change-army"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="lobby-preset-weight"]')?.textContent).toContain("36");
+  });
+
   it("подгоняет стандартную колоду под лимит 24 (вес ≤ 24)", () => {
     const army = lobbyArmyFromPreset(getStandardArmy(), "white", 24, (type: string) =>
       defaultCatalog.pieces.find((piece) => piece.type === type)?.weight ?? 0,
