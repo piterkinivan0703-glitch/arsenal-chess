@@ -110,6 +110,73 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+describe("OnlineGame: статистика в модалке конца игры", () => {
+  /** Завершает партию: снимок + game_over со статистикой от сервера. */
+  function finishGame(
+    fake: ReturnType<typeof fakeClient>,
+    stats: { halfmoves: number; captures: number; casts: number },
+  ): void {
+    act(() => {
+      fake.emit({
+        type: "state_snapshot",
+        roomId: "room-1",
+        seq: 1,
+        phase: "playing",
+        // Мат: модалку конца игры рисует Game по game.status.
+        state: {
+          ...createTestState(
+            [
+              { id: "w1", type: "commander", color: "white", square: "a1" },
+              { id: "b1", type: "commander", color: "black", square: "h8" },
+            ],
+            { turn: "white", mana: { white: 2, black: 2 } },
+          ),
+          status: "checkmate",
+          winner: "white",
+        },
+        events: [],
+        clock: { white: 600_000, black: 600_000 },
+        pending: { white: [], black: [] },
+        players: onlineMeta.players,
+        stats,
+      });
+      fake.emit({
+        type: "game_over",
+        reason: "checkmate",
+        winner: "white",
+        stats,
+      });
+    });
+  }
+
+  it("берёт взятия и касты из game_over, а не нули", () => {
+    const { fake, el } = mount();
+    finishGame(fake, { halfmoves: 20, captures: 3, casts: 2 });
+
+    // Раньше доска получала захардкоженные captures={0} castCount={0}.
+    const stats = [...el.querySelectorAll(".end-stat")].map((n) => n.textContent ?? "");
+    const capturesStat = stats.find((t) => t.includes("Взятий"));
+    const castsStat = stats.find((t) => t.includes("Кастов"));
+    expect(capturesStat).toBeDefined();
+    expect(capturesStat).toContain("3");
+    expect(castsStat).toBeDefined();
+    expect(castsStat).toContain("2");
+  });
+
+  it("полуходы подписаны как «всего на двоих»", () => {
+    const { fake, el } = mount();
+    finishGame(fake, { halfmoves: 20, captures: 0, casts: 0 });
+
+    const halfmovesStat = [...el.querySelectorAll(".end-stat")].find((n) =>
+      (n.textContent ?? "").includes("Полуходов"),
+    );
+    expect(halfmovesStat).toBeDefined();
+    expect(halfmovesStat!.textContent).toContain("20");
+    // Однозначность: без пояснения непонятно, общее это число или на игрока.
+    expect(halfmovesStat!.textContent).toContain("всего на двоих");
+  });
+});
+
 describe("OnlineGame: таймаут экрана синхронизации", () => {
   it("пока снимка нет — показывается спиннер «Синхронизация…»", () => {
     const { el } = mount();

@@ -5,7 +5,7 @@ import Game from "./Game";
 import type { OnlineView } from "./Game";
 import { ArsenalClient } from "./network";
 import { useI18n } from "./i18n";
-import type { ConnStatus, PlayersView, RatingDeltaView, ServerMessage } from "./network";
+import type { ConnStatus, GameStats, PlayersView, RatingDeltaView, ServerMessage } from "./network";
 import type { OnlineGameMeta } from "./RoomLobby";
 import { clearOnlineSession } from "./storage";
 import type { GameCosmetics, GameOutcome } from "@arsenal/cosmetics";
@@ -50,6 +50,14 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const [clock, setClock] = useState<{ white: number; black: number }>({ white: 0, black: 0 });
   const [clockAt, setClockAt] = useState<number>(Date.now());
   const [players, setPlayers] = useState<PlayersView>(meta.players);
+  /**
+   * Счётчики за партию от сервера (взятия/касты/полуходы).
+   *
+   * Раньше в Game уходили жёсткие нули, поэтому модалка конца игры всегда
+   * показывала «Взятий 0 · Кастов 0». Теперь берём значения из снимка или
+   * из game_over; до первого снимка — нули (это честно: партия не началась).
+   */
+  const [stats, setStats] = useState<GameStats>({ halfmoves: 0, captures: 0, casts: 0 });
   const [status, setStatus] = useState<ConnStatus>(client.getStatus());
   const [drawIncoming, setDrawIncoming] = useState(false);
   const [drawOutgoing, setDrawOutgoing] = useState(false);
@@ -106,6 +114,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           setClock(msg.clock);
           setClockAt(Date.now());
           setPlayers(msg.players);
+          if (msg.stats) setStats(msg.stats);
           hapticForGame(msg.events);
           // Снимок отвечает на действие — сбрасываем локальную сборку хода.
           setSelected(null);
@@ -139,6 +148,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         }
         case "game_over": {
           setDisconnectTimer(null);
+          // Финальные счётчики сервера — точнее последнего снимка.
+          if (msg.stats) setStats(msg.stats);
           setEnded({ reason: msg.reason, winner: msg.winner });
           hapticForGame([], true, msg.winner === myColor);
           if (!rewardedRef.current) {
@@ -368,15 +379,24 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   return (
     <>
       <Game
-        game={workingState ?? state}
+        /*
+         * Полуходы показываем из серверной статистики: она общая для обеих
+         * сторон и не зависит от того, насколько «свеж» локальный state в
+         * момент открытия модалки. Остальные поля состояния не трогаем.
+         */
+        game={
+          stats.halfmoves > state.totalHalfmoves
+            ? { ...(workingState ?? state), totalHalfmoves: stats.halfmoves }
+            : workingState ?? state
+        }
         pending={pending[myColor]}
         move={move}
         selected={selected}
         targeting={targeting}
         lastEvents={events}
         previous={previous}
-        captures={0}
-        castCount={0}
+        captures={stats.captures}
+        castCount={stats.casts}
         handoff={false}
         passEnabled={false}
         online={onlineView}

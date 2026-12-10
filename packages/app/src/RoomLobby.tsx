@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { validateArmy } from "@arsenal/rules-engine";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
 import Builder, { addUnitToArmy, getArmyPickStatus } from "./Builder";
 import CodexDialog from "./CodexDialog";
@@ -122,12 +123,15 @@ export function ArmyPhaseBar({
   status,
   connDot,
   secondsLeft,
+  roomLimit,
   onOpenCodex,
   t,
 }: {
   status: ConnStatus;
   connDot: string;
   secondsLeft: number;
+  /** Лимит веса комнаты — один на обе стороны, менять нельзя. */
+  roomLimit?: number;
   onOpenCodex: () => void;
   t: Translate;
 }) {
@@ -135,6 +139,11 @@ export function ArmyPhaseBar({
     <div className="army-phase-bar">
       <span className={`conn-dot ${connDot}`} title={`Связь: ${status}`} />
       <b>Выбор армии вслепую</b>
+      {roomLimit !== undefined && (
+        <span className="room-limit-pill" data-testid="army-room-limit">
+          {t("online.roomLimitLabel")}: <strong>{roomLimit}</strong>
+        </span>
+      )}
       <span className={secondsLeft <= 10 ? "army-timer danger" : "army-timer"}>
         {secondsLeft} с
       </span>
@@ -486,7 +495,13 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
     setArmyError(null);
     setArmySubmitted(true);
     writeLastArmy({ color: myColor, units: myArmy });
-    client.submitArmy(myArmy, limit);
+    /*
+     * Лимит не отправляем: он принадлежит комнате и выбран при создании.
+     * Раньше здесь уходил локальный `limit` игрока, и второй игрок в комнате
+     * на 24 мог прислать армию под 36 — сервер принимал её и перезаписывал
+     * лимит комнаты.
+     */
+    client.submitArmy(myArmy);
     setView("reveal-wait");
   }
 
@@ -518,6 +533,16 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
     }
     void copyLink();
   }
+
+  /*
+   * Ошибки армии по лимиту КОМНАТЫ. Кнопка «Отправить армию» должна быть
+   * недоступна при перевесе (25/24): раньше она оставалась активной, игрок
+   * отправлял заведомо невалидный состав и ждал ошибку от сервера.
+   */
+  const myArmyErrors = useMemo(
+    () => validateArmy(myArmy, myColor, limit, defaultCatalog),
+    [myArmy, myColor, limit],
+  );
 
   const builderArmies = useMemo((): { white: ArmyUnit[]; black: ArmyUnit[] } => {
     // Builder валидирует обе стороны; чужую сторону зеркалим, чтобы она была
@@ -721,6 +746,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           status={status}
           connDot={connDot}
           secondsLeft={secondsLeft}
+          roomLimit={limit}
           onOpenCodex={openCodex}
           t={t}
         />
@@ -747,6 +773,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           limit={limit}
           side={myColor}
           lockSide
+          lockLimit
           codexReadOnly={armySubmitted}
           presetId={activePresetId}
           setSide={() => {}}
@@ -760,8 +787,23 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           <button className="text-button" onClick={onExit}>
             ← Выйти из комнаты
           </button>
-          <button className="primary" onClick={submitArmy} disabled={armySubmitted}>
-            {armySubmitted ? "Армия отправлена…" : "Отправить армию"} <span>↗</span>
+          {/*
+            Кнопка недоступна, пока армия невалидна: перевес над лимитом
+            комнаты (25/24), нет командира, фигура вне зоны. Раньше она была
+            активна всегда и отправляла заведомо отвергаемый состав.
+          */}
+          <button
+            className="primary"
+            onClick={submitArmy}
+            disabled={armySubmitted || myArmyErrors.length > 0}
+            title={myArmyErrors[0]?.message}
+          >
+            {armySubmitted
+              ? "Армия отправлена…"
+              : myArmyErrors.length > 0
+                ? myArmyErrors[0]?.message
+                : "Отправить армию"}{" "}
+            <span>↗</span>
           </button>
         </div>
         {presetPickerOpen && (
@@ -772,7 +814,12 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             weightLimit={limit}
             locked={armySubmitted}
             lockedNote={t("army_presets.lockedAfterSubmit")}
-            recommendedWeightLimit={weightLimit}
+            /*
+             * Бейджи «подходит / перевес» и фильтр рекомендаций — по лимиту
+             * КОМНАТЫ. Раньше сюда шёл `weightLimit` из режима офлайн-меню,
+             * и игрок в комнате на 24 видел рекомендации под 36/50.
+             */
+            recommendedWeightLimit={limit}
             onPick={applyPreset}
             onClose={() => setPresetPickerOpen(false)}
           />
