@@ -176,19 +176,7 @@ const manaStep = createTestState(
   { mana: { white: 2, black: 0 } },
 );
 
-// Шаг 5 (бывший 6): свободные касты — способность и ход в одном ходу.
-const freeCastsStep = createTestState(
-  [
-    { type: "commander", color: "white", square: "a1" },
-    { type: "archer", color: "white", square: "d4" },
-    { type: "knight", color: "white", square: "g1" },
-    { type: "commander", color: "black", square: "h8" },
-    { type: "pawn", color: "black", square: "d6" },
-  ],
-  { mana: { white: 2, black: 0 } },
-);
-
-// Шаг 6 (бывший 7): армия весом 22 при лимите 24 — замена пехотинца на лучника (+2).
+// Шаг 5 (бывший 7): армия весом 22 / лимит 24 — замена пехотинца на лучника (+2).
 const builderArmy: ArmyUnit[] = [
   { type: "commander", square: "e1" },
   { type: "dragon", square: "d1" },
@@ -204,7 +192,7 @@ const initialPawns = builderArmy.filter((unit) => unit.type === "pawn").length;
 /** Первый пехотинец армии — его место занимает лучник (клетка задания). */
 const builderTargetSquare = builderArmy.find((unit) => unit.type === "pawn")?.square ?? null;
 
-// Шаг 7 (бывший 8): финал — заморозить защитника и поставить мат драконом.
+// Шаг 6 (бывший 8): финал — заморозить защитника и поставить мат драконом.
 const finalPuzzle = createTestState(
   [
     { type: "commander", color: "white", square: "f7" },
@@ -295,53 +283,60 @@ export const tutorialSteps: TutorialStep[] = [
   {
     id: 4,
     title: "Мана",
-    hint: "Скастуй выстрел лучника (2 маны): выбери лучника, затем способность и цель. После использования способность перезаряжается 2 хода — это кулдаун (КД).",
+    hint: "Скастуй выстрел лучника (2 маны) и походи им же в одном ходу: выбери лучника, способность и цель, затем клетку хода. После использования способность перезаряжается 2 хода — это кулдаун (КД).",
     target: "board",
     watches: ["mana", "selected-panel"],
     state: manaStep,
     phases: [
+      // 1) Выбор лучника: только d4 (пешки d6 в подсветке нет).
       { mode: "single", target: "piece-d4", trigger: "figure-selected" },
+      // 2) Способность «Выстрел»: spotlight на кнопке.
       { mode: "single", target: "cmd-ability", trigger: "ability-activated" },
+      // 3) Выбор цели способности: кольцо только на d6, диапазон рисует сама
+      //    доска. Клик по d6 — это КАСТ (addCast), а не ход, поэтому фаза
+      //    переключается триггером cast-applied, а не square-selected.
       {
         mode: "range+target",
         sourceSquare: "d4",
         markSquare: "d6",
         hint: "tutorial.rangeExplanation",
-        trigger: "square-selected",
+        trigger: "cast-applied",
       },
-      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+      // 4) Каст применён: снова выбираем лучника — он может походить в этом же
+      //    ходу (движок Xx разрешает move после каста: listMoves(d4) = c3/c5/e3/e5).
+      //    Цель фазы — доска (всегда в DOM), а лучник d4 обведён ярким кольцом:
+      //    piece-d4 как spotlight-цель пропадал на кадр, пока лучник не выбран.
+      { mode: "single", target: "board", markSquare: "d4", trigger: "figure-selected" },
+      // 5) Ходы лучника: точки только его клеток, d6 гаснет (пешки больше нет).
+      //    Spotlight — на доске: после подтверждения хода фигура уходит с d4
+      //    раньше, чем обучение переключает шаг, и piece-d4 мигал бы «нет цели».
+      {
+        mode: "all-moves",
+        pieceSquare: "d4",
+        target: "board",
+        hint: "tutorial.anyPlayableSquare",
+        trigger: "figure-selected",
+      },
+      // 6) Подтверждение хода.
+      { mode: "single", target: "cmd-confirm", trigger: "square-selected" },
     ],
+    /*
+     * Шаг засчитывается только КОМБО: каст выстрела (2 маны) и ход в одном
+     * ходу. Раньше это были два разных шага («Мана» и «Свободные касты»),
+     * и этап 5 дублировал этап 4 — теперь один шаг.
+     */
     validate: (v) => {
       const id = archerId(v.before);
-      const shot = v.pendingCasts?.find((cast) => cast.pieceId === id && cast.abilityId === "shot");
-      return !!shot && v.after.mana.white < v.before.mana.white;
+      // Каст именно выстрела лучника (2 маны) — и в том же ходу ход ИМ ЖЕ.
+      const shot = v.turn?.casts.some(
+        (cast) => cast.pieceId === id && cast.abilityId === "shot",
+      );
+      return !!v.turn && !!shot && v.turn.move.pieceId === id &&
+        v.after.mana.white < v.before.mana.white;
     },
   },
   {
     id: 5,
-    title: "Свободные касты",
-    hint: "За один ход скастуй способность и походи фигурой.",
-    target: "board",
-    watches: ["selected-panel"],
-    state: freeCastsStep,
-    phases: [
-      { mode: "single", target: "piece-d4", trigger: "figure-selected" },
-      { mode: "single", target: "cmd-ability", trigger: "ability-activated" },
-      // Пешка d6 исчезает после выстрела — подсветка гаснет вместе с ней.
-      { mode: "target-only", target: "square-d6", trigger: "cast-applied" },
-      {
-        mode: "all-moves",
-        pieceSquare: "d4",
-        target: "piece-d4",
-        hint: "tutorial.anyPlayableSquare",
-        trigger: "square-selected",
-      },
-      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
-    ],
-    validate: (v) => !!v.turn && v.turn.casts.length >= 1,
-  },
-  {
-    id: 6,
     title: "Конструктор",
     hint: "Замени пехотинца на лучника, уложившись в вес: выбери лучника в каталоге и поставь его на место пехотинца.",
     target: "piece-card-archer",
@@ -360,7 +355,7 @@ export const tutorialSteps: TutorialStep[] = [
     validate: () => false,
   },
   {
-    id: 7,
+    id: 6,
     title: "Финал",
     hint: "Найди мат за 1 ход: заморозь защитника, а потом ударь драконом.",
     target: "board",
@@ -472,20 +467,49 @@ export function phaseMarks(step: TutorialStep, index: number, input: MarksInput)
     // 8 направлений × 3 = 24 фиолетовые клетки; у заморозки «радиус 3»).
     const entry = piece ? getEntry(piece.type) : null;
     const documented = entry?.ability?.range ?? "";
+    // Диапазон считаем, чтобы знать геометрию способности, но кольцами его НЕ
+    // обводим: доска партии сама красит эти клетки фиолетовым
+    // (.ability-range-empty / .ability-range-valid). Раньше диапазон уходил в
+    // marks, и на экране появлялись десятки ярких колец «как цели» вместо
+    // одной настоящей цели (d6 у выстрела, h6 у заморозки).
     const range = piece && ability ? abilityRangeSquares(piece.square, ability, documented) : [];
-    // Цель способности обязана быть в метках, даже если попала в диапазон
-    // (d6 — вертикаль от d4): отдельное яркое кольцо поверх фиолетовых клеток.
     const mark = phase.markSquare ?? squareFromTarget(target);
-    return order([...range, ...(mark ? [mark] : [])]);
+    // Проверка целостности: цель способности должна попадать в её диапазон
+    // (если способность есть на доске). Не влияет на рендер — только гарантия,
+    // что мы не подсвечиваем клетку вне зоны действия.
+    const inRange = !piece || !ability || range.length === 0 || !mark || range.includes(mark);
+    if (!inRange) return [];
+    return mark ? [mark] : [];
   }
 
   if (phase.mode === "all-moves") {
+    /*
+     * Ходы ТОЛЬКО той фигуры, которой учит фаза.
+     *
+     * listMoves(state, pending) перечисляет легальные ходы ВСЕХ фигур текущего
+     * цвета (в движке перебор идёт по state.pieces). Если отдать его в метки
+     * как есть, на доске загораются точки чужих фигур: в этапе «Мат» рядом с
+     * ходами дракона g5 появлялись ходы командира f7 (e8/f8/e6 — их у дракона
+     * нет). Поэтому берём только фигуру фазы (pieceSquare или piece-<клетка>)
+     * либо текущий выбор игрока — и фильтруем moves по её id.
+     */
     const source = phase.pieceSquare ?? squareFromTarget(target);
-    const piece =
-      (source ? state.pieces.find((p) => p.square === source) : undefined) ??
-      (input.selected ? state.pieces.find((p) => p.id === input.selected) : undefined);
+    const sourcePiece = source
+      ? state.pieces.find((p) => p.square === source && p.color === state.turn)
+      : undefined;
+    const selectedPiece =
+      input.selected == null ? undefined : state.pieces.find((p) => p.id === input.selected);
+    // Приоритет — фигура фазы (так задумано сценарием); если её уже нет на
+    // доске (например, после каста), показываем ходы выбранной игроком фигуры.
+    const piece = sourcePiece ?? selectedPiece;
+    // Ничего не выбрано и фаза не задаёт фигуру — не рисуем ни одной точки:
+    // подсвечивать ходы всех фигур нельзя, игрок не поймёт, чей это ход.
     if (!piece) return [];
-    return order(listMoves(state, pending).filter((move) => move.pieceId === piece.id).map((move) => move.to));
+    return order(
+      listMoves(state, pending)
+        .filter((move) => move.pieceId === piece.id)
+        .map((move) => move.to),
+    );
   }
 
   // single: клетка/фигура-цель, если фаза адресует доску.

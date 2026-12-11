@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyTurn, enumerateLegalTurns, previewCasts } from "@arsenal/rules-engine";
+import { applyTurn, enumerateLegalTurns } from "@arsenal/rules-engine";
 import type { ArmyUnit, Cast, Color, GameEvent, GameState, Move } from "@arsenal/rules-engine";
 import Builder from "./Builder";
 import Game from "./Game";
@@ -232,28 +232,13 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
   function addCast(cast: Cast) {
     if (!game || advancing.current) return;
     const next = [...pending, cast];
-    const preview = previewCasts(game, next);
-    const after = "state" in preview ? preview.state : game;
 
-    // Каст применён: если его цель исчезла с доски (выстрел), подсветка этой
-    // клетки гаснет автоматически — фаза уже пересчитывается по новому state.
-    advancePhase({ type: "cast-applied", square: cast.target ?? undefined });
-
-    if (step.id === 4) {
-      // Шаг «Мана»: каст сам по себе завершает шаг (подтверждение не нужно).
-      if (step.validate({ before: game, after, events: [], pendingCasts: next })) {
-        setPending(next);
-        setMove(null);
-        setTargeting(false);
-        succeed();
-        return;
-      }
-    }
     setPending(next);
     setMove(null);
     setTargeting(false);
-    // Ход лучника в шаге «Свободные касты» — теперь выбираем клетку хода.
-    advancePhase({ type: "square-selected", square: cast.target });
+    // Каст применён: цель исчезла с доски (выстрел) — её подсветка гаснет сама,
+    // а фаза переходит к следующей (в этапе 4 — снова выбор лучника для хода).
+    advancePhase({ type: "cast-applied", square: cast.target ?? undefined });
   }
 
   // Шаг конструктора: как только армия стала валидной — шаг засчитан.

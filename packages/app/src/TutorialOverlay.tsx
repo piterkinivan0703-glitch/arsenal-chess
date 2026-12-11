@@ -134,6 +134,9 @@ export default function TutorialOverlay({
   const [measurement, setMeasurement] = useState<TutorialMeasurement | null>(null);
   const [reduced, setReduced] = useState(false);
   const missingRef = useRef<string | null>(null);
+  // Отложенное DEV-предупреждение «цель не найдена» (гасит транзитные кадры).
+  const missingWarnTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(missingWarnTimer.current), []);
 
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -157,14 +160,27 @@ export default function TutorialOverlay({
     // DEV-самопроверка: у шага не оказалось ни одной цели в DOM — предупреждаем
     // с номером шага и селектором. Если цель есть, но утонула под скроллом,
     // подтягиваем её в видимую область.
+    /*
+     * Цель может пропасть на ОДИН кадр посреди действия: каст снял цель
+     * способности, шаг переключился на конструктор, доска успела
+     * перерисоваться раньше оверлея. Это не ошибка — поэтому предупреждаем
+     * не сразу, а если цель не появилась через 150 мс (дебаунс).
+     */
     if (!next.targetPresent) {
       const selector = next.missing[0] ?? next.selector;
-      if (missingRef.current !== `${index}:${selector}`) {
-        missingRef.current = `${index}:${selector}`;
-        warnMissingTarget(index + 1, step.target, selector);
+      const key = `${index}:${selector}`;
+      if (missingRef.current !== key) {
+        missingRef.current = key;
+        window.clearTimeout(missingWarnTimer.current);
+        missingWarnTimer.current = window.setTimeout(() => {
+          // Номер шага и цель — именно текущей фазы: раньше здесь стоял
+          // step.target (общая цель шага), и предупреждение врало про «board».
+          warnMissingTarget(index + 1, activeTarget, selector);
+        }, 150);
       }
     } else {
       missingRef.current = null;
+      window.clearTimeout(missingWarnTimer.current);
     }
     // Цель целиком или частично за пределами скролл-контейнера — подтягиваем:
     // подсветка обязана стоять на видимом элементе.

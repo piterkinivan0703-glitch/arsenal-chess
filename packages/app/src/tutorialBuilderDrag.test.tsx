@@ -77,7 +77,7 @@ afterEach(() => {
 /** Обучение, поставленное на шаг конструктора (пропускаем игровые шаги). */
 function mountAtBuilder(): HTMLElement {
   const builderStep = tutorialSteps.findIndex((item) => !!item.builder);
-  expect(builderStep).toBe(5);
+  expect(builderStep).toBe(4);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -123,12 +123,12 @@ const START_ARMY = () =>
 describe("шаг «Конструктор»: drag&drop и подсказки", () => {
   it("drop лучника на клетку пехотинца засчитывает шаг (был баг с валидацией)", async () => {
     mountAtBuilder();
-    const step = tutorialSteps[5]!;
+    const step = tutorialSteps[4]!;
     const pawnSquare = step.builder!.targetSquare!;
     expect(pawnSquare).toBe("a2");
 
     // Шаг стартует с карточки лучника: армия ещё невалидна.
-    expect(stepTitle()).toContain("ШАГ 6 / 7");
+    expect(stepTitle()).toContain("ШАГ 5 / 6");
     expect(document.querySelector(".tutorial-flash.ok")).toBeNull();
 
     // Тащим лучника из каталога на клетку пехотинца (формат drag Builder).
@@ -143,23 +143,23 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
     expect(document.querySelector(".tutorial-flash.ok")?.textContent).toBe("Верно!");
     await act(async () => {
       const deadline = Date.now() + 3000;
-      while (stepNumber() !== 7 && Date.now() < deadline) {
+      while (stepNumber() !== 6 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     });
-    expect(stepNumber()).toBe(7);
+    expect(stepNumber()).toBe(6);
     expect(stepTitle()).toContain("ФИНАЛ");
   });
 
   it("drop не той фигуры не засчитывает шаг и подсвечивает место пехотинца", () => {
     mountAtBuilder();
-    const step = tutorialSteps[5]!;
+    const step = tutorialSteps[4]!;
     const pawnSquare = step.builder!.targetSquare!;
 
     // Ставим пехотинца вместо лучника — армия прежняя, шаг остаётся.
     drop(cell(pawnSquare), "pawn|");
 
-    expect(stepNumber()).toBe(6);
+    expect(stepNumber()).toBe(5);
     expect(document.querySelector(".tutorial-flash.ok")).toBeNull();
     // Задание продолжает светить на клетку пехотинца.
     expect(document.querySelector(".tutorial-drop-target")?.getAttribute("data-square")).toBe(pawnSquare);
@@ -175,7 +175,7 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
     expect(error?.textContent).toContain("лучника");
     expect(error?.textContent).toContain("a2");
     // Шаг не «проваливается»: подсветка по-прежнему на выборе лучника.
-    expect(stepNumber()).toBe(6);
+    expect(stepNumber()).toBe(5);
   });
 
   it("перетаскивание пехотинца внутри поля не путает шаг (клетка цели помечена)", () => {
@@ -186,24 +186,24 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
     const atB2 = document.querySelector('[data-square="b2"] [data-tutorial-target-piece="pawn"]');
     expect(atB2).not.toBeNull();
     // ...но шаг всё ещё не засчитан: лучника в армии нет.
-    expect(stepNumber()).toBe(6);
+    expect(stepNumber()).toBe(5);
   });
 });
 
 describe("счётчик шагов", () => {
-  it("обучение показывает «ШАГ 1 / 7» и 7 точек прогресса (этап «Кулдаун» удалён)", () => {
+  it("обучение показывает «ШАГ 1 / 6» и 6 точек прогресса", () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     act(() => {
       root!.render(createElement(Tutorial, { onComplete: noop, onSkip: noop }));
     });
-    expect(stepTitle()).toContain("ШАГ 1 / 7");
+    expect(stepTitle()).toContain("ШАГ 1 / 6");
     // Прогресс-бар: ровно 7 точек, первая — активная.
     const dots = document.querySelectorAll(".tutorial-progress i");
-    expect(dots).toHaveLength(7);
+    expect(dots).toHaveLength(6);
     expect(dots[0]!.className).toBe("active");
-    expect(document.querySelector(".tutorial-progress")?.getAttribute("aria-label")).toBe("Шаг 1 из 7");
+    expect(document.querySelector(".tutorial-progress")?.getAttribute("aria-label")).toBe("Шаг 1 из 6");
   });
 });
 
@@ -250,7 +250,7 @@ describe("шаг «Конструктор»: откат неверных дей�
     expect(armyOnBoard()).toEqual(START_ARMY());
     expect(pieceAt("d2", "archer")).toBe(false);
     expect(flash()).toBe("Не то действие — попробуй ещё раз");
-    expect(stepNumber()).toBe(6);
+    expect(stepNumber()).toBe(5);
     // Статус-пилюля вернулась к исходному виду.
     expect(statusPill()).toContain("Вес 22/24");
     expect(statusPill()).toContain("лучника в армии пока нет");
@@ -276,7 +276,7 @@ describe("шаг «Конструктор»: откат неверных дей�
     act(() => remove!.click());
     expect(armyOnBoard()).toEqual(START_ARMY());
     expect(flash()).toBe("Не то действие — попробуй ещё раз");
-    expect(stepNumber()).toBe(6);
+    expect(stepNumber()).toBe(5);
   });
 
   it("лучник на a2 кликом (каталог → клетка) завершает этап", async () => {
@@ -286,9 +286,9 @@ describe("шаг «Конструктор»: откат неверных дей�
     expect(flash()).toBe("Верно!");
     await act(async () => {
       const deadline = Date.now() + 3000;
-      while (stepNumber() !== 7 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+      while (stepNumber() !== 6 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
     });
-    expect(stepNumber()).toBe(7);
+    expect(stepNumber()).toBe(6);
   });
 
   it("drag&drop лучника на d2 → сброс + ошибка (регрессия: без 9 фигур)", () => {

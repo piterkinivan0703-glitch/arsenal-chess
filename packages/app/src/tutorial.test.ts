@@ -25,12 +25,13 @@ function firstValid(state: GameState, predicate: (turn: Turn) => boolean): Turn 
 }
 
 describe("сценарий обучения", () => {
-  it("содержит 7 шагов с подсказками, целями и фазами", () => {
-    // Этап «Кулдаун» удалён: КД объясняется в шаге «Мана» текстом подсказки,
-    // а отдельный шаг про тикающий КД больше не нужен.
-    expect(tutorialSteps).toHaveLength(7);
-    expect(tutorialSteps.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  it("содержит 6 шагов с подсказками, целями и фазами", () => {
+    // Было 8: «Кулдаун» удалён (КД объясняется в «Мане»), «Свободные касты»
+    // объединены с «Маной» — каст выстрела и ход в одном ходу.
+    expect(tutorialSteps).toHaveLength(6);
+    expect(tutorialSteps.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(tutorialSteps.some((item) => /кулдаун/i.test(item.title))).toBe(false);
+    expect(tutorialSteps.some((item) => /свободные/i.test(item.title))).toBe(false);
     for (const item of tutorialSteps) {
       expect(item.hint.length).toBeGreaterThan(10);
       expect(item.target.length).toBeGreaterThan(0);
@@ -131,47 +132,36 @@ describe("сценарий обучения", () => {
     expect(s.validate({ before: state, after: result.state, turn, events: result.events })).toBe(true);
   });
 
-  it("шаг 4: выстрел лучника списывает ману", () => {
+  it("шаг 4: засчитывается только каст+ход в одном ходу", () => {
     const s = step(4);
     const state = s.state!;
     const archer = state.pieces.find((piece) => piece.type === "archer")!;
-    const cast = {
-      pieceId: archer.id,
-      abilityId: "shot",
-      target: state.pieces.find((piece) => piece.type === "pawn")!.square,
-    };
-    const pending = [cast];
-    const preview = previewCasts(state, pending);
-    expect("state" in preview).toBe(true);
-    if (!("state" in preview)) return;
-    expect(preview.state.mana.white).toBe(state.mana.white - 2);
-    expect(
-      s.validate({ before: state, after: preview.state, events: [], pendingCasts: pending }),
-    ).toBe(true);
-    // Пустой список кастов не проходит.
-    expect(s.validate({ before: state, after: state, events: [], pendingCasts: [] })).toBe(false);
-  });
-
-  it("шаг 5: каст и ход в одном ходу", () => {
-    const s = step(5);
-    const state = s.state!;
-    const turn = firstValid(state, (candidate) => candidate.casts.length >= 1);
+    const pawn = state.pieces.find((piece) => piece.type === "pawn")!;
+    const cast = { pieceId: archer.id, abilityId: "shot", target: pawn.square };
+    const move = { pieceId: archer.id, to: "e5" as const };
+    const turn: Turn = { casts: [cast], move };
     const result = applyTurn(state, turn);
-    expect(result.ok).toBe(true);
+    expect(result.ok, result.ok ? "" : result.error.code).toBe(true);
     if (!result.ok) return;
+    // Каст списал ману, ход применён, шаг засчитан.
+    expect(result.state.mana.white).toBe(state.mana.white - 2);
     expect(s.validate({ before: state, after: result.state, turn, events: result.events })).toBe(true);
 
-    const plain = firstValid(state, (candidate) => candidate.casts.length === 0);
-    const plainResult = applyTurn(state, plain);
-    if (plainResult.ok) {
+    // Только каст без хода — шаг не пройден (старое поведение было отдельным этапом).
+    const castOnly: Turn = {
+      casts: [cast],
+      move: { pieceId: state.pieces.find((piece) => piece.type === "commander")!.id, to: "a2" },
+    };
+    const castOnlyResult = applyTurn(state, castOnly);
+    if (castOnlyResult.ok) {
       expect(
-        s.validate({ before: state, after: plainResult.state, turn: plain, events: plainResult.events }),
+        s.validate({ before: state, after: castOnlyResult.state, turn: castOnly, events: castOnlyResult.events }),
       ).toBe(false);
     }
   });
 
-  it("шаг 6: замена пехотинца на лучника укладывается в вес", () => {
-    const task = step(6).builder!;
+  it("шаг 5: замена пехотинца на лучника укладывается в вес", () => {
+    const task = step(5).builder!;
     const base = task.army;
     expect(task.isValid(base)).toBe(false);
 
@@ -187,8 +177,8 @@ describe("сценарий обучения", () => {
     expect(task.isValid(replaced)).toBe(true);
   });
 
-  it("шаг 7: заморозка защитника и мат драконом", () => {
-    const s = step(7);
+  it("шаг 6: заморозка защитника и мат драконом", () => {
+    const s = step(6);
     const state = s.state!;
     const mage = state.pieces.find((piece) => piece.type === "iceMage")!;
     const dragon = state.pieces.find((piece) => piece.type === "dragon")!;
@@ -253,26 +243,20 @@ describe("динамические фазы: подсветка следует �
     for (const square of ["g8", "f5", "g4"]) expect(marks).not.toContain(square);
   });
 
-  it("этап 4: фаза 1 — только лучник d4; фаза 3 — d6 и весь диапазон способности", () => {
+  it("этап 4: фаза 1 — только лучник d4; фаза 3 — ОДНО кольцо на цели d6", () => {
     expect(marksOf(4, 0)).toEqual(["d4"]);
 
-    const range = marksOf(4, 2);
-    // Цель выстрела + фиолетовые клетки диапазона (8 направлений × 3).
-    expect(range).toContain("d6");
-    for (const square of ["a4", "g4", "d1", "d7", "g7", "a1"]) {
-      expect(range, `диапазон ${square}`).toContain(square);
-    }
-    // Диапазон способности шире «клетки-цели»: у выстрела это все 24 клетки
-    // на дистанции ≤ 3 по прямой/диагонали — ровно то, что рисует доска
-    // партии (фиолетовые клетки). Это предупреждение и объясняет подсказка.
-    expect(range).toHaveLength(24);
-    // А вот клетки вне дистанции 3 и свои фигуры в диапазон не входят.
-    expect(range).not.toContain("a8");
-    expect(range).not.toContain("h1");
+    const marks = marksOf(4, 2);
+    // Диапазон способности рисует сама доска (фиолетовые клетки), а кольцо —
+    // только у настоящей цели. Раньше в marks уходил весь диапазон (24 клетки).
+    expect(marks).toEqual(["d6"]);
+    // Диапазон по-прежнему вычисляется, но не попадает в метки.
+    const archer = step(4).state!.pieces.find((piece) => piece.type === "archer")!;
+    expect(archer.square).toBe("d4");
   });
 
-  it("этап 5 фаза 4 — после каста ходы лучника, а d6 больше не подсвечена", () => {
-    const item = step(5);
+  it("этап 4 фаза 5 — после каста ходы лучника, а d6 больше не подсвечена", () => {
+    const item = step(4);
     // Пешка d6 уничтожена выстрелом — позиция для фазы «ходи лучником».
     const after = previewCasts(item.state!, [
       {
@@ -283,15 +267,15 @@ describe("динамические фазы: подсветка следует �
     ]);
     expect("state" in after).toBe(true);
     if (!("state" in after)) return;
-    const marks = phaseMarks(item, 3, { state: after.state, pending: [], selected: null });
+    const marks = phaseMarks(item, 4, { state: after.state, pending: [], selected: null });
     for (const square of ["c3", "c5", "e3", "e5"]) expect(marks).toContain(square);
     // Пешки d6 на доске нет — подсветка гаснет сама.
     expect(marks).not.toContain("d6");
     expect(after.state.pieces.some((piece) => piece.square === "d6")).toBe(false);
   });
 
-  it("этап 6: фаза drag&drop целится в клетку первого пехотинца", () => {
-    const item = step(6);
+  it("этап 5: фаза drag&drop целится в клетку первого пехотинца", () => {
+    const item = step(5);
     const task = item.builder!;
     const firstPawn = task.army.find((unit) => unit.type === "pawn")!;
     expect(task.targetSquare).toBe(firstPawn.square);
@@ -301,10 +285,10 @@ describe("динамические фазы: подсветка следует �
     expect(Number(firstPawn.square[1])).toBeLessThanOrEqual(2);
   });
 
-  it("этап 7: фаза 3 — только h6; после заморозки — все ходы дракона", () => {
-    expect(marksOf(7, 2)).toEqual(["h6"]);
+  it("этап 6: фаза 3 — только h6; после заморозки — все ходы дракона", () => {
+    expect(marksOf(6, 2)).toEqual(["h6"]);
 
-    const item = step(7);
+    const item = step(6);
     const mage = item.state!.pieces.find((piece) => piece.type === "iceMage")!;
     const frozen = previewCasts(item.state!, [
       { pieceId: mage.id, abilityId: "freeze", target: "h6" },
@@ -324,7 +308,7 @@ describe("динамические фазы: подсветка следует �
   it("hint фазы перекрывает hint шага и задаётся ключом i18n", () => {
     expect(phaseAt(step(1), 1).hint).toBe("tutorial.anyHighlightedSquare");
     expect(phaseAt(step(4), 2).hint).toBe("tutorial.rangeExplanation");
-    expect(phaseAt(step(5), 3).hint).toBe("tutorial.anyPlayableSquare");
+    expect(phaseAt(step(4), 4).hint).toBe("tutorial.anyPlayableSquare");
     // У первой фазы своего текста нет — показывается hint шага.
     expect(phaseAt(step(1), 0).hint).toBeUndefined();
   });
@@ -333,5 +317,83 @@ describe("динамические фазы: подсветка следует �
     const item = step(2);
     expect(phaseAt(item, -3)).toBe(item.phases[0]);
     expect(phaseAt(item, 99)).toBe(item.phases[item.phases.length - 1]);
+  });
+});
+
+describe("исправления прошлой партии", () => {
+  const marksOf = (id: number, phase: number, overrides: { selected?: string | null } = {}) => {
+    const item = step(id);
+    return phaseMarks(item, phase, {
+      state: item.state!,
+      pending: [],
+      selected: overrides.selected ?? null,
+    });
+  };
+
+  it("баг 1: all-moves этапа 1 — только ходы дракона, без ходов командира f7", () => {
+    const marks = marksOf(1, 1);
+    // Ходы дракона g5 (их и подсвечиваем).
+    for (const square of ["g6", "g7", "g8", "f6", "h6", "f4", "f5", "h4", "h5"]) {
+      expect(marks, `ход дракона ${square}`).toContain(square);
+    }
+    // Ходы командира f7, которых у дракона быть не может: e8/f8 (вертикаль f8
+    // и диагональ e8 недостижимы с g5) и e6 (dragon с g5 до e6 не достаёт).
+    for (const square of ["e8", "f8", "e6"]) {
+      expect(marks, `ход командира ${square}`).not.toContain(square);
+    }
+    // …а g8/g7/g6 попадают потому, что это ходы ДРАКОНА, а не командира.
+    expect(marks).toContain("g8");
+  });
+
+  it("баг 1: all-moves финала — тоже только ходы дракона", () => {
+    const marks = marksOf(6, 4);
+    expect(marks).toContain("g7");
+    expect(marks).toContain("g8");
+    // Командир f7 — своя фигура, в метки попасть не может.
+    expect(marks).not.toContain("f7");
+  });
+
+  it("баг 1: без выбранной фигуры и без pieceSquare ходов нет вообще", () => {
+    // Искусственная фаза all-moves без источника: раньше listMoves вернул бы
+    // ходы ВСЕХ фигур текущего цвета, теперь — пусто.
+    const item = step(2);
+    const fake = {
+      ...item,
+      phases: [{ mode: "all-moves" as const, trigger: "square-selected" as const }],
+    };
+    expect(phaseMarks(fake, 0, { state: item.state!, pending: [], selected: null })).toEqual([]);
+  });
+
+  it("баг 2: range+target этапа 4 — ровно ОДНО кольцо, диапазон без меток", () => {
+    const marks = marksOf(4, 2);
+    expect(marks).toEqual(["d6"]);
+    // Ни одной клетки диапазона (a4/g4/d1/d7/g7) в метках.
+    for (const square of ["a4", "g4", "d1", "d7", "g7", "a1"]) {
+      expect(marks).not.toContain(square);
+    }
+  });
+
+  it("баг 2: range+target финала (заморозка) — кольцо только на h6", () => {
+    const marks = marksOf(6, 2);
+    expect(marks).toEqual(["h6"]);
+  });
+
+  it("баг 3: «Свободные касты» объединены с «Маной», шагов ровно 6", () => {
+    expect(tutorialSteps).toHaveLength(6);
+    expect(tutorialSteps.map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(tutorialSteps.some((item) => item.title === "Свободные касты")).toBe(false);
+    // Этап 4 стал комбо: каст + ход лучником в одном ходу.
+    const step4 = step(4);
+    // Клик по клетке цели заклинания — это каст (cast-applied), а не ход
+    // (square-selected): фаза 3 переключается кастом, фаза 4 — повторным
+    // выбором лучника, фаза 6 — подтверждением хода.
+    expect(step4.phases.map((phase) => phase.trigger)).toEqual([
+      "figure-selected",
+      "ability-activated",
+      "cast-applied",
+      "figure-selected",
+      "figure-selected",
+      "square-selected",
+    ]);
   });
 });
