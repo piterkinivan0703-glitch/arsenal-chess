@@ -49,6 +49,11 @@ export interface TutorialPhase {
    * (`piece-d4`) или выбранная игроком.
    */
   pieceSquare?: string;
+  /**
+   * Для all-moves: id фигуры (устойчив к перемещению фигуры по доске).
+   * Приоритетнее pieceSquare; если не задан — фигура ищется по клетке.
+   */
+  pieceId?: string;
   /** Для range+target: квадрат, с которого строится диапазон способности. */
   sourceSquare?: string;
   /** Для range+target: клетка-цель, которую подсвечиваем ярче диапазона. */
@@ -310,12 +315,16 @@ export const tutorialSteps: TutorialStep[] = [
       // 5) Ходы лучника: точки только его клеток, d6 гаснет (пешки больше нет).
       //    Spotlight — на доске: после подтверждения хода фигура уходит с d4
       //    раньше, чем обучение переключает шаг, и piece-d4 мигал бы «нет цели».
+      //    Триггер — square-selected: фаза ждёт КЛИК ПО КЛЕТКЕ ХОДА и после
+      //    него уступает место подтверждению. С figure-selected она навсегда
+      //    застревала: игрок уже выбрал лучника на предыдущей фазе, повторного
+      //    figure-selected не будет, и хинт «можно пойти» висел после выбора.
       {
         mode: "all-moves",
         pieceSquare: "d4",
         target: "board",
         hint: "tutorial.anyPlayableSquare",
-        trigger: "figure-selected",
+        trigger: "square-selected",
       },
       // 6) Подтверждение хода.
       { mode: "single", target: "cmd-confirm", trigger: "square-selected" },
@@ -484,26 +493,35 @@ export function phaseMarks(step: TutorialStep, index: number, input: MarksInput)
 
   if (phase.mode === "all-moves") {
     /*
-     * Ходы ТОЛЬКО той фигуры, которой учит фаза.
+     * Ходы ТОЛЬКО той фигуры, которой учит фаза — всегда, без фолбэка.
      *
      * listMoves(state, pending) перечисляет легальные ходы ВСЕХ фигур текущего
-     * цвета (в движке перебор идёт по state.pieces). Если отдать его в метки
-     * как есть, на доске загораются точки чужих фигур: в этапе «Мат» рядом с
-     * ходами дракона g5 появлялись ходы командира f7 (e8/f8/e6 — их у дракона
-     * нет). Поэтому берём только фигуру фазы (pieceSquare или piece-<клетка>)
-     * либо текущий выбор игрока — и фильтруем moves по её id.
+     * цвета (в движке перебор идёт по state.pieces). Отдать его в метки как
+     * есть нельзя: на доске загораются точки чужих фигур — в этапе «Мат» у
+     * дракона g5 появлялись ходы командира f7 (e8/f8/e6 и т.д.), в финале —
+     * ходы командира и мага.
+     *
+     * Фигура фазы берётся строго из сценария:
+     *   1) phase.pieceSquare — клетка фигуры, заданная фазой;
+     *   2) phase.pieceId — id фигуры (если клетка могла измениться);
+     *   3) target вида piece-<клетка>.
+     * Текущий выбор игрока (input.selected) — только последний фолбэк, и только
+     * если он валиден: фигура есть на доске и ходит в этом ходу.
+     *
+     * Если фигура не определена — НИЧЕГО не рисуем. Общий список ходов всех
+     * фигур не показываем ни при каких условиях.
      */
     const source = phase.pieceSquare ?? squareFromTarget(target);
-    const sourcePiece = source
-      ? state.pieces.find((p) => p.square === source && p.color === state.turn)
-      : undefined;
-    const selectedPiece =
-      input.selected == null ? undefined : state.pieces.find((p) => p.id === input.selected);
-    // Приоритет — фигура фазы (так задумано сценарием); если её уже нет на
-    // доске (например, после каста), показываем ходы выбранной игроком фигуры.
-    const piece = sourcePiece ?? selectedPiece;
-    // Ничего не выбрано и фаза не задаёт фигуру — не рисуем ни одной точки:
-    // подсвечивать ходы всех фигур нельзя, игрок не поймёт, чей это ход.
+    const piece =
+      (phase.pieceId
+        ? state.pieces.find((p) => p.id === phase.pieceId)
+        : undefined) ??
+      (source
+        ? state.pieces.find((p) => p.square === source && p.color === state.turn)
+        : undefined) ??
+      (input.selected == null
+        ? undefined
+        : state.pieces.find((p) => p.id === input.selected && p.color === state.turn));
     if (!piece) return [];
     return order(
       listMoves(state, pending)
