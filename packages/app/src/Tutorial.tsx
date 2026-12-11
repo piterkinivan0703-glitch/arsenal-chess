@@ -5,7 +5,7 @@ import Builder from "./Builder";
 import Game from "./Game";
 import TutorialOverlay from "./TutorialOverlay";
 import { makePreset } from "./data";
-import { phaseAt, phaseMarks, tutorialSteps } from "./tutorialSteps";
+import { isBuilderReplacement, phaseAt, phaseMarks, tutorialSteps } from "./tutorialSteps";
 import type { TutorialPhase, TutorialTriggerEvent } from "./tutorialSteps";
 import { trackEvent } from "./analytics";
 
@@ -266,11 +266,46 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [army, step]);
 
-  // Смена армии в конструкторе на шаге задания. Стабильная ссылка, чтобы
-  // палитра каталога перерисовывалась вместе с доской, а не после неё.
-  const setTutorialArmy = useCallback((color: Color, units: ArmyUnit[]) => {
-    if (color === "white") setArmy(units);
-  }, []);
+  /*
+   * Смена армии в конструкторе на шаге задания.
+   *
+   * Здесь же — ОТКАТ неверных действий: на шаге «Конструктор» допустима ровно
+   * одна правка — замена пехотинца на a2 лучником. Любое другое изменение
+   * (лучник на другой клетке, добавление фигуры без удаления, удаление фигуры,
+   * перевес) откатывается к стартовой армии задания и сопровождается вспышкой
+   * ошибки. Без отката армия накапливала лишние фигуры (9 фигур, вес 27/24),
+   * и шаг становился невыполнимым: isValid требует ровно 8 фигур.
+   *
+   * Стабильная ссылка (useCallback) сохраняет перерисовку палитры вместе с доской.
+   */
+  const setTutorialArmy = useCallback(
+    (color: Color, units: ArmyUnit[]) => {
+      if (color !== "white") return;
+      if (!step.builder) {
+        setArmy(units);
+        return;
+      }
+      const expected = step.builder.army;
+      // Правильная правка: ровно замена пехотинца на клетке задания лучником.
+      if (isBuilderReplacement(units, step.builder)) {
+        setArmy(units);
+        return;
+      }
+      // Любая другая правка — откат к армии задания, шаг не проваливается.
+      // Вспышка и шейк — как у неверного хода (retry для builder не подходит:
+      // у шага нет state, восстанавливать позицию нечем).
+      setArmy(expected);
+      setFlash("Не то действие — попробуй ещё раз");
+      setShakeKey((key) => key + 1);
+      setHintKey((key) => key + 1);
+      if (timer.current) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setFlash(null), 1600);
+    },
+    // retry/step меняются вместе с шагом — ссылка стабильна внутри шага.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [step, index, phaseIndex],
+  );
+
 
   /**
    * Клик по карточке каталога (шаг «Конструктор», фаза 1): фаза ждёт выбора
@@ -294,20 +329,31 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
     [phaseIndex, step],
   );
 
+  /*
+   * Клетки-метки фазы. В builder-шаге game === null, поэтому состояние для
+   * расчёта берётся из задания: targetSquare — клетка, куда ставить фигуру.
+   * Раньше здесь стояла проверка `game ? ... : []`, и в конструкторе метки
+   * не считались вообще: клетка a2 оставалась без кольца.
+   */
+  const builderTarget = step.builder?.targetSquare ?? null;
   const marks = useMemo(
     () =>
       game
         ? phaseMarks(step, phaseIndex, { state: game, pending, selected })
-        : [],
-    [game, pending, selected, phaseIndex, step],
+        : builderTarget
+          ? [builderTarget]
+          : [],
+    [game, pending, selected, phaseIndex, step, builderTarget],
   );
 
   const currentPhase = phaseAt(step, phaseIndex);
-  // Цель подсветки: фаза адресует кнопку/карточку? Иначе остаётся доска.
-  const isUiTarget = (id: string | undefined): boolean =>
-    !!id && (id.startsWith("cmd-") || id.startsWith("piece-card-") || !/[-][a-h][1-8]$/.test(id) && !/^[a-h][1-8]$/.test(id));
-  const phaseTarget = currentPhase.target;
-  const spotlightTarget = isUiTarget(phaseTarget) ? phaseTarget! : step.target;
+  /*
+   * Цель подсветки — цель фазы как есть: кнопка (cmd-*), карточка каталога
+   * (piece-card-*), клетка (square-*) или фигура (piece-<клетка>). Оверлей сам
+   * решает, что это: для клетки он ставит рамку на неё, для UI-цели — на UI.
+   * Раньше здесь отбрасывались square-*, и спотлайт застревал на карточке.
+   */
+  const phaseTarget = currentPhase.target ?? step.target;
 
   return (
     <div className="tutorial-root">
@@ -370,6 +416,7 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
         phaseTarget={phaseTarget}
         marks={marks}
         markSquare={currentPhase.markSquare ?? null}
+        phaseMode={currentPhase.mode}
         phaseHint={currentPhase.hint ?? null}
         phaseError={phaseError}
         shakeKey={shakeKey}

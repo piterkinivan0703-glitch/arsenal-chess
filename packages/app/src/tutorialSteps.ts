@@ -382,6 +382,32 @@ export const tutorialSteps: TutorialStep[] = [
 
 export const tutorialStepCount = tutorialSteps.length;
 
+/**
+ * Правильная правка задания «Конструктор»: в армии РОВНО на один пехотинец
+ * меньше (на клетке задания), на его месте — лучник, все прочие фигуры на
+ * своих клетках. Любое иное изменение армии — ошибка с откатом.
+ */
+export function isBuilderReplacement(
+  units: ArmyUnit[],
+  task: BuilderTask,
+): boolean {
+  const target = task.targetSquare;
+  if (!target) return false;
+  if (units.length !== task.army.length) return false;
+  const atTarget = units.filter((unit) => unit.square === target);
+  if (atTarget.length !== 1 || atTarget[0]!.type !== "archer") return false;
+  const expectedRest = task.army
+    .filter((unit) => unit.square !== target)
+    .map((unit) => `${unit.square}:${unit.type}`)
+    .sort();
+  const actualRest = units
+    .filter((unit) => unit.square !== target)
+    .map((unit) => `${unit.square}:${unit.type}`)
+    .sort();
+  return expectedRest.length === actualRest.length &&
+    expectedRest.every((entry, index) => entry === actualRest[index]);
+}
+
 /* ── Помощники фаз (используются оверлеем и тестами) ─────────────────────── */
 
 /** Текущая фаза шага; за последней фазой держим последнюю (на случай лишних кликов). */

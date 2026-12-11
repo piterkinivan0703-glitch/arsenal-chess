@@ -380,11 +380,13 @@ export function measureTutorialStep(
     for (const square of cells) {
       const element = highlightElement(doc, square);
       if (!element) continue;
-      const rect = element.getBoundingClientRect();
+      // Видимая часть клетки: у builder-доски и палитры есть скролл-контейнеры,
+      // и кольцо по полному прямоугольнику уезжало за край экрана.
+      const rect = visibleRectOf(element) ?? boxOfRect(element.getBoundingClientRect());
       if (rect.width <= 0 || rect.height <= 0) continue;
       marks.push({
         id: squareTargetId(square),
-        box: paddedBox(toLocal(boxOfRect(rect)), markPad),
+        box: paddedBox(toLocal(clampBoxToViewport(boxOfRect(rect), viewport, markPad)), markPad),
         emphasis: step.markSquare === square,
       });
     }
