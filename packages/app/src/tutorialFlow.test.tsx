@@ -107,6 +107,24 @@ const marks = (): string[] =>
 const spotlight = (): string | null | undefined =>
   document.querySelector(".tutorial-spotlight")?.getAttribute("data-tutorial-spotlight");
 const hintText = (): string => document.querySelector(".tutorial-hint p")?.textContent ?? "";
+/**
+ * Клетки, которые ДОСКА отметила как доступные выбранной фигуре.
+ *
+ * Маркер зависит от содержимого клетки: пустая — `.move-dot`, со щитом —
+ * `.shield-target`, с обычной фигурой (взятие) — `.capture-target`. Все три
+ * означают одно: «сюда можно пойти». Кольца обучения обязаны совпадать
+ * с этим набором строго — иначе на доске точки врут относительно колец.
+ */
+const dotSquares = (): string[] =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      "[data-square] .move-dot, [data-square] .capture-target, [data-square] .shield-target",
+    ),
+  )
+    .map((dot) => dot.closest("[data-square]")!.getAttribute("data-square")!)
+    .sort();
+/** Кольца обучения без префикса square- — для сравнения с точками доски. */
+const markSquares = (): string[] => marks().map((id) => id.replace(/^square-/, ""));
 
 /** Легальные ходы конкретной фигуры из позиции этапа (без учёта UI). */
 function movesOf(state: GameState, pieceSquare: string): string[] {
@@ -202,6 +220,76 @@ describe("БАГ 1: all-moves обводит ходы ТОЛЬКО выбран�
     for (const square of ["e8", "f8", "e6"]) {
       expect(marks(), `клетка командира ${square}`).not.toContain(`square-${square}`);
     }
+  });
+});
+
+describe("единый источник: кольца обучения === точки доски (.move-dot)", () => {
+  it("этап 1 «Мат»: у дракона g5 кольца и точки совпадают строго", async () => {
+    mountAt(0);
+    await clickPiece("g5");
+    // Строгое равенство множеств, не подмножество.
+    expect(markSquares()).toEqual(dotSquares());
+    expect(markSquares().length).toBeGreaterThan(0);
+    // e6/f8 — ходы ТОЛЬКО командира f7 (у дракона их нет): их не должно быть
+    // ни в кольцах, ни в точках. g7/g8 — законные ходы дракона, они есть.
+    for (const square of ["e6", "f8"]) {
+      expect(markSquares(), `клетка командира ${square}`).not.toContain(square);
+    }
+    expect(dotSquares()).toContain("g7");
+    expect(dotSquares()).toContain("g8");
+  });
+
+  it("этап 2 «Ходы»: у коня g1 кольца и точки совпадают строго", async () => {
+    mountAt(1);
+    await clickPiece("g1");
+    expect(markSquares()).toEqual(dotSquares());
+    expect(markSquares()).toEqual(["e2", "f3", "h3"]);
+  });
+
+  it("этап 4 «Мана»: у лучника d4 после каста кольца и точки совпадают", async () => {
+    mountAt(3);
+    await clickPiece("d4");
+    await act(async () => button("cmd-ability").click());
+    await clickCell("d6");
+    await clickPiece("d4");
+    expect(markSquares()).toEqual(dotSquares());
+    expect(markSquares()).toEqual(["c3", "c5", "e3", "e5"]);
+  });
+
+  it("этап 6 «Финал»: у дракона g5 после заморозки кольца и точки совпадают", async () => {
+    mountAt(5);
+    await clickPiece("f4");
+    await act(async () => button("cmd-ability").click());
+    await clickCell("h6");
+    await clickPiece("g5");
+    expect(markSquares()).toEqual(dotSquares());
+    expect(markSquares().length).toBeGreaterThan(0);
+    // Ходы командира f7 и клетка мага f4 не подсвечены.
+    expect(markSquares()).not.toContain("e6");
+    expect(markSquares()).not.toContain("f8");
+    expect(markSquares()).not.toContain("f4");
+  });
+
+  it("этап 1: клик по другой своей фигуре не превращает набор в объединение", async () => {
+    mountAt(0);
+    await clickPiece("g5");
+    const dragonSet = markSquares();
+    expect(dragonSet.length).toBeGreaterThan(0);
+
+    // Клик по командиру f7 в фазе «покажи ходы». Кольца привязаны к фигуре
+    // фазы (g5) и остаются её ходами; доска показывает ходы НОВОГО выбора.
+    // Главное, что проверяем: набор не стал объединением ходов двух фигур.
+    await clickPiece("f7");
+    const after = markSquares();
+    const commanderSet = dotSquares(); // доска теперь считает по командиру
+    expect(commanderSet.length).toBeGreaterThan(0);
+    expect(after).toEqual(dragonSet);
+    // Пересечение меньше суммы: это НЕ union двух наборов.
+    const union = new Set([...dragonSet, ...commanderSet]);
+    expect(after.length).toBeLessThan(union.size);
+    // Объединения в кольцах нет: например, у командира есть f8, у дракона нет.
+    expect(commanderSet).toContain("f8");
+    expect(after).not.toContain("f8");
   });
 });
 

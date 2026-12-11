@@ -1,5 +1,6 @@
 import { defaultCatalog, getEntry } from "@arsenal/catalog";
-import { createTestState, listMoves, validateArmy } from "@arsenal/rules-engine";
+import { createTestState, validateArmy } from "@arsenal/rules-engine";
+import { compareSquares, legalMovesForPiece, legalMovesForSelected } from "./legalMoves";
 import type { ArmyUnit, Cast, GameEvent, GameState, Turn } from "@arsenal/rules-engine";
 import { abilityRangeSquares } from "./abilityGeometry";
 
@@ -455,11 +456,7 @@ export function phaseMarks(step: TutorialStep, index: number, input: MarksInput)
   };
 
   const order = (squares: string[]): string[] =>
-    [...new Set(squares)].sort((a, b) => {
-      const fa = a.charCodeAt(0) - 97;
-      const fb = b.charCodeAt(0) - 97;
-      return fa !== fb ? fa - fb : Number(a[1]) - Number(b[1]);
-    });
+    [...new Set(squares)].sort(compareSquares);
 
   if (phase.mode === "target-only") {
     const square = phase.markSquare ?? squareFromTarget(target);
@@ -493,41 +490,33 @@ export function phaseMarks(step: TutorialStep, index: number, input: MarksInput)
 
   if (phase.mode === "all-moves") {
     /*
-     * Ходы ТОЛЬКО той фигуры, которой учит фаза — всегда, без фолбэка.
+     * Ходы фазы — ИЗ ТОГО ЖЕ источника, что точки на доске (.move-dot).
      *
-     * listMoves(state, pending) перечисляет легальные ходы ВСЕХ фигур текущего
-     * цвета (в движке перебор идёт по state.pieces). Отдать его в метки как
-     * есть нельзя: на доске загораются точки чужих фигур — в этапе «Мат» у
-     * дракона g5 появлялись ходы командира f7 (e8/f8/e6 и т.д.), в финале —
-     * ходы командира и мага.
+     * Раньше здесь был второй расчёт: listMoves() + свой фильтр по фигуре.
+     * Доска считала по `selected`, туториал — по клетке из сценария; наборы
+     * расходились (после каста pending меняет позицию, фигура успевает уйти
+     * с клетки), и на доске точки были верные, а кольца обводили ходы чужих
+     * фигур. Теперь оба зовут legalMovesForSelected/legalMovesForPiece.
      *
-     * Фигура фазы берётся строго из сценария:
-     *   1) phase.pieceSquare — клетка фигуры, заданная фазой;
-     *   2) phase.pieceId — id фигуры (если клетка могла измениться);
-     *   3) target вида piece-<клетка>.
-     * Текущий выбор игрока (input.selected) — только последний фолбэк, и только
-     * если он валиден: фигура есть на доске и ходит в этом ходу.
-     *
-     * Если фигура не определена — НИЧЕГО не рисуем. Общий список ходов всех
-     * фигур не показываем ни при каких условиях.
+     * Фигура фазы: pieceId → pieceSquare → target вида piece-<клетка>.
+     * Если у фазы ничего не задано — берём текущий выбор игрока, но только
+     * как клетку/id существующей фигуры этого цвета. Не нашли — ПУСТО
+     * (никаких «всех ходов» ни при каких условиях).
      */
     const source = phase.pieceSquare ?? squareFromTarget(target);
-    const piece =
-      (phase.pieceId
-        ? state.pieces.find((p) => p.id === phase.pieceId)
-        : undefined) ??
-      (source
-        ? state.pieces.find((p) => p.square === source && p.color === state.turn)
-        : undefined) ??
-      (input.selected == null
-        ? undefined
-        : state.pieces.find((p) => p.id === input.selected && p.color === state.turn));
-    if (!piece) return [];
-    return order(
-      listMoves(state, pending)
-        .filter((move) => move.pieceId === piece.id)
-        .map((move) => move.to),
-    );
+    if (phase.pieceId) {
+      const moves = legalMovesForPiece(state, pending, phase.pieceId);
+      return moves ? order(moves) : [];
+    }
+    if (source) {
+      const moves = legalMovesForSelected(state, pending, { square: source });
+      return moves ? order(moves) : [];
+    }
+    if (input.selected) {
+      const moves = legalMovesForSelected(state, pending, { pieceId: input.selected });
+      return moves ? order(moves) : [];
+    }
+    return [];
   }
 
   // single: клетка/фигура-цель, если фаза адресует доску.
