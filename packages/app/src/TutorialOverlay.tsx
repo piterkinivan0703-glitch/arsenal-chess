@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TutorialStep } from "./tutorialSteps";
+import { useI18n } from "./i18n";
 import {
   TUTORIAL_PAD,
   measureTutorialStep,
@@ -27,6 +28,18 @@ type Props = {
   step: TutorialStep;
   index: number;
   total: number;
+  /** Текущая фаза шага: подсветка и текст считаются по ней, а не по шагу. */
+  phaseIndex?: number;
+  /** Цель фазы, если это кнопка/карточка UI (иначе spotlight на step.target). */
+  phaseTarget?: string | null;
+  /** Клетки-метки фазы (ходы фигуры, диапазон способности, цель). */
+  marks?: readonly string[];
+  /** Главная клетка фазы — кольцо ярче (цель на фоне диапазона). */
+  markSquare?: string | null;
+  /** Текст фазы (перекрывает step.hint). */
+  phaseHint?: string | null;
+  /** Ошибка фазы: подсказка, как исправить (и шейк текущей цели). */
+  phaseError?: string | null;
   shakeKey: number;
   hintKey: number;
   onSkip: () => void;
@@ -49,7 +62,30 @@ const sameMeasurement = (a: TutorialMeasurement | null, b: TutorialMeasurement |
   return a.marks.every((mark, i) => mark.id === b.marks[i]?.id && box(mark.box, b.marks[i]?.box ?? null));
 };
 
-export default function TutorialOverlay({ step, index, total, shakeKey, hintKey, onSkip }: Props) {
+export default function TutorialOverlay({
+  step,
+  index,
+  total,
+  phaseIndex = 0,
+  phaseTarget = null,
+  marks = [],
+  markSquare = null,
+  phaseHint = null,
+  phaseError = null,
+  shakeKey,
+  hintKey,
+  onSkip,
+}: Props) {
+  const { t } = useI18n();
+  // Тексты фаз заданы ключами i18n (tutorial.*) — переводим на лету.
+  const text = (value: string | null): string | null =>
+    value ? (value.startsWith("tutorial.") ? t(value) : value) : null;
+  // Цель замера: кнопка/карточка фазы (cmd-*, piece-card-*) или основная цель шага.
+  const isUiTarget = (id: string | null): boolean =>
+    !!id && (id.startsWith("cmd-") || id.startsWith("piece-card-"));
+  const activeTarget = isUiTarget(phaseTarget) ? phaseTarget! : step.target;
+  // Шаг для замера: объединяем фазу с шагом (marks/markSquare — динамика фазы).
+  const measured = { ...step, target: activeTarget, marks, markSquare };
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const [measurement, setMeasurement] = useState<TutorialMeasurement | null>(null);
   const [reduced, setReduced] = useState(false);
@@ -68,7 +104,7 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
   // ресайзе, перерисовке доски и появлении/скрытии кнопок после действия.
   const measure = useCallback(() => {
     const overlay = overlayRef.current;
-    const next = measureTutorialStep(document, step, {
+    const next = measureTutorialStep(document, measured, {
       origin: overlay ? overlay.getBoundingClientRect() : null,
       viewport: { width: window.innerWidth, height: window.innerHeight },
     });
@@ -92,7 +128,7 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
       const resolved = targetElements(document, next.targetId ?? step.target)[0];
       scrollTargetIntoView(resolved ?? targetElements(document, step.target)[0] ?? null);
     }
-  }, [index, step]);
+  }, [index, step, measured]);
 
   useEffect(() => {
     let frame = 0;
@@ -133,7 +169,7 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
   // Мягкий шейк цели при неверном действии.
   useEffect(() => {
     if (shakeKey === 0) return;
-    const element = targetElements(document, step.target)[0];
+    const element = targetElements(document, activeTarget)[0];
     if (!element) return;
     element.classList.remove("tutorial-shake");
     // Перезапуск анимации.
@@ -141,7 +177,7 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
     element.classList.add("tutorial-shake");
     const timer = window.setTimeout(() => element.classList.remove("tutorial-shake"), 500);
     return () => window.clearTimeout(timer);
-  }, [shakeKey, step.target]);
+  }, [shakeKey, activeTarget]);
 
   const spotlight = measurement?.spotlight ?? null;
   const targetRect = measurement?.target ?? null;
@@ -181,7 +217,7 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
       {(measurement?.marks ?? []).map((mark, i) => (
         <span
           key={`${step.id}-${mark.id}-${i}`}
-          className="tutorial-mark"
+          className={`tutorial-mark${mark.emphasis ? " emphasis" : ""}`}
           data-tutorial-mark={mark.id}
           style={{ top: mark.box.top, left: mark.box.left, width: mark.box.width, height: mark.box.height }}
         />
@@ -228,7 +264,12 @@ export default function TutorialOverlay({ step, index, total, shakeKey, hintKey,
         <div className="tutorial-hint-step">
           ШАГ {index + 1} / {total} · {step.title.toUpperCase()}
         </div>
-        <p>{step.hint}</p>
+        <p>{text(phaseHint) ?? step.hint}</p>
+        {phaseError && (
+          <p className="tutorial-hint-error" role="alert">
+            {text(phaseError)}
+          </p>
+        )}
       </div>
     </div>
   );

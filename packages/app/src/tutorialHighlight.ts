@@ -49,8 +49,18 @@ export interface TutorialStepTargets {
   target: string;
   /** Цели, которые появляются после действия игрока (приоритетнее основной). */
   focus?: readonly string[];
-  /** Клетки/фигуры, которые дополнительно обводятся кольцом. */
-  highlights?: readonly string[];
+  /**
+   * Клетки-метки (кольца). Считаются ДИНАМИЧЕСКИ по текущей фазе шага:
+   * `phaseMarks()` возвращает ходы фигуры (all-moves), диапазон способности
+   * (range+target) или одну клетку (target-only). Пусто — колец нет.
+   */
+  marks?: readonly string[];
+  /**
+   * Отдельная «главная» клетка фазы: обводится ярче остальных меток
+   * (цель способности на фоне фиолетового диапазона). Может отсутствовать
+   * в `marks` — тогда добавляется к ним.
+   */
+  markSquare?: string | null;
   /** Прочие цели шага (панель маны/способностей, меню) — только самопроверка. */
   watches?: readonly string[];
 }
@@ -58,6 +68,8 @@ export interface TutorialStepTargets {
 export interface TutorialMark {
   id: string;
   box: Box;
+  /** Цель фазы (range+target): кольцо ярче, чем у диапазона способности. */
+  emphasis?: boolean;
 }
 
 export interface TutorialMeasurement {
@@ -361,12 +373,20 @@ export function measureTutorialStep(
 
   const marks: TutorialMark[] = [];
   if (doc) {
-    for (const square of step.highlights ?? []) {
+    // Ячейки фазы: ходы (all-moves), диапазон (range+target) или одна клетка.
+    // Их отсутствие в DOM (фигура/клетка исчезла после каста) — норма: кольцо
+    // просто не рисуется, поэтому подсветка гаснет автоматически.
+    const cells = [...new Set([...(step.marks ?? []), ...(step.markSquare ? [step.markSquare] : [])])];
+    for (const square of cells) {
       const element = highlightElement(doc, square);
       if (!element) continue;
       const rect = element.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
-      marks.push({ id: squareTargetId(square), box: paddedBox(toLocal(boxOfRect(rect)), markPad) });
+      marks.push({
+        id: squareTargetId(square),
+        box: paddedBox(toLocal(boxOfRect(rect)), markPad),
+        emphasis: step.markSquare === square,
+      });
     }
   }
 

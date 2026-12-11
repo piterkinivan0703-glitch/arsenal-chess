@@ -1,22 +1,71 @@
-import { defaultCatalog } from "@arsenal/catalog";
-import { createTestState, validateArmy } from "@arsenal/rules-engine";
+import { defaultCatalog, getEntry } from "@arsenal/catalog";
+import { createTestState, listMoves, validateArmy } from "@arsenal/rules-engine";
 import type { ArmyUnit, Cast, GameEvent, GameState, Turn } from "@arsenal/rules-engine";
+import { abilityRangeSquares } from "./abilityGeometry";
 
 /**
- * Сценарий интерактивного обучения: 8 шагов на реальном движке.
- * Каждый шаг — позиция (createTestState) + валидатор действия игрока.
- * Никаких видео и картинок: всё проверяется через applyTurn/previewCasts.
+ * Сценарий интерактивного обучения: 7 шагов на реальном движке.
  *
- * Цели подсветки заданы id, которые выставляются в DOM единым атрибутом
- * `data-tutorial-target` (см. tutorialHighlight.ts):
+ * Шаг = позиция (createTestState) + валидатор. Но подсказка внутри шага
+ * ДИНАМИЧЕСКАЯ: шаг состоит из фаз (TutorialPhase), и подсветка считается по
+ * ТЕКУЩЕЙ фазе, а не по статичному полю:
+ *
+ *  - single     — одна цель (фигура, клетка, кнопка);
+ *  - all-moves  — все легальные ходы выбранной фигуры (listMoves(state,pending));
+ *  - target-only— ровно одна клетка (например, f7), даже если ходов больше;
+ *  - range+target — диапазон способности (abilityRangeSquares, фиолетовые
+ *    клетки «куда достаёт») + отдельная яркая цель.
+ *
+ * Фаза переключается ТОЛЬКО действием игрока (trigger): клик по фигуре,
+ * кнопка способности, клетка, кнопка UI, применение каста. Значит подсветка
+ * всегда описывает следующий правильный шаг и «прыгает» синхронно с игрой,
+ * а не висит на стартовых клетках до конца этапа.
+ *
+ * Цели подсветки — `data-tutorial-target` (Game.tsx / Builder.tsx):
  *  - board — доска партии (Game), builder-board — доска конструктора;
  *  - square-<клетка>, piece-<клетка> — клетка и фигура на ней;
- *  - cmd-inspect / cmd-ability / cmd-confirm — основные кнопки действий;
- *  - piece-card-<тип> — карточка фигуры в каталоге конструктора;
- *  - confirm — кнопка «Подтвердить ход».
- * Цели из focus появляются позже (после выбора фигуры/хода), поэтому
- * spotlight переезжает на них, как только они видны.
+ *  - cmd-ability / cmd-confirm — кнопка способности и «Подтвердить ход»;
+ *  - piece-card-<тип> — карточка фигуры в каталоге конструктора.
  */
+
+export type TutorialPhaseMode = "single" | "all-moves" | "target-only" | "range+target";
+
+export type TutorialPhaseTrigger =
+  | "figure-selected"
+  | "ability-activated"
+  | "square-selected"
+  | "button-clicked"
+  | "cast-applied";
+
+export interface TutorialPhase {
+  mode: TutorialPhaseMode;
+  /** data-tutorial-target текущей фазы (piece-<квадрат>, square-<квадрат>, cmd-*). */
+  target?: string;
+  /** Доп. текст: перекрывает step.hint, пока фаза активна. */
+  hint?: string;
+  trigger: TutorialPhaseTrigger;
+  /**
+   * Для all-moves: чьи ходы показывать. Без id берётся фигура из target
+   * (`piece-d4`) или выбранная игроком.
+   */
+  pieceSquare?: string;
+  /** Для range+target: квадрат, с которого строится диапазон способности. */
+  sourceSquare?: string;
+  /** Для range+target: клетка-цель, которую подсвечиваем ярче диапазона. */
+  markSquare?: string;
+}
+
+/**
+ * Действие игрока, которым листается фаза. `type` совпадает с
+ * TutorialPhaseTrigger, остальные поля — контекст (какая фигура/клетка).
+ */
+export interface TutorialTriggerEvent {
+  type: TutorialPhaseTrigger;
+  pieceId?: string;
+  pieceType?: string;
+  square?: string;
+  id?: string;
+}
 
 export interface TutorialValidation {
   /** Позиция до действия. */
@@ -39,36 +88,40 @@ export interface BuilderTask {
   isValid: (units: ArmyUnit[]) => boolean;
   /** Подсказка о текущем прогрессе задания. */
   progress: (units: ArmyUnit[]) => string;
+  /**
+   * Клетка-цель задания (первый пехотинец): на неё ставится подсветка фазы
+   * drag&drop. null — подсказка не может её вычислить.
+   */
+  targetSquare?: string | null;
 }
 
 export interface TutorialStep {
   id: number;
   /** Короткий заголовок шага. */
   title: string;
-  /** Текст подсказки внизу экрана. */
+  /** Базовый текст подсказки (перекрывается hint фазы). */
   hint: string;
-  /** id элемента `data-tutorial-target` для spotlight (доска, кнопка, карточка). */
+  /** Цель «по умолчанию» — доска или карточка каталога (для самопроверки). */
   target: string;
   /**
-   * Цели, появляющиеся только после действия игрока (кнопка «подтвердить ход»,
-   * панель способности выбранной фигуры). Проверяются первыми: пока такой
-   * элемент виден в DOM, подсветка стоит на нём.
-   */
-  focus?: string[];
-  /** Клетки для подсветки (командиры, цели, клетки мата) — обводка + рамка. */
-  highlights?: string[];
-  /**
-   * Дополнительные элементы, которые шаг называет в тексте (панель маны,
-   * панель способности, кнопка меню). Используются DEV-самопроверкой: их
-   * наличие в DOM проверяется на каждом шаге.
+   * Цели, которые вызываются в тексте и проверяются DEV-самопроверкой
+   * (панель маны/способностей, кнопка меню). В фазах они не участвуют.
    */
   watches?: string[];
   /** Позиция-песочница шага (для игровых шагов). */
   state?: GameState;
-  /** Задание конструктора (шаг 7). */
+  /** Задание конструктора (шаг «Конструктор»). */
   builder?: BuilderTask;
-  /** После хода игрока бот-сценарий отвечает первым легальным ходом. */
-  autoReply?: boolean;
+  /** Фазы подсветки: первая фаза — стартовая. */
+  phases: TutorialPhase[];
+  /**
+   * Клетки-метки ТЕКУЩЕЙ фазы. Поле не задаётся в сценарии руками: его
+   * подставляет TutorialOverlay из phaseMarks() — так spotlight и кольца
+   * считаются по одной и той же фазе.
+   */
+  marks?: readonly string[];
+  /** Главная клетка фазы (обводится ярче): цель на фоне диапазона. */
+  markSquare?: string | null;
   validate: (v: TutorialValidation) => boolean;
 }
 
@@ -78,14 +131,22 @@ const pieceTypeOf = (state: GameState, pieceId: string): string | undefined =>
 const archerId = (state: GameState): string | undefined =>
   state.pieces.find((p) => p.type === "archer")?.id;
 
+/** Клетка фигуры по id (для построения цели piece-<квадрат>). */
+const squareOf = (state: GameState, pieceId: string | undefined): string | undefined =>
+  pieceId ? state.pieces.find((p) => p.id === pieceId)?.square : undefined;
+
 /* ── Позиции шагов ───────────────────────────────────────────────────────── */
 
 // Шаг 1: мат в 1 — дракон перекрывает восьмую горизонталь.
-const mateInOne = createTestState([
-  { type: "commander", color: "white", square: "f7" },
-  { type: "dragon", color: "white", square: "g5" },
-  { type: "commander", color: "black", square: "h8" },
-]);
+const mateInOne = createMateState();
+
+function createMateState(): GameState {
+  return createTestState([
+    { type: "commander", color: "white", square: "f7" },
+    { type: "dragon", color: "white", square: "g5" },
+    { type: "commander", color: "black", square: "h8" },
+  ]);
+}
 
 // Шаг 2: просто походить конём.
 const knightStep = createTestState([
@@ -115,19 +176,7 @@ const manaStep = createTestState(
   { mana: { white: 2, black: 0 } },
 );
 
-// Шаг 5: лучник на перезарядке — ходим другой фигурой, КД тикает.
-const cooldownStep = createTestState(
-  [
-    { type: "commander", color: "white", square: "a1" },
-    { type: "archer", color: "white", square: "d4", cooldowns: { shot: 2 } },
-    { type: "knight", color: "white", square: "b1" },
-    { type: "commander", color: "black", square: "h8" },
-    { type: "pawn", color: "black", square: "d6" },
-  ],
-  { mana: { white: 5, black: 0 } },
-);
-
-// Шаг 6: свободные касты — способность и ход в одном ходу.
+// Шаг 5 (бывший 6): свободные касты — способность и ход в одном ходу.
 const freeCastsStep = createTestState(
   [
     { type: "commander", color: "white", square: "a1" },
@@ -139,7 +188,7 @@ const freeCastsStep = createTestState(
   { mana: { white: 2, black: 0 } },
 );
 
-// Шаг 7: армия весом 22 при лимите 24 — замена пехотинца на лучника (+2).
+// Шаг 6 (бывший 7): армия весом 22 при лимите 24 — замена пехотинца на лучника (+2).
 const builderArmy: ArmyUnit[] = [
   { type: "commander", square: "e1" },
   { type: "dragon", square: "d1" },
@@ -152,8 +201,10 @@ const builderArmy: ArmyUnit[] = [
 ];
 const builderLimit = 24;
 const initialPawns = builderArmy.filter((unit) => unit.type === "pawn").length;
+/** Первый пехотинец армии — его место занимает лучник (клетка задания). */
+const builderTargetSquare = builderArmy.find((unit) => unit.type === "pawn")?.square ?? null;
 
-// Шаг 8: финал — заморозить защитника и поставить мат драконом.
+// Шаг 7 (бывший 8): финал — заморозить защитника и поставить мат драконом.
 const finalPuzzle = createTestState(
   [
     { type: "commander", color: "white", square: "f7" },
@@ -173,6 +224,7 @@ const isCheckmate = (v: TutorialValidation): boolean =>
 const builderTask: BuilderTask = {
   army: builderArmy,
   limit: builderLimit,
+  targetSquare: builderTargetSquare,
   isValid: (units) =>
     units.length === builderArmy.length &&
     units.some((unit) => unit.type === "archer") &&
@@ -189,15 +241,23 @@ const builderTask: BuilderTask = {
   },
 };
 
+/* ── Шаги ────────────────────────────────────────────────────────────────── */
+
 export const tutorialSteps: TutorialStep[] = [
   {
     id: 1,
     title: "Мат",
     hint: "Поставь мат командиру за один ход. Присмотрись к дракону — он бьёт далеко по прямой.",
     target: "board",
-    highlights: ["f7", "h8"],
     watches: ["mana"],
     state: mateInOne,
+    phases: [
+      // Старт: ТОЛЬКО дракон. Командиры f7/h8 в этой фазе не подсвечены —
+      // иначе непонятно, какую фигуру вести.
+      { mode: "single", target: "piece-g5", trigger: "figure-selected" },
+      { mode: "all-moves", pieceSquare: "g5", hint: "tutorial.anyHighlightedSquare", trigger: "square-selected" },
+      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+    ],
     validate: isCheckmate,
   },
   {
@@ -205,10 +265,13 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Ходы",
     hint: "Походи конём: выбери фигуру и свободную клетку.",
     target: "board",
-    focus: ["cmd-confirm", "confirm"],
-    highlights: ["g1"],
     watches: ["selected-panel"],
     state: knightStep,
+    phases: [
+      { mode: "single", target: "piece-g1", trigger: "figure-selected" },
+      { mode: "all-moves", pieceSquare: "g1", hint: "tutorial.anyHighlightedSquare", trigger: "square-selected" },
+      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+    ],
     validate: (v) => !!v.turn && pieceTypeOf(v.before, v.turn.move.pieceId) === "knight",
   },
   {
@@ -216,10 +279,15 @@ export const tutorialSteps: TutorialStep[] = [
     title: "Взятие и шах",
     hint: "Возьми фигуру — и заодно дай шах командиру.",
     target: "board",
-    focus: ["cmd-confirm", "confirm"],
-    highlights: ["h6", "f7", "h8"],
     watches: ["selected-panel"],
     state: captureCheckStep,
+    phases: [
+      // Только конь: стартовая подсветка f7/h8 сбивала с толку.
+      { mode: "single", target: "piece-h6", trigger: "figure-selected" },
+      // И только f7 — не все ходы коня (f5/g4/g8).
+      { mode: "target-only", target: "square-f7", trigger: "square-selected" },
+      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+    ],
     validate: (v) =>
       v.events.some((event) => event.type === "capture") &&
       v.events.some((event) => event.type === "check"),
@@ -227,12 +295,22 @@ export const tutorialSteps: TutorialStep[] = [
   {
     id: 4,
     title: "Мана",
-    hint: "Скастуй выстрел лучника (2 маны): выбери лучника, затем способность и цель.",
+    hint: "Скастуй выстрел лучника (2 маны): выбери лучника, затем способность и цель. После использования способность перезаряжается 2 хода — это кулдаун (КД).",
     target: "board",
-    focus: ["cmd-ability", "cmd-confirm"],
-    highlights: ["d4", "d6"],
     watches: ["mana", "selected-panel"],
     state: manaStep,
+    phases: [
+      { mode: "single", target: "piece-d4", trigger: "figure-selected" },
+      { mode: "single", target: "cmd-ability", trigger: "ability-activated" },
+      {
+        mode: "range+target",
+        sourceSquare: "d4",
+        markSquare: "d6",
+        hint: "tutorial.rangeExplanation",
+        trigger: "square-selected",
+      },
+      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+    ],
     validate: (v) => {
       const id = archerId(v.before);
       const shot = v.pendingCasts?.find((cast) => cast.pieceId === id && cast.abilityId === "shot");
@@ -241,53 +319,150 @@ export const tutorialSteps: TutorialStep[] = [
   },
   {
     id: 5,
-    title: "Куладаун",
-    hint: "Походи другой фигурой, чтобы увидеть, как КД лучника уменьшается.",
-    target: "board",
-    focus: ["cmd-confirm", "confirm"],
-    highlights: ["d4", "b1"],
-    watches: ["selected-panel"],
-    state: cooldownStep,
-    autoReply: true,
-    validate: (v) => {
-      const id = archerId(v.before);
-      if (!v.turn || !id || v.turn.move.pieceId === id) return false;
-      const before = v.before.pieces.find((p) => p.id === id)?.cooldowns["shot"] ?? 0;
-      const after = v.after.pieces.find((p) => p.id === id)?.cooldowns["shot"] ?? 0;
-      return before > 0 && after < before;
-    },
-  },
-  {
-    id: 6,
     title: "Свободные касты",
     hint: "За один ход скастуй способность и походи фигурой.",
     target: "board",
-    focus: ["cmd-ability", "cmd-confirm"],
-    highlights: ["d4", "d6"],
     watches: ["selected-panel"],
     state: freeCastsStep,
+    phases: [
+      { mode: "single", target: "piece-d4", trigger: "figure-selected" },
+      { mode: "single", target: "cmd-ability", trigger: "ability-activated" },
+      // Пешка d6 исчезает после выстрела — подсветка гаснет вместе с ней.
+      { mode: "target-only", target: "square-d6", trigger: "cast-applied" },
+      {
+        mode: "all-moves",
+        pieceSquare: "d4",
+        target: "piece-d4",
+        hint: "tutorial.anyPlayableSquare",
+        trigger: "square-selected",
+      },
+      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+    ],
     validate: (v) => !!v.turn && v.turn.casts.length >= 1,
   },
   {
-    id: 7,
+    id: 6,
     title: "Конструктор",
     hint: "Замени пехотинца на лучника, уложившись в вес: выбери лучника в каталоге и поставь его на место пехотинца.",
     target: "piece-card-archer",
     watches: ["builder-board", "weight-meter", "mirror"],
     builder: builderTask,
+    phases: [
+      { mode: "single", target: "piece-card-archer", trigger: "figure-selected" },
+      {
+        mode: "target-only",
+        target: `square-${builderTargetSquare ?? "a2"}`,
+        hint: "tutorial.builderDrop",
+        trigger: "cast-applied",
+      },
+    ],
+    // Шаг завершается не валидатором хода, а isValid армии (см. Tutorial.tsx).
     validate: () => false,
   },
   {
-    id: 8,
+    id: 7,
     title: "Финал",
     hint: "Найди мат за 1 ход: заморозь защитника, а потом ударь драконом.",
     target: "board",
-    focus: ["cmd-ability", "cmd-confirm"],
-    highlights: ["f4", "h6", "g7"],
     watches: ["mana", "selected-panel"],
     state: finalPuzzle,
+    phases: [
+      // Только маг: h6/g7 в стартовой подсветке были лишними.
+      { mode: "single", target: "piece-f4", trigger: "figure-selected" },
+      { mode: "single", target: "cmd-ability", trigger: "ability-activated" },
+      // После заморозки защитник h6 пропадает с подсветки (cast-applied).
+      { mode: "target-only", target: "square-h6", trigger: "cast-applied" },
+      { mode: "single", target: "piece-g5", trigger: "figure-selected" },
+      { mode: "all-moves", pieceSquare: "g5", hint: "tutorial.anyHighlightedSquare", trigger: "square-selected" },
+      { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
+    ],
     validate: isCheckmate,
   },
 ];
 
 export const tutorialStepCount = tutorialSteps.length;
+
+/* ── Помощники фаз (используются оверлеем и тестами) ─────────────────────── */
+
+/** Текущая фаза шага; за последней фазой держим последнюю (на случай лишних кликов). */
+export function phaseAt(step: TutorialStep, index: number): TutorialPhase {
+  const list = step.phases;
+  const safe = Math.max(0, Math.min(index, list.length - 1));
+  return list[safe] ?? { mode: "single", target: step.target, trigger: "button-clicked" };
+}
+
+/** Подсказка шага с учётом фазы (фаза может уточнить текст). */
+export function hintOf(step: TutorialStep, index: number): string {
+  return phaseAt(step, index).hint ?? step.hint;
+}
+
+export interface MarksInput {
+  state: GameState;
+  pending: Cast[];
+  /** Выбранная фигура (id) — для all-moves без pieceSquare. */
+  selected?: string | null;
+}
+
+/**
+ * Клетки-метки для текущей фазы: то, что оверлей обводит кольцами.
+ *
+ *  - all-moves     → listMoves(state, pending) выбранной фигуры (легальные ходы,
+ *                    с учётом уже собранных кастов);
+ *  - target-only   → ровно одна клетка (никогда не «все ходы»);
+ *  - range+target  → диапазон способности из abilityRangeSquares + цель;
+ *  - single        → клетка/фигура из target (piece-<клетка> или square-<клетка>).
+ *
+ * Появление/исчезновение фигуры меняет входной state — метки пересчитываются,
+ * поэтому после каста (пешка уничтожена) подсветка гаснет сама.
+ */
+export function phaseMarks(step: TutorialStep, index: number, input: MarksInput): string[] {
+  const phase = phaseAt(step, index);
+  const { state, pending } = input;
+  const target = phase.target;
+  const squareFromTarget = (id: string | undefined): string | undefined => {
+    const match = id?.match(/^(?:piece|square)-([a-h][1-8])$/);
+    return match?.[1] ?? (id && /^[a-h][1-8]$/.test(id) ? id : undefined);
+  };
+
+  const order = (squares: string[]): string[] =>
+    [...new Set(squares)].sort((a, b) => {
+      const fa = a.charCodeAt(0) - 97;
+      const fb = b.charCodeAt(0) - 97;
+      return fa !== fb ? fa - fb : Number(a[1]) - Number(b[1]);
+    });
+
+  if (phase.mode === "target-only") {
+    const square = phase.markSquare ?? squareFromTarget(target);
+    return square ? [square] : [];
+  }
+
+  if (phase.mode === "range+target") {
+    const source = phase.sourceSquare ?? squareFromTarget(target);
+    const piece = source ? state.pieces.find((p) => p.square === source) : undefined;
+    const definition = piece ? defaultCatalog.pieces.find((p) => p.type === piece.type) : undefined;
+    const ability = definition?.abilities[0];
+    // Диапазон — ровно тот, что рисует доска партии: по описанию из
+    // энциклопедии (у выстрела «1–3 клетки по прямой или диагонали» →
+    // 8 направлений × 3 = 24 фиолетовые клетки; у заморозки «радиус 3»).
+    const entry = piece ? getEntry(piece.type) : null;
+    const documented = entry?.ability?.range ?? "";
+    const range = piece && ability ? abilityRangeSquares(piece.square, ability, documented) : [];
+    // Цель способности обязана быть в метках, даже если попала в диапазон
+    // (d6 — вертикаль от d4): отдельное яркое кольцо поверх фиолетовых клеток.
+    const mark = phase.markSquare ?? squareFromTarget(target);
+    return order([...range, ...(mark ? [mark] : [])]);
+  }
+
+  if (phase.mode === "all-moves") {
+    const source = phase.pieceSquare ?? squareFromTarget(target);
+    const piece =
+      (source ? state.pieces.find((p) => p.square === source) : undefined) ??
+      (input.selected ? state.pieces.find((p) => p.id === input.selected) : undefined);
+    if (!piece) return [];
+    return order(listMoves(state, pending).filter((move) => move.pieceId === piece.id).map((move) => move.to));
+  }
+
+  // single: клетка/фигура-цель, если фаза адресует доску.
+  const square = squareFromTarget(target);
+  return square ? [square] : [];
+}
