@@ -24,6 +24,11 @@
 /* Прозрачная рамка самого элемента-цели: отладочный ориентир и граница попадания. */
 .tutorial-target-box{position:absolute;pointer-events:none;border:0}
 .tutorial-mark{position:absolute;border:2px solid #f0c37e;border-radius:8px;box-shadow:0 0 14px #f0c37e88;animation:tutorialMark 1.6s ease-in-out infinite}
+/* Главная клетка фазы (range+target): ярче колец диапазона способности. */
+.tutorial-mark.emphasis{border-color:#fff4dc;border-width:3px;box-shadow:0 0 22px #ffe9b8,0 0 8px #fff4dc inset;z-index:2}
+/* Фаза drag&drop конструктора: клетка задания видна и во время перетаскивания. */
+.board .square.tutorial-drop-target{outline:2px dashed #f0c37e;outline-offset:-6px;box-shadow:inset 0 0 18px #f0c37e55}
+.tutorial-hint-error{max-width:660px;margin:8px auto 0;text-align:center;font-size:15px;font-weight:700;color:#ffb68a}
 .tutorial-top{position:absolute;top:12px;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px}
 .tutorial-progress{display:flex;gap:6px;align-items:center;background:#151817e6;border:1px solid #3a3f37;border-radius:999px;padding:9px 13px}
 .tutorial-progress i{display:block;width:8px;height:8px;border-radius:50%;background:#4a4f46;transition:.25s}

@@ -515,6 +515,14 @@ const RU = {
     titleEarned: 'Титул «{{title}}» получен',
     tutorialAvailable: 'Обучение доступно в настройках',
   },
+  tutorial: {
+    anyHighlightedSquare: 'Можно сходить на любую из подсвеченных клеток',
+    anyPlayableSquare: 'Можно пойти на любую из подсвеченных клеток',
+    rangeExplanation:
+      'Фиолетовые клетки — это клетки, на которые потенциально действует способность. Это не ходы фигуры.',
+    builderDrop: 'Поставь лучника на клетку a2',
+    builderWrongPiece: 'Не та фигура — выбери лучника в каталоге и поставь его на клетку a2',
+  },
 };
 
 type Resource = typeof RU;
@@ -1020,6 +1028,14 @@ const EN: Resource = {
     accountDeleted: 'Account and all data deleted',
     titleEarned: 'Title “{{title}}” unlocked',
     tutorialAvailable: 'Tutorial is available in Settings',
+  },
+  tutorial: {
+    anyHighlightedSquare: 'You can move to any of the highlighted squares',
+    anyPlayableSquare: 'You can move to any of the highlighted squares',
+    rangeExplanation:
+      'Purple squares show where the ability can potentially reach. These are not the piece moves.',
+    builderDrop: 'Place the archer on square a2',
+    builderWrongPiece: 'Wrong piece — pick the archer in the catalog and place it on square a2',
   },
 };
 

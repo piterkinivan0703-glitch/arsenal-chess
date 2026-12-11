@@ -15,6 +15,7 @@ import Glyph from './Glyph';
 import CodexDialog from './CodexDialog';
 import BookIcon from './CodexIcon';
 import { codexPieceId, createLongPressTracker, resolveSquareClick } from './boardInspect';
+import { abilityRangeSquares, breathRangeFrom } from './abilityGeometry';
 
 /** Всё, что нужно экрану партии, чтобы играть против бота (необязательное). */
 export interface BotView{level:BotLevel;thinking:boolean;onResign:()=>void}
@@ -35,82 +36,6 @@ function LeagueBadge({league,rating}:{league:string|null;rating:number|null}){
  return <span className="league-badge" style={info?{borderColor:info.color,color:info.color}:undefined} title={league?t(`league.${league}`):t('common.calibration')}>{info&&league?`${info.icon} ${t(`league.${league}`)}`:`◌ ${t('common.calibration')}`} <b>{Math.round(rating)}</b></span>;
 }
 const reasonKey:Record<string,string>={checkmate:'status.checkmate',stalemate:'status.stalemate',draw_repetition:'status.draw_repetition',draw_sixty:'status.draw_sixty',draw_limit:'status.draw_limit',draw_agreement:'status.draw_agreement',resignation:'status.resignation',timeout:'status.timeout',disconnect:'status.disconnect'};
-
-const BOARD_FILES = 'abcdefgh';
-const ORTHOGONAL_DIRECTIONS: readonly (readonly [number, number])[] = [
- [1,0],[-1,0],[0,1],[0,-1],
-];
-const ABILITY_LINE_DIRECTIONS: readonly (readonly [number, number])[] = [
- ...ORTHOGONAL_DIRECTIONS,[1,1],[1,-1],[-1,1],[-1,-1],
-];
-const BREATH_DIRECTIONS: readonly Direction[] = ['N','E','S','W'];
-
-/** Числа в range — редакционное описание из encyclopedia.json; используем их для визуальной геометрии. */
-function documentedRangeLimit(range:string,fallback:number):number{
- const values=range.match(/\d+/g)?.map(Number)??[];
- return values.length?Math.max(...values):fallback;
-}
-function documentedRadius(range:string,fallback:number):number{
- const match=range.match(/(?:радиус|radius)\s*(\d+)/i);
- return match?Number(match[1]):documentedRangeLimit(range,fallback);
-}
-function boardSquare(file:number,rank:number):string|null{
- return file>=0&&file<8&&rank>=0&&rank<8?`${BOARD_FILES[file]}${rank+1}`:null;
-}
-function breathRangeFrom(square:string,direction:Direction):string[]{
- const file=BOARD_FILES.indexOf(square[0]??'');
- const rank=Number(square[1])-1;
- if(file<0||rank<0||rank>7)return [];
- const vectors:Record<Direction,readonly [number,number]>={N:[0,1],E:[1,0],S:[0,-1],W:[-1,0]};
- const perpendicular:Record<Direction,readonly [number,number]>={N:[1,0],S:[1,0],E:[0,1],W:[0,1]};
- const [forwardFile,forwardRank]=vectors[direction];
- const [sideFile,sideRank]=perpendicular[direction];
- const squares=[
-  boardSquare(file+forwardFile,rank+forwardRank),
-  boardSquare(file+forwardFile*2+sideFile,rank+forwardRank*2+sideRank),
-  boardSquare(file+forwardFile*2-sideFile,rank+forwardRank*2-sideRank),
- ];
- return squares.filter((target):target is string=>target!==null);
-}
-/** Строит визуальную зону способности по форме её цели и документированной дальности. */
-function abilityRangeSquares(square:string,ability:AbilityDef,documentedRange:string):string[]{
- const file=BOARD_FILES.indexOf(square[0]??'');
- const rank=Number(square[1])-1;
- if(file<0||rank<0||rank>7)return [];
- const result=new Set<string>();
- const add=(targetFile:number,targetRank:number)=>{
-  const target=boardSquare(targetFile,targetRank);
-  if(target)result.add(target);
- };
- switch(ability.target){
-  case 'enemyOrthogonalExact':{
-   const distance=documentedRangeLimit(documentedRange,ability.distance??2);
-   for(const [df,dr] of ORTHOGONAL_DIRECTIONS)add(file+df*distance,rank+dr*distance);
-   break;
-  }
-  case 'enemyLine':{
-   const maximum=documentedRangeLimit(documentedRange,ability.distance??3);
-   for(const [df,dr] of ABILITY_LINE_DIRECTIONS){
-    for(let distance=1;distance<=maximum;distance++)add(file+df*distance,rank+dr*distance);
-   }
-   break;
-  }
-  case 'allyRadius':
-  case 'enemyRadius':{
-   const radius=documentedRadius(documentedRange,ability.radius??0);
-   for(let df=-radius;df<=radius;df++){
-    for(let dr=-radius;dr<=radius;dr++)add(file+df,rank+dr);
-   }
-   break;
-  }
-  case 'breath':
-   for(const direction of BREATH_DIRECTIONS){
-    for(const target of breathRangeFrom(square,direction))result.add(target);
-   }
-   break;
- }
- return [...result];
-}
 
 export default function Game(p:Props){
  const {t}=useI18n();

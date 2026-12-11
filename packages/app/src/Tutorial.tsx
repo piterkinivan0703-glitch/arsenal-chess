@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyTurn, enumerateLegalTurns, previewCasts } from "@arsenal/rules-engine";
 import type { ArmyUnit, Cast, Color, GameEvent, GameState, Move } from "@arsenal/rules-engine";
 import Builder from "./Builder";
 import Game from "./Game";
 import TutorialOverlay from "./TutorialOverlay";
 import { makePreset } from "./data";
-import { tutorialSteps } from "./tutorialSteps";
+import { phaseAt, phaseMarks, tutorialSteps } from "./tutorialSteps";
+import type { TutorialPhase, TutorialTriggerEvent } from "./tutorialSteps";
 import { trackEvent } from "./analytics";
 
 /**
- * Интерактивное обучение: 8 шагов на реальном движке в режиме песочницы.
+ * Интерактивное обучение: 7 шагов на реальном движке в режиме песочницы.
+ *
+ * Шаг больше не статичен: внутри шага есть ФАЗЫ (tutorialSteps.ts), и каждая
+ * фаза переключается действием игрока — выбрал фигуру, нажал способность,
+ * кликнул клетку, нажал кнопку, применил каст. Подсветка считается по
+ * текущей фазе: только дракон → все ходы дракона → «Подтвердить ход».
+ *
  * Шаг меняется только после валидации действия; ошибка — мягкий шейк и
  * повтор подсказки, без «провала».
  */
@@ -17,6 +24,11 @@ import { trackEvent } from "./analytics";
 type Props = {
   onComplete: () => void;
   onSkip: () => void;
+  /**
+   * Стартовый шаг (0-based). Только для тестов: прод всегда начинает с 1-го
+   * шага (значение по умолчанию), пользователь не может «перескочить» обучение.
+   */
+  startAt?: number;
 };
 
 const firstState = (index: number): GameState | null => tutorialSteps[index]?.state ?? null;
@@ -31,18 +43,28 @@ const DEFAULT_BUILDER_LIMIT = 24;
  * видимая цель — кнопка/карточка отрисована в тот же момент, что и шаг.
  */
 const needsBuilder = (item: typeof tutorialSteps[number] | undefined): boolean =>
-  !!item && (!!item.builder || [item.target, ...(item.focus ?? [])].some((id) => id.startsWith("piece-card-")));
+  !!item &&
+  (!!item.builder ||
+    [item.target, ...item.phases.map((phase) => phase.target ?? "")].some((id) =>
+      id.startsWith("piece-card-"),
+    ));
 
-export default function Tutorial({ onComplete, onSkip }: Props) {
-  const [index, setIndex] = useState(0);
+/** Последняя фаза шага — «висящая» цель ошибки (куда ставить лучника и т.п.). */
+const lastPhase = (step: typeof tutorialSteps[number]): TutorialPhase =>
+  phaseAt(step, step.phases.length - 1);
+
+export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
+  const [index, setIndex] = useState(startAt);
   const step = tutorialSteps[index]!;
   const builder = needsBuilder(step);
+
+  const [phaseIndex, setPhaseIndex] = useState(0);
 
   useEffect(() => {
     trackEvent("tutorial_step", { step: index + 1, total: tutorialSteps.length });
   }, [index]);
 
-  const [game, setGame] = useState<GameState | null>(() => firstState(0));
+  const [game, setGame] = useState<GameState | null>(() => firstState(startAt));
   const [pending, setPending] = useState<Cast[]>([]);
   const [move, setMove] = useState<Move | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -52,12 +74,18 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
   const [captures, setCaptures] = useState(0);
   const [casts, setCasts] = useState(0);
 
-  const [army, setArmy] = useState<ArmyUnit[]>(() => firstArmy(6));
+  const [army, setArmy] = useState<ArmyUnit[]>(() => firstArmy(startAt));
   const [blackArmy] = useState<ArmyUnit[]>(() => makePreset("Классика", "black"));
 
   const [shakeKey, setShakeKey] = useState(0);
   const [hintKey, setHintKey] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
+  /**
+   * Ошибка фазы: неправильная фигура/клетка. Подсветка возвращается на цель
+   * задания, подсказка уточняет, что нужно сделать (шаг «Конструктор»:
+   * «Поставь лучника на клетку a2»).
+   */
+  const [phaseError, setPhaseError] = useState<string | null>(null);
 
   const timer = useRef<number | null>(null);
   const advancing = useRef(false);
@@ -77,6 +105,8 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
 
   const resetPosition = (nextIndex: number) => {
     const next = tutorialSteps[nextIndex];
+    setPhaseIndex(0);
+    setPhaseError(null);
     setGame(next?.state ?? null);
     setPending([]);
     setMove(null);
@@ -123,8 +153,56 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
       setMove(null);
       setSelected(null);
       setTargeting(false);
+      setPhaseIndex(0);
+      setPhaseError(null);
     }, 420);
   };
+
+  /**
+   * Переход к фазе по триггеру. Фаза меняется только вперёд: повторное
+   * действие на уже открытой фазе ничего не ломает (игрок может передумать
+   * и выбрать другую фигуру — подсветка снова станет фазой выбора).
+   */
+  const advancePhase = (event: TutorialTriggerEvent) => {
+    const current = phaseAt(step, phaseIndex);
+    if (current.trigger !== event.type) return;
+    if (phaseIndex >= step.phases.length - 1) return;
+    setPhaseIndex((value) => Math.min(value + 1, step.phases.length - 1));
+    setPhaseError(null);
+  };
+
+  /** Клик по фигуре на доске: смена выбора — это всегда начало шага. */
+  const handleSelect = useCallback(
+    (id: string | null) => {
+      setSelected(id);
+      setPhaseError(null);
+      // Игрок кликнул фигуру, когда подсказка этого и ждала, — следующая фаза.
+      if (id) advancePhase({ type: "figure-selected", pieceId: id });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phaseIndex, step],
+  );
+
+  /** Клик по клетке доски (клетка выбрана — переход к подтверждению). */
+  const handleChooseMove = useCallback(
+    (next: Move) => {
+      setMove(next);
+      setPhaseError(null);
+      advancePhase({ type: "square-selected", square: next.to });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phaseIndex, step],
+  );
+
+  /** Нажатие кнопки способности (targeting включается — ждём цель). */
+  const handleTargeting = useCallback(
+    (value: boolean) => {
+      setTargeting(value);
+      if (value) advancePhase({ type: "ability-activated" });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phaseIndex, step],
+  );
 
   function commit() {
     if (!game || !move || advancing.current) return;
@@ -143,24 +221,10 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
     setMove(null);
     setSelected(null);
     setTargeting(false);
+    advancePhase({ type: "button-clicked", id: "cmd-confirm" });
 
-    let after = result.state;
-    const allEvents = [...result.events];
-    // Шаг про КД: КД тикает в начале хода владельца, поэтому прокручиваем
-    // ответ соперника — иначе уменьшение кулдауна не увидеть за один ход.
-    if (step.autoReply && after.status === "ongoing") {
-      const replies = enumerateLegalTurns(after, 4);
-      const reply = replies[0];
-      if (reply) {
-        const next = applyTurn(after, reply);
-        if (next.ok) {
-          after = next.state;
-          allEvents.push(...next.events);
-        }
-      }
-    }
-
-    const valid = step.validate({ before: game, after, turn, events: allEvents });
+    const after = result.state;
+    const valid = step.validate({ before: game, after, turn, events: result.events });
     if (valid) succeed();
     else retry("Не то действие — попробуй ещё раз");
   }
@@ -168,9 +232,15 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
   function addCast(cast: Cast) {
     if (!game || advancing.current) return;
     const next = [...pending, cast];
+    const preview = previewCasts(game, next);
+    const after = "state" in preview ? preview.state : game;
+
+    // Каст применён: если его цель исчезла с доски (выстрел), подсветка этой
+    // клетки гаснет автоматически — фаза уже пересчитывается по новому state.
+    advancePhase({ type: "cast-applied", square: cast.target ?? undefined });
+
     if (step.id === 4) {
-      const preview = previewCasts(game, next);
-      const after = "state" in preview ? preview.state : game;
+      // Шаг «Мана»: каст сам по себе завершает шаг (подтверждение не нужно).
       if (step.validate({ before: game, after, events: [], pendingCasts: next })) {
         setPending(next);
         setMove(null);
@@ -182,9 +252,14 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
     setPending(next);
     setMove(null);
     setTargeting(false);
+    // Ход лучника в шаге «Свободные касты» — теперь выбираем клетку хода.
+    advancePhase({ type: "square-selected", square: cast.target });
   }
 
   // Шаг конструктора: как только армия стала валидной — шаг засчитан.
+  // Зависимости армии и шага: после drag&drop setArmy обновляет армию,
+  // эффект срабатывает заново и переводит на следующий шаг (раньше при
+  // перетаскивании this не происходило).
   useEffect(() => {
     if (!step.builder || advancing.current) return;
     if (step.builder.isValid(army)) succeed();
@@ -197,6 +272,43 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
     if (color === "white") setArmy(units);
   }, []);
 
+  /**
+   * Клик по карточке каталога (шаг «Конструктор», фаза 1): фаза ждёт выбора
+   * лучника. Клик по другой карточке — ошибка с подсказкой, без провала.
+   */
+  const handleCatalogPick = useCallback(
+    (type: string) => {
+      const current = phaseAt(step, phaseIndex);
+      if (current.mode === "single" && current.target === `piece-card-${type}`) {
+        setPhaseError(null);
+        advancePhase({ type: "figure-selected", pieceType: type });
+        return;
+      }
+      if (current.target?.startsWith("piece-card-")) {
+        // Не та фигура: возвращаем подсветку на нужную карточку.
+        setPhaseError("tutorial.builderWrongPiece");
+        setShakeKey((key) => key + 1);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phaseIndex, step],
+  );
+
+  const marks = useMemo(
+    () =>
+      game
+        ? phaseMarks(step, phaseIndex, { state: game, pending, selected })
+        : [],
+    [game, pending, selected, phaseIndex, step],
+  );
+
+  const currentPhase = phaseAt(step, phaseIndex);
+  // Цель подсветки: фаза адресует кнопку/карточку? Иначе остаётся доска.
+  const isUiTarget = (id: string | undefined): boolean =>
+    !!id && (id.startsWith("cmd-") || id.startsWith("piece-card-") || !/[-][a-h][1-8]$/.test(id) && !/^[a-h][1-8]$/.test(id));
+  const phaseTarget = currentPhase.target;
+  const spotlightTarget = isUiTarget(phaseTarget) ? phaseTarget! : step.target;
+
   return (
     <div className="tutorial-root">
       {builder ? (
@@ -208,6 +320,8 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
           setLimit={() => undefined}
           setArmy={setTutorialArmy}
           start={() => undefined}
+          onPickPiece={handleCatalogPick}
+          tutorialDropSquare={step.builder?.targetSquare ?? null}
         />
       ) : game ? (
         <Game
@@ -222,19 +336,21 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
           castCount={casts}
           handoff={false}
           passEnabled={false}
-          select={setSelected}
-          setTargeting={setTargeting}
+          select={handleSelect}
+          setTargeting={handleTargeting}
           addCast={addCast}
           removeCast={(indexToCut) => {
             setPending((list) => list.slice(0, indexToCut));
             setMove(null);
           }}
-          chooseMove={setMove}
+          chooseMove={handleChooseMove}
           clear={() => {
             setPending([]);
             setMove(null);
             setSelected(null);
             setTargeting(false);
+            setPhaseError(null);
+            setPhaseIndex(0);
           }}
           commit={commit}
           continueTurn={() => undefined}
@@ -250,6 +366,12 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
         step={step}
         index={index}
         total={tutorialSteps.length}
+        phaseIndex={phaseIndex}
+        phaseTarget={phaseTarget}
+        marks={marks}
+        markSquare={currentPhase.markSquare ?? null}
+        phaseHint={currentPhase.hint ?? null}
+        phaseError={phaseError}
         shakeKey={shakeKey}
         hintKey={hintKey}
         onSkip={onSkip}
@@ -263,7 +385,9 @@ export default function Tutorial({ onComplete, onSkip }: Props) {
 
       {builder && step.builder && (
         <div className="tutorial-builder-status">
-          {step.builder.progress(army)} · Задание: замени пехотинца на лучника, не превысив лимит веса.
+          {step.builder.progress(army)} · {lastPhase(step).mode === "target-only"
+            ? `Задание: поставь лучника на клетку ${step.builder.targetSquare?.toUpperCase() ?? "a2"}.`
+            : "Задание: замени пехотинца на лучника, не превысив лимит веса."}
         </div>
       )}
     </div>
