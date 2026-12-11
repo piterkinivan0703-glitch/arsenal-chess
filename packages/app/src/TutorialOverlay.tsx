@@ -36,6 +36,8 @@ type Props = {
   marks?: readonly string[];
   /** Главная клетка фазы — кольцо ярче (цель на фоне диапазона). */
   markSquare?: string | null;
+  /** Режим текущей фазы: в all-moves кольцо на фигуре-источнике не рисуем. */
+  phaseMode?: string | null;
   /** Текст фазы (перекрывает step.hint). */
   phaseHint?: string | null;
   /** Ошибка фазы: подсказка, как исправить (и шейк текущей цели). */
@@ -70,6 +72,7 @@ export default function TutorialOverlay({
   phaseTarget = null,
   marks = [],
   markSquare = null,
+  phaseMode = null,
   phaseHint = null,
   phaseError = null,
   shakeKey,
@@ -80,16 +83,60 @@ export default function TutorialOverlay({
   // Тексты фаз заданы ключами i18n (tutorial.*) — переводим на лету.
   const text = (value: string | null): string | null =>
     value ? (value.startsWith("tutorial.") ? t(value) : value) : null;
-  // Цель замера: кнопка/карточка фазы (cmd-*, piece-card-*) или основная цель шага.
-  const isUiTarget = (id: string | null): boolean =>
-    !!id && (id.startsWith("cmd-") || id.startsWith("piece-card-"));
-  const activeTarget = isUiTarget(phaseTarget) ? phaseTarget! : step.target;
+  /*
+   * Цель замера — цель ФАЗЫ: кнопка (cmd-*), карточка каталога (piece-card-*),
+   * клетка (square-a2) или фигура (piece-e4). Для доски шага (builder-board)
+   * остаётся step.target. Раньше клетки отбрасывались — и в конструкторе
+   * спотлайт застревал на карточке лучника, хотя фаза уже ждала a2.
+   */
+  const phaseTargetResolved = ((): string => {
+    const id = phaseTarget ?? "";
+    if (!id) return step.target;
+    if (id.startsWith("cmd-") || id.startsWith("piece-card-")) return id;
+    if (id.startsWith("square-") || id.startsWith("piece-")) return id;
+    return step.target;
+  })();
+  const activeTarget = phaseTargetResolved;
+  // Главная клетка фазы: если spotlight ушёл на UI-кнопку, цель всё равно
+  // обводится ярким кольцом (emphasis) — игрок видит, КУДА ставить фигуру.
+  /*
+   * Яркая клетка фазы (emphasis-кольцо).
+   *
+   * 1) markSquare фазы (range+target) — приоритет;
+   * 2) цель-клетка (square-a2 / piece-d4) — тогда spotlight уже стоит на ней,
+   *    а кольцо дублирует её в списке меток и рисуется ярким;
+   * 3) цель — карточка/кнопка, а у задания есть клетка: обводим клетку задания,
+   *    чтобы во время drag&drop было видно, КУДА ставить.
+   *
+   * Для фаз с ходами (all-moves) spotlight стоит на доске, и лишнее кольцо на
+   * клетке фигуры только мешало бы — поэтому там emphasis не включается.
+   */
+  const emphasisSquare =
+    markSquare ??
+    ((): string | null => {
+      // В фазе «все ходы» цель piece-<клетка> — это ФИГУРА, чьи ходы показываем,
+      // а не место для установки: яркое кольцо на ней не нужно.
+      if (phaseMode === "all-moves") return null;
+      const cellOfTarget = phaseTargetResolved.match(/^(?:square|piece)-([a-h][1-8])$/)?.[1];
+      if (cellOfTarget) return cellOfTarget;
+      const uiTarget = phaseTargetResolved.startsWith("cmd-") ||
+        phaseTargetResolved.startsWith("piece-card-");
+      return uiTarget ? (step.builder?.targetSquare ?? null) : null;
+    })();
   // Шаг для замера: объединяем фазу с шагом (marks/markSquare — динамика фазы).
-  const measured = { ...step, target: activeTarget, marks, markSquare };
+  const measured = {
+    ...step,
+    target: activeTarget,
+    marks: emphasisSquare && !marks.includes(emphasisSquare) ? [...marks, emphasisSquare] : marks,
+    markSquare: emphasisSquare,
+  };
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const [measurement, setMeasurement] = useState<TutorialMeasurement | null>(null);
   const [reduced, setReduced] = useState(false);
   const missingRef = useRef<string | null>(null);
+  // Отложенное DEV-предупреждение «цель не найдена» (гасит транзитные кадры).
+  const missingWarnTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(missingWarnTimer.current), []);
 
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -113,14 +160,27 @@ export default function TutorialOverlay({
     // DEV-самопроверка: у шага не оказалось ни одной цели в DOM — предупреждаем
     // с номером шага и селектором. Если цель есть, но утонула под скроллом,
     // подтягиваем её в видимую область.
+    /*
+     * Цель может пропасть на ОДИН кадр посреди действия: каст снял цель
+     * способности, шаг переключился на конструктор, доска успела
+     * перерисоваться раньше оверлея. Это не ошибка — поэтому предупреждаем
+     * не сразу, а если цель не появилась через 150 мс (дебаунс).
+     */
     if (!next.targetPresent) {
       const selector = next.missing[0] ?? next.selector;
-      if (missingRef.current !== `${index}:${selector}`) {
-        missingRef.current = `${index}:${selector}`;
-        warnMissingTarget(index + 1, step.target, selector);
+      const key = `${index}:${selector}`;
+      if (missingRef.current !== key) {
+        missingRef.current = key;
+        window.clearTimeout(missingWarnTimer.current);
+        missingWarnTimer.current = window.setTimeout(() => {
+          // Номер шага и цель — именно текущей фазы: раньше здесь стоял
+          // step.target (общая цель шага), и предупреждение врало про «board».
+          warnMissingTarget(index + 1, activeTarget, selector);
+        }, 150);
       }
     } else {
       missingRef.current = null;
+      window.clearTimeout(missingWarnTimer.current);
     }
     // Цель целиком или частично за пределами скролл-контейнера — подтягиваем:
     // подсветка обязана стоять на видимом элементе.

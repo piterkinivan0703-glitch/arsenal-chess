@@ -185,7 +185,7 @@ describe("единый атрибут цели data-tutorial-target", () => {
       expect(step.target).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]*$/);
     }
     // Шаг конструктора больше не ищет карточку по «сырому» типу фигуры.
-    expect(tutorialSteps.find((item) => item.id === 6)?.target).toBe("piece-card-archer");
+    expect(tutorialSteps.find((item) => item.id === 5)?.target).toBe("piece-card-archer");
     // У каждого шага первая фаза — стартовая и имеет trigger.
     for (const step of tutorialSteps) {
       expect(step.phases.length).toBeGreaterThan(0);
@@ -413,7 +413,8 @@ describe("точность подсветки: центр рамки = цент�
 });
 
 describe("DEV-самопроверка: цель шага отсутствует в DOM", () => {
-  it("console.warn содержит номер шага и селектор цели", () => {
+  it("console.warn содержит номер шага и селектор цели", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const fake: TutorialStep = {
       id: 99,
@@ -432,6 +433,9 @@ describe("DEV-самопроверка: цель шага отсутствует
         createElement(TutorialOverlay, { step: fake, index: 4, total: 8, shakeKey: 0, hintKey: 0, onSkip: noop }),
       );
     });
+    // Предупреждение отложено на 150 мс (гасит транзитные кадры смены шага).
+    expect(warn).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(200); });
     expect(warn).toHaveBeenCalled();
     const message = String(warn.mock.calls[0]?.[0] ?? "");
     expect(message).toContain("Шаг 5");
@@ -442,6 +446,7 @@ describe("DEV-самопроверка: цель шага отсутствует
     act(() => root.unmount());
     host.remove();
     warn.mockRestore();
+    vi.useRealTimers();
   });
 });
 
@@ -651,7 +656,7 @@ describe("подсветка появляется вместе с кнопкой
 
 describe("прогон обучения: на каждом шаге цель в DOM и покрыта подсветкой", () => {
   // Шаг сменяется через 750 мс после «Верно!» — ждём сам переход по тексту
-  // шапки «ШАГ n / 7», без фиксированных пауз.
+  // шапки «ШАГ n / 6», без фиксированных пауз.
   const stepNumber = () => {
     const text = document.querySelector(".tutorial-hint-step")?.textContent ?? "";
     return Number(text.match(/ШАГ (\d+)/)?.[1] ?? 0);
@@ -709,7 +714,7 @@ describe("прогон обучения: на каждом шаге цель в 
     return measurement;
   }
 
-  it("шаги 1–7 проходятся подряд: у каждого шага и фазы видимая покрытая цель", { timeout: 40_000 }, async () => {
+  it("шаги 1–6 проходятся подряд: у каждого шага и фазы видимая покрытая цель", { timeout: 40_000 }, async () => {
     const warns: string[] = [];
     const warn = vi.spyOn(console, "warn").mockImplementation((...args) => {
       warns.push(String(args[0]));
@@ -775,42 +780,37 @@ describe("прогон обучения: на каждом шаге цель в 
     await act(async () => { confirmButton().click(); });
     await waitForStep(4);
 
-    // ── Шаг 4: лучник d4 → способность → диапазон + цель d6 ──────────────
+    // ── Шаг 4: лучник → выстрел (кольцо только на d6) → ход им же → подтвердить
     expect(marksOnBoard()).toEqual(["square-d4"]);
     await clickPiece("d4");
     expect(abilityButton().disabled).toBe(false);
     expectStepCovered(tutorialSteps[3]!, "cmd-ability");
     await act(async () => { abilityButton().click(); });
-    // Фаза «диапазон способности»: подсказка про фиолетовые клетки + d6 ярче.
+    // Фаза «диапазон способности»: подсказка про фиолетовые клетки, кольцо одно.
     expect(hintText()).toContain("Фиолетовые клетки");
-    const range = marksOnBoard();
-    expect(range).toContain("square-d6");
-    expect(range.length).toBeGreaterThan(10);
+    // Диапазон рисует доска (фиолетовые клетки), в кольцах — только цель d6.
+    expect(marksOnBoard()).toEqual(["square-d6"]);
     const emphasis = document.querySelector<HTMLElement>(".tutorial-mark.emphasis");
     expect(emphasis?.getAttribute("data-tutorial-mark")).toBe("square-d6");
     await act(async () => square("d6").click());
-    // Каст выстрела засчитывает шаг (2 маны списаны) → шаг 5.
-    await waitForStep(5);
 
-    // ── Шаг 5: лучник → каст → цель исчезла → ходы лучника ───────────────
+    // Этап 4 — комбо: после каста снова выбираем лучника и ходим им же.
     expect(marksOnBoard()).toEqual(["square-d4"]);
     await clickPiece("d4");
-    expectStepCovered(tutorialSteps[4]!, "cmd-ability");
-    await act(async () => { abilityButton().click(); });
-    expect(marksOnBoard()).toEqual(["square-d6"]);
-    await act(async () => square("d6").click());
-    // Пешка d6 уничтожена: её клетка на доске есть (пустая), но кольца нет.
+    // Пешка d6 уничтожена: её клетка пуста, кольца на ней нет.
+    expect(marksOnBoard().length).toBeGreaterThan(0);
     expect(marksOnBoard()).not.toContain("square-d6");
-    // Подсказка фазы «ходи лучником» + ходы лучника (c3/c5/e3/e5).
+    // Подсказка фазы «ходи лучником» + точки только его клеток (c3/c5/e3/e5).
     expect(hintText()).toBe("Можно пойти на любую из подсвеченных клеток");
     expect(marksOnBoard().sort()).toEqual(["square-c3", "square-c5", "square-e3", "square-e5"]);
     await act(async () => square("e5").click());
     expect(confirmButton().disabled).toBe(false);
+    expectStepCovered(tutorialSteps[3]!, "cmd-confirm");
     await act(async () => { confirmButton().click(); });
-    await waitForStep(6);
+    await waitForStep(5);
 
-    // ── Шаг 6: конструктор — карточка лучника, затем клетка a2 ───────────
-    const builderStep = tutorialSteps[5]!;
+    // ── Шаг 5: конструктор — карточка лучника, затем клетка a2 ───────────
+    const builderStep = tutorialSteps[4]!;
     expect(document.querySelector("[data-tutorial-target='builder-board']")).not.toBeNull();
     expect(document.querySelector("[data-tutorial-target='weight-meter']")).not.toBeNull();
     expect(document.querySelector("[data-tutorial-target='mirror']")).not.toBeNull();
@@ -836,7 +836,7 @@ describe("прогон обучения: на каждом шаге цель в 
   });
 
   it("шаг 7 отдельно: стартовая подсветка — только маг f4, без h6/g7", () => {
-    const step = tutorialSteps[6]!;
+    const step = tutorialSteps[5]!;
     expect(step.title).toBe("Финал");
     const { root, host } = mountBoard(step.state!);
     // Стартовая фаза шага: одна фигура (маг), а не три клетки сразу.
@@ -902,8 +902,8 @@ describe("прогон обучения: на каждом шаге цель в 
 
 describe("цель за пределами скролл-контейнера (палитра конструктора)", () => {
   it("подсветка стоит на видимой части и цель подтягивается в область", () => {
-    // Шаг конструктора — индекс 5 (после удаления этапа «Кулдаун»).
-    const step = tutorialSteps[5]!;
+    // Шаг конструктора — индекс 4 (после удаления «Кулдауна» и «Свободных кастов»).
+    const step = tutorialSteps[4]!;
     expect(step.builder).toBeTruthy();
     const { root, host } = mount(
       createElement(Builder, {
