@@ -386,13 +386,14 @@ describe("исправления прошлой партии", () => {
     const step4 = step(4);
     // Клик по клетке цели заклинания — это каст (cast-applied), а не ход
     // (square-selected): фаза 3 переключается кастом, фаза 4 — повторным
-    // выбором лучника, фаза 6 — подтверждением хода.
+    // выбором лучника, фаза 5 — ВЫБОРОМ КЛЕТКИ хода (иначе она застревала и
+    // хинт «можно пойти» висел после выбора), фаза 6 — подтверждением.
     expect(step4.phases.map((phase) => phase.trigger)).toEqual([
       "figure-selected",
       "ability-activated",
       "cast-applied",
       "figure-selected",
-      "figure-selected",
+      "square-selected",
       "square-selected",
     ]);
   });

@@ -171,23 +171,48 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
     setPhaseError(null);
   };
 
-  /** Клик по фигуре на доске: смена выбора — это всегда начало шага. */
+  /**
+   * Клик по фигуре на доске: смена выбора — начало шага.
+   *
+   * Важно: в фазе all-moves выбор фигуры НЕ должен двигать фазу. Там игрок уже
+   * выбрал фигуру (иначе ходов бы не было), а клик по другой фигуре — это лишь
+   * смена объекта подсветки. Иначе фаза «покажи ходы» перескакивала бы на
+   * «Подтвердить ход» без выбора клетки — ровно тот баг, когда хинт «можно
+   * пойти» висел, а подтверждение уже стояло.
+   */
   const handleSelect = useCallback(
     (id: string | null) => {
       setSelected(id);
       setPhaseError(null);
+      if (!id) return;
+      if (phaseAt(step, phaseIndex).mode === "all-moves") return;
       // Игрок кликнул фигуру, когда подсказка этого и ждала, — следующая фаза.
-      if (id) advancePhase({ type: "figure-selected", pieceId: id });
+      advancePhase({ type: "figure-selected", pieceId: id });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [phaseIndex, step],
   );
 
-  /** Клик по клетке доски (клетка выбрана — переход к подтверждению). */
+  /**
+   * Клик по клетке доски — клетка хода выбрана, переходим к подтверждению.
+   *
+   * Переход ДЕТЕРМИНИРОВАН фактом выбора, а не валидацией этапа: даже если
+   * клетка не приводит к мату, фаза уступает место кнопке «Подтвердить ход»,
+   * а «не то действие» покажет commit (retry). Иначе на этапах 1/2/4/6 фаза
+   * all-moves оставалась активной, и spotlight/хинт врали.
+   *
+   * Если текущая фаза ждёт не клетку, а что-то другое (например, cast-applied),
+   * обычный триггер-путь сохраняется: advancePhase сам сверит тип.
+   */
   const handleChooseMove = useCallback(
     (next: Move) => {
       setMove(next);
       setPhaseError(null);
+      const current = phaseAt(step, phaseIndex);
+      if (phaseIndex < step.phases.length - 1 && current.mode === "all-moves") {
+        setPhaseIndex((value) => Math.min(value + 1, step.phases.length - 1));
+        return;
+      }
       advancePhase({ type: "square-selected", square: next.to });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
