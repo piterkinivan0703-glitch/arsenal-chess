@@ -38,7 +38,7 @@ const RU = {
     calibration: 'Калибровка',
   },
   codex: {
-    title: 'Кодекс',
+    title: 'Справочник',
     subtitle: 'Справочник командира',
     add_to_army: 'Добавить в армию',
     already_in_army: 'Уже в армии',
@@ -65,7 +65,7 @@ const RU = {
     orientation: 'Вверх — направление Янтаря (у Циана зеркально)',
     inspect: 'Просмотр фигур',
     inspect_on: 'Режим просмотра: нажмите на любую фигуру',
-    board_hint: 'Удерживайте фигуру 0,5 с или нажмите ПКМ — карточка в Кодексе',
+    board_hint: 'Удерживайте фигуру 0,5 с или нажмите ПКМ — карточка в Справочнике',
     roles: {
       commander: 'Командир',
       melee: 'Ближний бой',
@@ -557,7 +557,7 @@ const EN: Resource = {
     calibration: 'Calibration',
   },
   codex: {
-    title: 'Codex',
+    title: 'Encyclopedia',
     subtitle: "Commander's Handbook",
     add_to_army: 'Add to army',
     already_in_army: 'Already in army',
@@ -584,7 +584,7 @@ const EN: Resource = {
     orientation: "Up is Amber's forward (mirrored for Cyan)",
     inspect: 'Inspect pieces',
     inspect_on: 'Inspect mode: tap any piece',
-    board_hint: 'Long-press a piece for 0.5s or right-click to open its Codex card',
+    board_hint: 'Long-press a piece for 0.5s or right-click to open its Encyclopedia card',
     roles: {
       commander: 'Commander',
       melee: 'Melee',

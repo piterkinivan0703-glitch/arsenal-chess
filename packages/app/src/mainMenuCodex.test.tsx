@@ -49,15 +49,15 @@ function findByTestId(node: ReactNode, id: string): { props: PropsMap } | undefi
   return findByTestId(props.children as ReactNode, id);
 }
 
-describe('Кодекс в главном меню (Menu)', () => {
-  it('рендерит кнопку «Кодекс» (.codex-open-btn) с иконкой книги рядом с «Настройки» и без открытой модалки', () => {
+describe('Справочник в главном меню (Menu)', () => {
+  it('рендерит кнопку «Справочник» (.codex-open-btn) с иконкой книги рядом с «Настройки» и без открытой модалки', () => {
     const html = renderToStaticMarkup(<Menu {...baseMenuProps()} />);
     expect(html).toContain('class="menu-secondary-row"');
     expect(html).toContain('Настройки');
     expect(html).toContain('data-testid="main-menu-codex-open"');
     expect(html).toContain('class="codex-open-btn"');
     expect(html).toContain('<svg');
-    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник');
     expect(html).not.toContain('codex-overlay');
     // Все существующие режимы остаются на месте.
     expect(html).toContain('Игра с ботом');
@@ -67,14 +67,14 @@ describe('Кодекс в главном меню (Menu)', () => {
     expect(html).toContain('Коллекция');
   });
 
-  it('локализует кнопку «Кодекс» в главном меню на английский язык', () => {
+  it('локализует кнопку «Справочник» в главном меню на английский язык', () => {
     setLanguage('en');
     const html = renderToStaticMarkup(<Menu {...baseMenuProps()} />);
     expect(html).toContain('data-testid="main-menu-codex-open"');
     expect(html).toContain('Settings');
-    expect(html).toContain('Codex');
+    expect(html).toContain('Encyclopedia');
     expect(html).toContain("Commander&#x27;s Handbook");
-    expect(html).not.toContain('Кодекс');
+    expect(html).not.toContain('Справочник');
   });
 
   it('клик по кнопке открывает CodexDialog в строгом read-only режиме (без onPick) и закрывает по onClose', () => {
@@ -94,7 +94,7 @@ describe('Кодекс в главном меню (Menu)', () => {
     const button = findByTestId(buttonTree, 'main-menu-codex-open');
     expect(button).toBeDefined();
     expect(button!.props.className).toBe('codex-open-btn');
-    expect(button!.props['aria-label']).toBe('Кодекс');
+    expect(button!.props['aria-label']).toBe('Справочник');
     (button!.props.onClick as () => void)();
     expect(handleOpen).toHaveBeenCalledTimes(1);
     expect(codexOpen).toBe(true);

@@ -135,7 +135,7 @@ describe('Просмотр фигур на доске: режим «?» и ка�
     expect(codexPieceId('dragon')).toBe('dragon');
   });
 
-  it('Game рендерит кнопку Кодекса и переключатель «?» без открытой модалки', () => {
+  it('Game рендерит кнопку Справочника и переключатель «?» без открытой модалки', () => {
     const game = createGame(
       { white: makePreset('Классика', 'white'), black: makePreset('Классика', 'black') },
       { weightLimit: 36 },

@@ -149,7 +149,8 @@ function startOfTurn(state: GameState): GameEvent[] {
     (p) => p.color === color && p.type === "manaCrystal",
   ).length;
   const before = state.mana[color];
-  state.mana[color] = Math.min(10, before + 2 + crystals);
+  // Базовый доход — 1 мана за ход (было 2), кристаллы добавляют по +1.
+  state.mana[color] = Math.min(10, before + 1 + crystals);
   events.push({ type: "manaGain", color, amount: state.mana[color] - before });
   for (const p of state.pieces) {
     if (p.color !== color) continue;

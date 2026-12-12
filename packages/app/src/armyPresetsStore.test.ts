@@ -68,12 +68,12 @@ beforeEach(() => {
 });
 
 describe("armyPresets: стандартная армия", () => {
-  it("стандартная армия — лёгкая, ровно 24 веса и валидна", () => {
+  it("стандартная армия — лёгкая, 23 веса и валидна", () => {
     const army = getStandardArmy("white");
     expect(army.id).toBe(STANDARD_PRESET_ID);
     expect(army.isDefault).toBe(true);
-    // Потолок лёгкого класса — ровно 24, 12 фигур.
-    expect(weightOfPreset(army)).toBe(24);
+    // Task 29: маг льда подешевел (5 → 4), поэтому стандарт весит 23, а не 24.
+    expect(weightOfPreset(army)).toBe(23);
     expect(army.pieces).toHaveLength(12);
     expect(army.weightClass).toBe("light");
     expect(army.weightLimit).toBe(24);
@@ -548,15 +548,15 @@ describe("Классификация армий по весу (weightClass)", ()
   });
 
   it("класс считается по весу фигур, а не по лимиту режима", () => {
-    // Тяжёлый набор (3+5+8=16 веса... недостаточно) — соберём вес 40:
+    // Средний по весу набор: дракон 8 + 5 магов льда по 4 = 28.
     const heavyPieces = [
       { id: "commander", position: "e1" },
       { id: "dragon", position: "h1" },
-      ...Array.from({ length: 4 }, (_, i) => ({ id: "iceMage", position: `${"abcd"[i]}1` })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: "iceMage", position: `${"abcde"[i]}1` })),
     ];
     const heavy = createPreset("Тяжёлая по весу", heavyPieces, { weightLimit: 24 });
     expect(weightOfPreset(heavy)).toBe(28);
-    // Лимит лёгкий (24), но армия весит 28 → средняя.
+    // Лимит лёгкий (24), но дракон весит 8 → средняя.
     expect(heavy.weightClass).toBe("medium");
   });
 
@@ -571,7 +571,7 @@ describe("Классификация армий по весу (weightClass)", ()
     expect(createPreset("40", pieces, { weightLimit: 40 }).weightClass).toBe("heavy");
   });
 
-  it("стандартная армия — лёгкая (вес 23 ≤ 24)", () => {
+  it("стандартная армия — лёгкая (вес 23 < 24)", () => {
     expect(getStandardArmy().weightClass).toBe("light");
   });
 

@@ -71,9 +71,9 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     expect(cards(el)).toHaveLength(1);
     expect(cards(el)[0]!.getAttribute("data-preset-id")).toBe(STANDARD_PRESET_ID);
     expect(text(cards(el)[0]!)).toContain("Стандартная");
-    expect(text(cards(el)[0]!)).toContain("24/50");
+    expect(text(cards(el)[0]!)).toContain("23/50");
     expect(text(cards(el)[0]!)).toContain("12 фигур");
-    // Стандартная армия — лёгкая (вес ровно 24), зелёный бейдж.
+    // Стандартная армия — лёгкая (вес 23 после баланса task 29), зелёный бейдж.
     const classBadge = cards(el)[0]!.querySelector('[data-testid="preset-class-badge"]')!;
     expect(classBadge.getAttribute("data-weight-class")).toBe("light");
     expect(classBadge.textContent).toContain("Лёгкая");
@@ -175,7 +175,7 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     const standard = getStandardArmy();
     expect(previewPieces(standard).shown).toHaveLength(PREVIEW_GLYPHS);
     expect(previewPieces(standard).extra).toBe(standard.pieces.length - PREVIEW_GLYPHS);
-    expect(presetWeight(standard)).toBe(24);
+    expect(presetWeight(standard)).toBe(23);
   });
 
   it("показывает статистику побед и поражений", () => {
@@ -394,17 +394,21 @@ describe("PresetPicker: модалка выбора армии", () => {
 });
 
 describe("ArmyPresets: рекомендации по диапазону веса", () => {
-  /** Стандартный состав весит 24 — база для наборов нужного веса. */
+  /**
+   * Стандартный состав после баланса task 29 весит 23 (маг льда 5 → 4) —
+   * база для наборов нужного веса.
+   */
   const STANDARD_PIECES = getStandardArmy().pieces;
 
-  /** Набор фигур нужного класса: light 24, medium 32, heavy 41. */
+  /** Набор фигур нужного класса: light 24, medium 31, heavy 39. */
   function piecesWeighing(target: "light" | "medium" | "heavy") {
-    if (target === "light") return STANDARD_PIECES; // 24
+    // 23 + пешка 1 = 24 — ровно потолок лёгкого класса.
+    if (target === "light") return [...STANDARD_PIECES, { id: "pawn", position: "a2" }];
     if (target === "medium") {
-      // 24 + дракон 8 = 32 (диапазон 25–36).
+      // 23 + дракон 8 = 31 (диапазон 25–36).
       return [...STANDARD_PIECES, { id: "dragon", position: "h2" }];
     }
-    // 24 + дракон 8 + маг льда 5 + жрец 4 = 41 (диапазон 37–50).
+    // 23 + дракон 8 + маг льда 4 + жрец 4 = 39 (диапазон 37–50).
     return [
       ...STANDARD_PIECES,
       { id: "dragon", position: "h2" },
@@ -415,15 +419,15 @@ describe("ArmyPresets: рекомендации по диапазону веса
 
   /**
    * Три армии по классам:
-   * — light 24 (стандартный состав) → «Рекомендуется» под режим 24;
-   * — medium 32 (стандарт + дракон) → «Рекомендуется» под режим 36;
-   * — heavy 41 (стандарт + дракон + маг льда + жрец) → «Рекомендуется» под 50
+   * — light 24 (стандарт + пешка) → «Рекомендуется» под режим 24;
+   * — medium 31 (стандарт + дракон) → «Рекомендуется» под режим 36;
+   * — heavy 39 (стандарт + дракон + маг льда + жрец) → «Рекомендуется» под 50
    *   и блокировка под 36/24 (пресет собран под более тяжёлый режим).
    */
   function seedRangePresets() {
     const light = createPreset("Лёгкая 24", piecesWeighing("light"), { weightLimit: 24 });
-    const medium = createPreset("Средняя 32", piecesWeighing("medium"), { weightLimit: 36 });
-    const heavy = createPreset("Тяжёлая 41", piecesWeighing("heavy"), { weightLimit: 50 });
+    const medium = createPreset("Средняя 31", piecesWeighing("medium"), { weightLimit: 36 });
+    const heavy = createPreset("Тяжёлая 39", piecesWeighing("heavy"), { weightLimit: 50 });
     savePresets([light, medium, heavy]);
     return { light, medium, heavy };
   }
@@ -765,13 +769,17 @@ describe("ArmyPresets: рекомендации по диапазону веса
     });
 
     it("вес ровно L доступен в режиме L (inclusive)", () => {
-      // Стандартная армия весит ровно 24 и проходит лёгкий режим 24.
-      const standard = getStandardArmy();
-      expect(presetWeight(standard)).toBe(24);
-      savePresets([standard]);
+      // Ровно 24 (граница лёгкого): стандарт 23 + пешка 1 = 24 — проходит режим 24.
+      const exact24 = createPreset(
+        "Ровно 24",
+        [...getStandardArmy().pieces, { id: "pawn", position: "a2" }],
+        { weightLimit: 24 },
+      );
+      expect(presetWeight(exact24)).toBe(24);
+      savePresets([exact24]);
       const el = mount(createElement(ArmyPresets, { recommendedWeightLimit: 24 }));
-      expectCard(el, standard, "recommended");
-      // Ровно 36 в режиме 36 тоже доступно: 24 + дракон 8 + кристалл 3 + пешка 1.
+      expectCard(el, exact24, "recommended");
+      // Ровно 36 в режиме 36 тоже доступно: 23 + дракон 8 + кристалл 3 + 2 пешки = 36.
       const exact36 = createPreset(
         "Ровно 36",
         [
@@ -779,6 +787,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
           { id: "dragon", position: "h2" },
           { id: "manaCrystal", position: "g2" },
           { id: "pawn", position: "a2" },
+          { id: "pawn", position: "b2" },
         ],
         { weightLimit: 36 },
       );
@@ -789,9 +798,9 @@ describe("ArmyPresets: рекомендации по диапазону веса
     });
 
     it("три сценария: ЛТ 24/50, СТ 36/36, ТТ 50/50", () => {
-      // ЛТ: вес 24, собран под 50.
+      // ЛТ: вес 24 (стандарт 23 + пешка), собран под 50.
       const lt = createPreset("ЛТ", piecesWeighing("light"), { weightLimit: 50 });
-      // СТ: вес ровно 36 (24 + дракон 8 + кристалл 3 + пешка 1), собран под 36.
+      // СТ: вес ровно 36 (23 + дракон 8 + кристалл 3 + 2 пешки), собран под 36.
       const st = createPreset(
         "СТ",
         [
@@ -799,10 +808,11 @@ describe("ArmyPresets: рекомендации по диапазону веса
           { id: "dragon", position: "h2" },
           { id: "manaCrystal", position: "g2" },
           { id: "pawn", position: "a2" },
+          { id: "pawn", position: "b2" },
         ],
         { weightLimit: 36 },
       );
-      // ТТ: вес ровно 50 (24 + дракон 8 + 2 мага 10 + жрец 4 + кристалл 3 + пешка 1).
+      // ТТ: вес ровно 50 (23 + дракон 8 + 3 мага 12 + жрец 4 + кристалл 3).
       const tt = createPreset(
         "ТТ",
         [
@@ -810,9 +820,9 @@ describe("ArmyPresets: рекомендации по диапазону веса
           { id: "dragon", position: "h2" },
           { id: "iceMage", position: "g2" },
           { id: "iceMage", position: "f2" },
+          { id: "iceMage", position: "e2" },
           { id: "priest", position: "h3" },
-          { id: "manaCrystal", position: "e2" },
-          { id: "pawn", position: "a2" },
+          { id: "manaCrystal", position: "d2" },
         ],
         { weightLimit: 50 },
       );

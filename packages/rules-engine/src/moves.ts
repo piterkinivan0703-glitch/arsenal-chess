@@ -46,6 +46,12 @@ function slide(
   dirs: readonly Dir[],
   maxDist: number,
   includeCommander: boolean,
+  /**
+   * Разрешено ли взятие обычным ходом. Для фигур с movement.cannotCapture
+   * (стрелок) — false: чужая фигура блокирует направление, но не съедается.
+   * На расчёт атак (includeCommander=true) не влияет.
+   */
+  canCapture = true,
 ): Square[] {
   const pos = parseSquare(piece.square);
   if (!pos) return [];
@@ -63,7 +69,7 @@ function slide(
       }
       if (includeCommander) {
         out.push(sq);
-      } else if (occ.color !== piece.color && occ.type !== "commander") {
+      } else if (canCapture && occ.color !== piece.color && occ.type !== "commander") {
         out.push(sq);
       }
       break;
@@ -111,23 +117,28 @@ export function pseudoMoves(state: GameState, piece: Piece, catalog: Catalog): M
   if (!def) return [];
   const pos = parseSquare(piece.square);
   if (!pos) return [];
+  // Запрет взятия задаётся каталогом (стрелок убивает только способностью).
+  const cap = def.movement.cannotCapture !== true;
   switch (def.movement.kind) {
     case "none":
       return [];
     case "king":
-      return toMoves(slide(board, piece, KING_DIRS, 1, false));
+      return toMoves(slide(board, piece, KING_DIRS, 1, false, cap));
     case "diagonalStep":
-      return toMoves(slide(board, piece, DIAG_DIRS, 1, false));
+      return toMoves(slide(board, piece, DIAG_DIRS, 1, false, cap));
     case "knight":
-      return toMoves(slide(board, piece, KNIGHT_JUMPS, 1, false));
+      return toMoves(slide(board, piece, KNIGHT_JUMPS, 1, false, cap));
     case "diagonalSlide":
-      return toMoves(slide(board, piece, DIAG_DIRS, def.movement.maxDistance ?? 3, false));
+      return toMoves(slide(board, piece, DIAG_DIRS, def.movement.maxDistance ?? 3, false, cap));
     case "queenSlide":
-      return toMoves(slide(board, piece, KING_DIRS, def.movement.maxDistance ?? 7, false));
+      return toMoves(slide(board, piece, KING_DIRS, def.movement.maxDistance ?? 7, false, cap));
     case "forwardOrSide": {
       const fwd = piece.color === "white" ? 1 : -1;
-      return toMoves(slide(board, piece, [[0, fwd], [1, 0], [-1, 0]], 1, false));
+      return toMoves(slide(board, piece, [[0, fwd], [1, 0], [-1, 0]], 1, false, cap));
     }
+    case "verticalOrSide":
+      // Щитоносец: вертикаль в ОБЕ стороны и вбок; по диагонали нельзя.
+      return toMoves(slide(board, piece, [[0, 1], [0, -1], [1, 0], [-1, 0]], 1, false, cap));
     case "pawn":
       return pawnMoves(board, piece, pos);
   }
@@ -158,6 +169,8 @@ export function attackSquares(state: GameState, piece: Piece, catalog: Catalog):
       const fwd = piece.color === "white" ? 1 : -1;
       return slide(board, piece, [[0, fwd], [1, 0], [-1, 0]], 1, true);
     }
+    case "verticalOrSide":
+      return slide(board, piece, [[0, 1], [0, -1], [1, 0], [-1, 0]], 1, true);
     case "pawn": {
       const fwd = piece.color === "white" ? 1 : -1;
       const out: Square[] = [];

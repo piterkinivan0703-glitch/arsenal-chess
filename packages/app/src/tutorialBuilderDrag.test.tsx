@@ -116,7 +116,7 @@ const clickPlace = (type: string, square: string): void => {
   act(() => cell(square).click());
 };
 
-/** Исходная армия задания (Pl): 8 фигур, вес 22/24, пехотинец на a2. */
+/** Исходная армия задания (Pl): 8 фигур, вес 21/24, пехотинец на a2. */
 const START_ARMY = () =>
   ["commander@e1", "dragon@d1", "iceMage@c1", "pawn@a2", "pawn@b2", "pawn@c2", "priest@f1", "striker@b1"];
 
@@ -252,7 +252,7 @@ describe("шаг «Конструктор»: откат неверных дей�
     expect(flash()).toBe("Не то действие — попробуй ещё раз");
     expect(stepNumber()).toBe(5);
     // Статус-пилюля вернулась к исходному виду.
-    expect(statusPill()).toContain("Вес 22/24");
+    expect(statusPill()).toContain("Вес 21/24");
     expect(statusPill()).toContain("лучника в армии пока нет");
   });
 
@@ -262,7 +262,7 @@ describe("шаг «Конструктор»: откат неверных дей�
     drop(cell("h2"), "archer|");
     expect(armyOnBoard()).toEqual(START_ARMY());
     expect(flash()).toBe("Не то действие — попробуй ещё раз");
-    expect(statusPill()).toContain("Вес 22/24");
+    expect(statusPill()).toContain("Вес 21/24");
   });
 
   it("удаление пешки → сброс к Pl + ошибка", () => {

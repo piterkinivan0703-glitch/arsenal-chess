@@ -142,7 +142,7 @@ describe("атомарность хода", () => {
         { id: "bb", type: "pawn", color: "black", square: "e3" },
         { id: "bp", type: "pawn", color: "black", square: "h7" },
       ],
-      { turn: "white", mana: { white: 5, black: 0 } },
+      { turn: "white", mana: { white: 10, black: 2 } },
     );
   }
 
@@ -170,7 +170,7 @@ describe("атомарность хода", () => {
     if (!r.ok) expect(r.error.code).toBe("COMMANDER_IN_CHECK");
     expect(serialize(s)).toBe(before);
     expect(pieceAt(s, "e3")?.id).toBe("bb"); // каст не применился
-    expect(s.mana.white).toBe(5);
+    expect(s.mana.white).toBe(10);
   });
 
   it("невалидный каст в середине отклоняет весь ход", () => {
@@ -184,7 +184,7 @@ describe("атомарность хода", () => {
         { id: "b1", type: "pawn", color: "black", square: "e6" },
         { id: "b2", type: "pawn", color: "black", square: "a6" },
       ],
-      { turn: "white", mana: { white: 10, black: 0 } },
+      { turn: "white", mana: { white: 10, black: 2 } },
     );
     const before = serialize(s);
     const r = applyTurn(s, {
@@ -230,7 +230,7 @@ describe("снятие шаха кастом", () => {
         { id: "ba", type: "archer", color: "black", square: "e4" },
         { id: "bp", type: "pawn", color: "black", square: "h7" },
       ],
-      { turn: "white", mana: { white: 5, black: 0 } },
+      { turn: "white", mana: { white: 10, black: 2 } },
     );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
     // Ход без каста не снимает шах:
@@ -255,7 +255,7 @@ describe("снятие шаха кастом", () => {
         { id: "ba", type: "archer", color: "black", square: "e4" },
         { id: "bp", type: "pawn", color: "black", square: "h7" },
       ],
-      { turn: "white", mana: { white: 5, black: 0 } },
+      { turn: "white", mana: { white: 10, black: 2 } },
     );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
     // Без каста тот же ход пешкой не снимает шах и отклоняется:
@@ -277,19 +277,21 @@ describe("снятие шаха кастом", () => {
 
   it("мат не объявляется, пока шах можно снять заморозкой атакующего", () => {
     // Командир a1 под шахом от лучника c3; все клетки отхода под боем,
-    // обычных ходов нет. Единственное спасение — заморозка лучника магом f4.
+    // обычных ходов нет. Единственное спасение — заморозка лучника магом d3
+    // (радиус заморозки 2, c3 от d3 — 1 клетка).
     const position = (whiteMana: number) =>
       createTestState(
         [
           { id: "wc", type: "commander", color: "white", square: "a1" },
-          { id: "wm", type: "iceMage", color: "white", square: "f4" },
+          { id: "wm", type: "iceMage", color: "white", square: "d3" },
           { id: "wp", type: "pawn", color: "white", square: "h2" },
           { id: "bc", type: "commander", color: "black", square: "h8" },
           { id: "ba", type: "archer", color: "black", square: "c3" },
           { id: "bb", type: "pawn", color: "black", square: "b3" },
           { id: "b0", type: "pawn", color: "black", square: "a2" },
         ],
-        { turn: "white", mana: { white: whiteMana, black: 0 } },
+        // Чёрным нужно ≥2 маны, чтобы лучник c3 честно угрожал (cost 3, доход +1).
+        { turn: "white", mana: { white: whiteMana, black: 2 } },
       );
     const saved = position(10);
     expect(isInCheck(saved, "white", defaultCatalog)).toBe(true);
@@ -322,7 +324,7 @@ describe("снятие шаха кастом", () => {
         { id: "b0", type: "pawn", color: "black", square: "a2" },
         { id: "bp", type: "pawn", color: "black", square: "h7" },
       ],
-      { turn: "white", mana: { white: 5, black: 0 } },
+      { turn: "white", mana: { white: 10, black: 2 } },
     );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
     expect(listMoves(s)).toEqual([]); // без кастов спасения нет

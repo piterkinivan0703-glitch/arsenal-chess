@@ -35,7 +35,7 @@ const BREATH_DIRS: readonly Direction[] = ["N", "E", "S", "W"];
 /**
  * Клетки, покрываемые угрозовой способностью фигуры (для шаха).
  * Честные угрозы (DECISIONS D9): ресурсы атакующего проецируются на его
- * следующий ход — mana' = min(10, мана + 2 + живые кристаллы владельца),
+ * следующий ход — mana' = min(10, мана + 1 + живые кристаллы владельца),
  * cd' = max(0, cd − 1). Угроза есть, только если mana' ≥ стоимость, cd' = 0
  * и геометрия валидна. Фигура с frozen > 0 пропустит следующий свой ход
  * и угроз способностей не создаёт.
@@ -50,7 +50,7 @@ export function abilityThreatSquares(state: GameState, piece: Piece, catalog: Ca
   const crystals = state.pieces.filter(
     (p) => p.color === piece.color && p.type === "manaCrystal",
   ).length;
-  const projectedMana = Math.min(10, state.mana[piece.color] + 2 + crystals);
+  const projectedMana = Math.min(10, state.mana[piece.color] + 1 + crystals);
   const out: Square[] = [];
   for (const ab of def.abilities) {
     if (!ab.threat) continue;

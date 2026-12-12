@@ -76,24 +76,29 @@ const CASES: Case[] = [
   ["pawn", "white", "e5", [{ type: "pawn", color: "black", square: "d5" }], ["e6"]],
   ["pawn", "white", "a7", [{ type: "pawn", color: "black", square: "b8" }], ["a8", "b8"]],
   // --- Стрелок (1 по диагонали) ---
-  ["striker", "white", "e4", [], ["d3", "d5", "f3", "f5"]],
-  ["striker", "white", "a1", [], ["b2"]],
-  ["striker", "black", "h1", [], ["g2"]],
-  ["striker", "white", "b2", [], ["a1", "a3", "c1", "c3"]],
-  ["striker", "white", "e8", [], ["d7", "f7"]],
-  ["striker", "white", "e4", [{ type: "pawn", color: "white", square: "d5" }], ["d3", "f3", "f5"]],
-  ["striker", "white", "e4", [{ type: "pawn", color: "black", square: "d5" }], ["d3", "d5", "f3", "f5"]],
-  ["striker", "black", "a8", [], ["b7"]],
+  // Стрелок: ход как у короля (8 направлений по 1), но взятие обычным ходом
+  // запрещено — чужая фигура блокирует клетку, её убивает только «Выстрел».
+  ["striker", "white", "e4", [], ["d3", "d4", "d5", "e3", "e5", "f3", "f4", "f5"]],
+  ["striker", "white", "a1", [], ["a2", "b1", "b2"]],
+  ["striker", "black", "h1", [], ["g1", "g2", "h2"]],
+  ["striker", "white", "b2", [], ["a1", "a2", "a3", "b1", "b3", "c1", "c2", "c3"]],
+  ["striker", "white", "e8", [], ["d7", "d8", "e7", "f7", "f8"]],
+  ["striker", "white", "e4", [{ type: "pawn", color: "white", square: "d5" }], ["d3", "d4", "e3", "e5", "f3", "f4", "f5"]],
+  // Чёрная пешка на d5: без права взятия ход туда НЕ добавляется (блок).
+  ["striker", "white", "e4", [{ type: "pawn", color: "black", square: "d5" }], ["d3", "d4", "e3", "e5", "f3", "f4", "f5"]],
+  ["striker", "black", "a8", [], ["a7", "b7", "b8"]],
   // --- Щитоносец (вперёд/вбок) ---
-  ["shieldbearer", "white", "e4", [], ["d4", "e5", "f4"]],
-  ["shieldbearer", "white", "e2", [], ["d2", "e3", "f2"]],
+  // Щитоносец после балансовой правки: вперёд/НАЗАД по вертикали и вбок,
+  // по диагонали нельзя.
+  ["shieldbearer", "white", "e4", [], ["d4", "e3", "e5", "f4"]],
+  ["shieldbearer", "white", "e2", [], ["d2", "e1", "e3", "f2"]],
   ["shieldbearer", "white", "a1", [], ["a2", "b1"]],
   ["shieldbearer", "white", "h1", [], ["g1", "h2"]],
-  ["shieldbearer", "white", "a8", [], ["b8"]],
-  ["shieldbearer", "white", "e4", [{ type: "pawn", color: "white", square: "e5" }], ["d4", "f4"]],
-  ["shieldbearer", "black", "e5", [], ["d5", "e4", "f5"]],
-  ["shieldbearer", "black", "e7", [], ["d7", "e6", "f7"]],
-  ["shieldbearer", "black", "a1", [], ["b1"]],
+  ["shieldbearer", "white", "a8", [], ["a7", "b8"]],
+  ["shieldbearer", "white", "e4", [{ type: "pawn", color: "white", square: "e5" }], ["d4", "e3", "f4"]],
+  ["shieldbearer", "black", "e5", [], ["d5", "e4", "e6", "f5"]],
+  ["shieldbearer", "black", "e7", [], ["d7", "e6", "e8", "f7"]],
+  ["shieldbearer", "black", "a1", [], ["a2", "b1"]],
   ["shieldbearer", "black", "h8", [], ["g8", "h7"]],
   // --- Конь ---
   ["knight", "white", "e4", [], ["c3", "c5", "d2", "d6", "f2", "f6", "g3", "g5"]],
@@ -197,5 +202,34 @@ describe("генерация ходов MVP-фигур", () => {
 
   it("неизвестный тип фигуры не имеет ходов", () => {
     expect(movesOf("unknownPiece", "white", "e4")).toEqual([]);
+  });
+});
+
+describe("балансовые изменения (task 29)", () => {
+  it("стрелок ходит как король по всем 8 направлениям, но не берёт обычным ходом", () => {
+    // Без фигур — все 8 соседних клеток.
+    expect(movesOf("striker", "white", "e4")).toEqual([
+      "d3", "d4", "d5", "e3", "e5", "f3", "f4", "f5",
+    ]);
+    // Чужая фигура на d5 блокирует клетку: взятия ходом нет.
+    const blocked = movesOf("striker", "white", "e4", [
+      { type: "pawn", color: "black", square: "d5" },
+    ]);
+    expect(blocked).not.toContain("d5");
+    expect(blocked).toEqual(["d3", "d4", "e3", "e5", "f3", "f4", "f5"]);
+    // Чужая фигура на самом краю зоны не мешает другим направлениям.
+    const corner = movesOf("striker", "white", "a1", [
+      { type: "pawn", color: "black", square: "a2" },
+    ]);
+    expect(corner).toEqual(["b1", "b2"]);
+  });
+
+  it("щитоносец ходит по вертикали в обе стороны и вбок, но не по диагонали", () => {
+    const moves = movesOf("shieldbearer", "white", "e4");
+    expect(moves).toEqual(["d4", "e3", "e5", "f4"]); // назад e3, вперёд e5, вбок d4/f4
+    expect(moves).not.toContain("d3");
+    expect(moves).not.toContain("f5");
+    // Чёрный щитоносец — тоже симметрично.
+    expect(movesOf("shieldbearer", "black", "e5")).toEqual(["d5", "e4", "e6", "f5"]);
   });
 });

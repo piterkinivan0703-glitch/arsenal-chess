@@ -25,7 +25,8 @@ describe("валидация армии", () => {
   it("валидная армия проходит; createGame применяет начало хода белых", () => {
     const s = createGame({ white: whiteArmy(), black: blackArmy() }, { weightLimit: 10 });
     expect(s.pieces).toHaveLength(16);
-    expect(s.mana.white).toBe(2);
+    // Мана за первый ход: +1 (баланс task 29).
+    expect(s.mana.white).toBe(1);
     expect(s.turn).toBe("white");
     expect(s.catalogVersion).toBe("2.0-mvp");
   });

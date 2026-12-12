@@ -118,10 +118,10 @@ function createHarness(props: Partial<EncyclopediaProps> = {}) {
 const cardCount = (h: ReturnType<typeof createHarness>) =>
   h.all().filter((el) => String(el.props['data-testid'] ?? '').startsWith('codex-card-')).length;
 
-describe('Кодекс: рендер, фильтры и поиск', () => {
+describe('Справочник: рендер, фильтры и поиск', () => {
   it('полный компонент рендерит заголовок, подзаголовок и сетку из 10 карточек', () => {
     const html = renderToStaticMarkup(createElement(Encyclopedia, { onClose: () => undefined }));
-    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник');
     expect(html).toContain('Справочник командира');
     expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(10);
     expect(html.match(/class="codex-grid-cell/g) ?? []).toHaveLength(0);
@@ -194,7 +194,7 @@ describe('Кодекс: рендер, фильтры и поиск', () => {
   });
 });
 
-describe('Кодекс: карточка деталей, закрытие и onPick', () => {
+describe('Справочник: карточка деталей, закрытие и onPick', () => {
   it('клик по карточке открывает модалку с движением, способностью, пассивкой и советами', () => {
     const h = createHarness({ onPick: () => undefined });
     h.click('codex-card-priest');
@@ -234,7 +234,7 @@ describe('Кодекс: карточка деталей, закрытие и onP
     expect(html).not.toContain('codex-detail"');
   });
 
-  it('Escape: сначала закрывает детальную карточку, затем весь Кодекс, гася всплытие', () => {
+  it('Escape: сначала закрывает детальную карточку, затем весь Справочник, гася всплытие', () => {
     const onClose = vi.fn();
     const h = createHarness({ onClose, initialId: 'knight' });
     const makeEvent = (key: string) => ({ key, preventDefault: vi.fn(), stopPropagation: vi.fn() });
@@ -296,7 +296,7 @@ describe('Кодекс: карточка деталей, закрытие и onP
     expect(h.byTestId('codex-detail')).toHaveLength(0);
     expect(onClose).not.toHaveBeenCalled();
 
-    // Крестик основного окна и клик по основной подложке закрывают Кодекс.
+    // Крестик основного окна и клик по основной подложке закрывают Справочник.
     h.click('codex-close');
     expect(onClose).toHaveBeenCalledTimes(1);
     h.click('codex-overlay');
@@ -343,7 +343,7 @@ describe('Кодекс: карточка деталей, закрытие и onP
   });
 });
 
-describe('Кодекс: мини-схема 5×5', () => {
+describe('Справочник: мини-схема 5×5', () => {
   it('у командира ровно 8 подсвеченных клеток вокруг центра', () => {
     const commander = getEntry('commander')!;
     const grid = buildMovementGrid(commander);
@@ -398,13 +398,13 @@ describe('Кодекс: мини-схема 5×5', () => {
   });
 });
 
-describe('Кодекс: локализация UI', () => {
+describe('Справочник: локализация UI', () => {
   it('переключает интерфейс на EN, оставляя контент фигур на русском', () => {
     setLanguage('en');
     const html = renderToStaticMarkup(
       createElement(Encyclopedia, { onClose: () => undefined, onPick: () => undefined, initialId: 'archer' }),
     );
-    expect(html).toContain('Codex');
+    expect(html).toContain('Encyclopedia');
     expect(html).toContain("Commander&#x27;s Handbook");
     expect(html).toContain('Add to army');
     expect(html).toContain('Creates threat');

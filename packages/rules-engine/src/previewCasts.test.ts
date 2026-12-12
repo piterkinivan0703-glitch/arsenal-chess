@@ -65,7 +65,7 @@ describe("previewCasts", () => {
     if (!("state" in result)) throw new Error(result.error);
     expect(result.state.pieces.find(p => p.id === "ally")?.shield).toBe(true);
     expect(result.state.pieces.find(p => p.id === "enemy")?.frozen).toBe(1);
-    expect(result.state.mana.white).toBe(5);
+    expect(result.state.mana.white).toBe(3);
     expect(result.events.map(e => e.type)).toEqual(["cast", "shieldGain", "cast", "freeze"]);
     expect(state.pieces.find(p => p.id === "enemy")?.frozen).toBe(0);
   });
@@ -138,7 +138,8 @@ describe("previewCasts", () => {
       { id: "bc", type: "commander", color: "black", square: "h8" },
       { id: "ba", type: "archer", color: "black", square: "e4" },
       { id: "bb", type: "pawn", color: "black", square: "e3" },
-    ], { mana: { white: 5 } });
+      // Чёрным нужна мана ≥2: лучник должен честно угрожать (cost 3, доход +1).
+    ], { mana: { white: 5, black: 2 } });
     const preview = previewCasts(state, [{ pieceId: "ws", abilityId: "shot", target: "e3" }]);
     if (!("state" in preview)) throw new Error(preview.error);
     expect(isInCheck(preview.state, "white", defaultCatalog)).toBe(true);

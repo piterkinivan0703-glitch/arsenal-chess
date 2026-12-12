@@ -15,21 +15,21 @@ function armies() {
 }
 
 describe("мана", () => {
-  it("первый ход белых: +2 (эффекты начала хода уже применены)", () => {
+  it("первый ход белых: +1 (эффекты начала хода уже применены)", () => {
     const s = createGame(armies(), { weightLimit: 10 });
     expect(s.turn).toBe("white");
-    expect(s.mana.white).toBe(2);
+    expect(s.mana.white).toBe(1);
     expect(s.mana.black).toBe(0);
   });
 
-  it("+2 каждый ход", () => {
+  it("+1 каждый ход", () => {
     let s = createGame(armies(), { weightLimit: 10 });
     s = mustApply(s, { casts: [], move: { pieceId: "w2", to: "a3" } });
     expect(s.turn).toBe("black");
-    expect(s.mana.black).toBe(2);
+    expect(s.mana.black).toBe(1);
     s = mustApply(s, { casts: [], move: { pieceId: "b2", to: "a6" } });
     expect(s.turn).toBe("white");
-    expect(s.mana.white).toBe(4);
+    expect(s.mana.white).toBe(2);
   });
 
   it("кап 10, излишек сгорает", () => {
@@ -43,9 +43,9 @@ describe("мана", () => {
       { turn: "white", mana: { white: 0, black: 9 } },
     );
     s = mustApply(s, { casts: [], move: { pieceId: "wp", to: "a3" } });
-    expect(s.mana.black).toBe(10); // 9 + 2 = 11 → кап 10
+    expect(s.mana.black).toBe(10); // 9 + 1 = 10 → кап 10
     s = mustApply(s, { casts: [], move: { pieceId: "bp", to: "h6" } });
-    expect(s.mana.white).toBe(2);
+    expect(s.mana.white).toBe(1);
     s = mustApply(s, { casts: [], move: { pieceId: "wp", to: "a4" } });
     expect(s.mana.black).toBe(10); // уже 10 → остаётся 10
   });
@@ -58,7 +58,7 @@ describe("мана", () => {
       ...["b2", "c2", "d2", "e2", "f2", "g2"].map((square) => ({ type: "pawn", square })),
     ];
     const s = createGame(a, { weightLimit: 10 });
-    expect(s.mana.white).toBe(3); // 2 + 1 за кристалл
+    expect(s.mana.white).toBe(2); // 1 + 1 за кристалл
   });
 
   it("смерть кристалла останавливает доход", () => {
@@ -78,7 +78,7 @@ describe("мана", () => {
       move: { pieceId: "wp", to: "a3" },
     });
     expect(pieceAt(s, "e8")).toBeUndefined();
-    expect(s.mana.black).toBe(2); // без кристалла: только +2
+    expect(s.mana.black).toBe(1); // без кристалла: только +1
   });
 
   it("мана списывается при касте и не возвращается", () => {
@@ -96,10 +96,10 @@ describe("мана", () => {
       casts: [{ pieceId: "ws", abilityId: "shot", target: "e4" }],
       move: { pieceId: "wp", to: "a3" },
     });
-    // Чёрные получили +2 в начале своего хода; белые потратили 1 (5→4) и не вернули.
-    expect(s.mana.black).toBe(2);
+    // Чёрные получили +1 в начале своего хода; белые потратили 1 (5→4) и не вернули.
+    expect(s.mana.black).toBe(1);
     s = mustApply(s, { casts: [], move: { pieceId: "bc", to: "g8" } });
-    expect(s.mana.white).toBe(6); // 4 + 2
+    expect(s.mana.white).toBe(5); // 4 + 1
   });
 
   it("applyTurn не мутирует исходное состояние", () => {
