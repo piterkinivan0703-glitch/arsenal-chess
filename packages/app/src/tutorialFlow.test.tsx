@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Tutorial from "./Tutorial";
-import { applyTurn, listMoves } from "@arsenal/rules-engine";
+import { applyTurn, listMoves, previewCasts } from "@arsenal/rules-engine";
 import type { GameState } from "@arsenal/rules-engine";
 import { setLanguage } from "./i18n";
 import { tutorialSteps } from "./tutorialSteps";
@@ -126,6 +126,27 @@ const dotSquares = (): string[] =>
 /** Кольца обучения без префикса square- — для сравнения с точками доски. */
 const markSquares = (): string[] => marks().map((id) => id.replace(/^square-/, ""));
 
+/**
+ * Матующие ходы фигуры — эталон для проверки подсветки. Считается ДВИЖКОМ:
+ * ход применяется через applyTurn, матом считается status "checkmate".
+ * Никакого хардкода клеток в тестах: если движок передумает, тест покажет.
+ */
+function mateMovesOf(state: GameState, pieceSquare: string, casts: never[] = []): string[] {
+  const piece = state.pieces.find((item) => item.square === pieceSquare)!;
+  // Касты применяем ОДИН раз — через previewCasts; в applyTurn уходит уже
+  // «послекастовое» состояние с пустым списком кастов (иначе двойное применение).
+  const preview = previewCasts(state, casts);
+  const working = "state" in preview ? preview.state : state;
+  return listMoves(working, [])
+    .filter((move) => move.pieceId === piece.id)
+    .filter((move) => {
+      const result = applyTurn(working, { casts: [], move });
+      return result.ok && result.state.status === "checkmate" && result.state.winner === "white";
+    })
+    .map((move) => move.to)
+    .sort();
+}
+
 /** Легальные ходы конкретной фигуры из позиции этапа (без учёта UI). */
 function movesOf(state: GameState, pieceSquare: string): string[] {
   const piece = state.pieces.find((item) => item.square === pieceSquare)!;
@@ -136,21 +157,19 @@ function movesOf(state: GameState, pieceSquare: string): string[] {
 }
 
 describe("БАГ 1: all-moves обводит ходы ТОЛЬКО выбранной фигуры", () => {
-  it("этап 1 «Мат»: у дракона g5 — ровно его ходы, без клеток командира f7", async () => {
+  it("этап 1 «Мат»: кольца — только матующие ходы дракона (и ни одного хода командира)", async () => {
     mountAt(0);
     const state = tutorialSteps[0]!.state!;
     await clickPiece("g5");
 
-    const expected = movesOf(state, "g5");
+    // Этап 1 теперь mate-moves: подсвечены только матующие ходы (их несколько).
+    const expected = mateMovesOf(state, "g5");
     expect(marks()).toEqual(expected.map((square) => `square-${square}`));
 
-    // e8/f8/e6 — ходы командира f7, которых у дракона НЕТ вовсе.
-    // (g8/g7/g6/f6/e7 у командира тоже есть, но это и законные ходы дракона —
-    //  их убирать нельзя, иначе дракон «теряет» легальные клетки.)
+    // Ходы командира f7 у дракона недостижимы и в кольца не попадают.
     for (const square of ["e8", "f8", "e6"]) {
       expect(marks(), `клетка командира ${square}`).not.toContain(`square-${square}`);
     }
-    // Командир и чёрный король в метки не попадают как фигуры хода.
     expect(marks()).not.toContain("square-f7");
     expect(marks()).not.toContain("square-h8");
   });
@@ -223,20 +242,140 @@ describe("БАГ 1: all-moves обводит ходы ТОЛЬКО выбран�
   });
 });
 
-describe("единый источник: кольца обучения === точки доски (.move-dot)", () => {
-  it("этап 1 «Мат»: у дракона g5 кольца и точки совпадают строго", async () => {
+describe("mate-moves: в задачах «мат в 1 ход» подсвечены только матующие ходы", () => {
+  it("этап 1 «Мат»: кольца === матующие ходы дракона (не все 18)", async () => {
+    mountAt(0);
+    const state = tutorialSteps[0]!.state!;
+    const expected = mateMovesOf(state, "g5");
+    // Эталон из движка: матующих ходов несколько — у чёрного командира h8
+    // зажаты все поля, поэтому «смежный» удар дракона матует.
+    expect(expected.length).toBeGreaterThan(0);
+
+    await clickPiece("g5");
+    const shown = markSquares();
+    expect(shown, "кольца — ровно матующие ходы из движка").toEqual(expected);
+
+    // Все легальные ходы дракона — 18; в кольцах только матующие, т.е. меньше.
+    const allMoves = movesOf(state, "g5");
+    expect(allMoves.length).toBe(18);
+    expect(shown.length).toBeLessThan(allMoves.length);
+    // Конкретно: не-матующие ходы не обведены.
+    for (const square of allMoves.filter((to) => !expected.includes(to))) {
+      expect(shown, `не-матующий ход ${square}`).not.toContain(square);
+    }
+  });
+
+  it("этап 1: хинт фазы говорит про мат, а не про «любую подсвеченную клетку»", async () => {
     mountAt(0);
     await clickPiece("g5");
-    // Строгое равенство множеств, не подмножество.
-    expect(markSquares()).toEqual(dotSquares());
-    expect(markSquares().length).toBeGreaterThan(0);
-    // e6/f8 — ходы ТОЛЬКО командира f7 (у дракона их нет): их не должно быть
-    // ни в кольцах, ни в точках. g7/g8 — законные ходы дракона, они есть.
-    for (const square of ["e6", "f8"]) {
-      expect(markSquares(), `клетка командира ${square}`).not.toContain(square);
+    const hint = hintText();
+    expect(hint).toContain("мат");
+    expect(hint).not.toContain("любую из подсвеченных");
+  });
+
+  it("этап 1: клик по не-матующей клетке — ошибка, фаза не двигается", async () => {
+    mountAt(0);
+    const state = tutorialSteps[0]!.state!;
+    const mating = mateMovesOf(state, "g5");
+    await clickPiece("g5");
+    // Берём легальный, но НЕ матующий ход дракона (первый такой).
+    const notMating = movesOf(state, "g5").find((to) => !mating.includes(to))!;
+    expect(notMating).toBeTruthy();
+
+    await clickCell(notMating);
+    // Фаза осталась на «покажи ходы»: spotlight на доске, кольца на месте.
+    expect(spotlight()).toBe("board");
+    expect(markSquares()).toEqual(mating);
+    // Хинт по-прежнему про матующие ходы.
+    expect(hintText()).toContain("мат");
+  });
+
+  it("этап 1: клик по матующей клетке → spotlight на «Подтвердить ход»", async () => {
+    mountAt(0);
+    const state = tutorialSteps[0]!.state!;
+    const mating = mateMovesOf(state, "g5");
+    await clickPiece("g5");
+    await clickCell(mating[0]!);
+    expect(spotlight()).toBe("cmd-confirm");
+    expect(button("cmd-confirm").disabled).toBe(false);
+  });
+
+  it("этап 6 «Финал»: после заморозки — только матующие ходы дракона", async () => {
+    mountAt(5);
+    const state = tutorialSteps[5]!.state!;
+    const mage = state.pieces.find((piece) => piece.type === "iceMage")!;
+    const casts = [{ pieceId: mage.id, abilityId: "freeze", target: "h6" }] as never[];
+
+    await clickPiece("f4");
+    await act(async () => button("cmd-ability").click());
+    await clickCell("h6");
+    await clickPiece("g5");
+
+    const expected = mateMovesOf(state, "g5", casts);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(markSquares()).toEqual(expected);
+    // Все ходы дракона в этой позиции — больше, чем матующих.
+    expect(movesOf(state, "g5").length).toBeGreaterThan(expected.length);
+    // Хинт финала тоже про мат.
+    expect(hintText()).toContain("мат");
+  });
+
+  it("этап 6: выбор матующей клетки → cmd-confirm", async () => {
+    mountAt(5);
+    const state = tutorialSteps[5]!.state!;
+    const mage = state.pieces.find((piece) => piece.type === "iceMage")!;
+    const casts = [{ pieceId: mage.id, abilityId: "freeze", target: "h6" }] as never[];
+    await clickPiece("f4");
+    await act(async () => button("cmd-ability").click());
+    await clickCell("h6");
+    await clickPiece("g5");
+    await clickCell(mateMovesOf(state, "g5", casts)[0]!);
+    expect(spotlight()).toBe("cmd-confirm");
+  });
+});
+
+describe("регрессия: mate-moves не задел другие all-moves фазы", () => {
+  it("этап 2 «Ходы»: у коня по-прежнему ВСЕ ходы (не сокращены до матующих)", async () => {
+    mountAt(1);
+    const state = tutorialSteps[1]!.state!;
+    await clickPiece("g1");
+    // Все ходы коня: e2/f3/h3. Матующих среди них нет вовсе, но фаза — all-moves,
+    // поэтому кольца остаются полными.
+    expect(markSquares()).toEqual(["e2", "f3", "h3"]);
+    expect(markSquares()).toEqual(movesOf(state, "g1"));
+    expect(mateMovesOf(state, "g1")).toEqual([]);
+  });
+
+  it("этап 4 «Мана»: у лучника после каста по-прежнему все 4 хода", async () => {
+    mountAt(3);
+    await clickPiece("d4");
+    await act(async () => button("cmd-ability").click());
+    await clickCell("d6");
+    await clickPiece("d4");
+    expect(markSquares()).toEqual(["c3", "c5", "e3", "e5"]);
+  });
+});
+
+describe("единый источник: кольца обучения === точки доски (.move-dot)", () => {
+  it("этап 1 «Мат»: кольца — подмножество точек доски и ровно матующие ходы", async () => {
+    mountAt(0);
+    const state = tutorialSteps[0]!.state!;
+    await clickPiece("g5");
+    // Этап 1 — mate-moves: доска по-прежнему показывает ВСЕ ходы дракона
+    // (.move-dot), а кольца — только матующие. Значит кольца ⊆ точек, и
+    // набор колец совпадает с матующими ходами из движка.
+    const dots = dotSquares();
+    const marks = markSquares();
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.length).toBeLessThan(dots.length);
+    for (const square of marks) {
+      expect(dots, `кольцо ${square} должно быть ходом дракона`).toContain(square);
     }
-    expect(dotSquares()).toContain("g7");
-    expect(dotSquares()).toContain("g8");
+    expect(marks).toEqual(mateMovesOf(state, "g5"));
+    // Ходы командира f7 у дракона недостижимы.
+    for (const square of ["e6", "f8"]) {
+      expect(marks, `клетка командира ${square}`).not.toContain(square);
+    }
   });
 
   it("этап 2 «Ходы»: у коня g1 кольца и точки совпадают строго", async () => {
@@ -256,18 +395,27 @@ describe("единый источник: кольца обучения === то�
     expect(markSquares()).toEqual(["c3", "c5", "e3", "e5"]);
   });
 
-  it("этап 6 «Финал»: у дракона g5 после заморозки кольца и точки совпадают", async () => {
+  it("этап 6 «Финал»: кольца — матующие ходы дракона, подмножество точек доски", async () => {
     mountAt(5);
+    const state = tutorialSteps[5]!.state!;
+    const mage = state.pieces.find((piece) => piece.type === "iceMage")!;
+    const casts = [{ pieceId: mage.id, abilityId: "freeze", target: "h6" }] as never[];
     await clickPiece("f4");
     await act(async () => button("cmd-ability").click());
     await clickCell("h6");
     await clickPiece("g5");
-    expect(markSquares()).toEqual(dotSquares());
-    expect(markSquares().length).toBeGreaterThan(0);
-    // Ходы командира f7 и клетка мага f4 не подсвечены.
-    expect(markSquares()).not.toContain("e6");
-    expect(markSquares()).not.toContain("f8");
-    expect(markSquares()).not.toContain("f4");
+
+    const marks = markSquares();
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks).toEqual(mateMovesOf(state, "g5", casts));
+    // Кольца — подмножество ходов дракона (доска показывает все его ходы).
+    const dots = dotSquares();
+    for (const square of marks) {
+      expect(dots, `кольцо ${square}`).toContain(square);
+    }
+    expect(marks).not.toContain("e6");
+    expect(marks).not.toContain("f8");
+    expect(marks).not.toContain("f4");
   });
 
   it("этап 1: клик по другой своей фигуре не превращает набор в объединение", async () => {
@@ -324,15 +472,16 @@ describe("БАГ 2: выбор клетки хода переводит фазу
     expect(button("cmd-confirm").disabled).toBe(false);
   });
 
-  it("неверная клетка не ломает переход: фаза всё равно на подтверждении", async () => {
+  it("этап 1 (mate-moves): не-матующий ход не пускает на подтверждение", async () => {
     mountAt(0);
+    const state = tutorialSteps[0]!.state!;
+    const mating = mateMovesOf(state, "g5");
     await clickPiece("g5");
-    // g2 — легальный ход дракона, но мата он не даёт: шаг не засчитается.
-    await clickCell("g2");
-    expect(spotlight()).toBe("cmd-confirm");
-    await act(async () => button("cmd-confirm").click());
-    // Остались на первом шаге, показана ошибка — «не то действие».
-    expect(document.querySelector(".tutorial-hint-step")?.textContent).toContain("ШАГ 1");
+    const notMating = movesOf(state, "g5").find((to) => !mating.includes(to))!;
+    await clickCell(notMating);
+    // Фаза осталась на «покажи матующие ходы», сразу показана ошибка.
+    expect(spotlight()).toBe("board");
     expect(document.querySelector(".tutorial-flash")?.textContent).toMatch(/Не то действие/);
+    expect(document.querySelector(".tutorial-hint-error")?.textContent).toContain("подсвеченную");
   });
 });

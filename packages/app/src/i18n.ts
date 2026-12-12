@@ -520,6 +520,11 @@ const RU = {
     anyPlayableSquare: 'Можно пойти на любую из подсвеченных клеток',
     rangeExplanation:
       'Фиолетовые клетки — это клетки, на которые потенциально действует способность. Это не ходы фигуры.',
+    // Этап «Мат»: в позиции несколько матующих ударов — подсвечены все.
+    mateMoves: 'Подсвечены ходы, которые сразу ставят мат — подойдёт любой из них',
+    // Финал: после заморозки у дракона тоже несколько матующих ударов.
+    mateMovesFinal: 'Теперь дракон ставит мат — подсвечены только матующие ходы',
+    notMatingMove: 'Этот ход не ставит мат — выбери подсвеченную клетку',
     builderDrop: 'Поставь лучника на клетку a2',
     builderWrongPiece: 'Не та фигура — выбери лучника в каталоге и поставь его на клетку a2',
   },
@@ -1034,6 +1039,9 @@ const EN: Resource = {
     anyPlayableSquare: 'You can move to any of the highlighted squares',
     rangeExplanation:
       'Purple squares show where the ability can potentially reach. These are not the piece moves.',
+    mateMoves: 'The highlighted moves deliver checkmate — any of them works',
+    mateMovesFinal: 'Now the dragon can mate — only the mating moves are highlighted',
+    notMatingMove: 'That move does not mate — pick a highlighted square',
     builderDrop: 'Place the archer on square a2',
     builderWrongPiece: 'Wrong piece — pick the archer in the catalog and place it on square a2',
   },
