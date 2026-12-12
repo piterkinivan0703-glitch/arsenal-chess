@@ -144,7 +144,8 @@ describe("сценарий обучения", () => {
     expect(result.ok, result.ok ? "" : result.error.code).toBe(true);
     if (!result.ok) return;
     // Каст списал ману, ход применён, шаг засчитан.
-    expect(result.state.mana.white).toBe(state.mana.white - 2);
+    // Выстрел лучника стоит 3 (было 2) — баланс task 29.
+    expect(result.state.mana.white).toBe(state.mana.white - 3);
     expect(s.validate({ before: state, after: result.state, turn, events: result.events })).toBe(true);
 
     // Только каст без хода — шаг не пройден (старое поведение было отдельным этапом).

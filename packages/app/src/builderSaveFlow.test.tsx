@@ -344,11 +344,11 @@ describe("App: режимы бота → рекомендации пресето
     )!;
     click(btn36);
 
-    // 24 (стандарт) + дракон 8 = 32 ≤ 36 → перевеса нет, знаменатель 36.
-    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("32/36");
+    // 23 (стандарт после task 29) + дракон 8 = 31 ≤ 36 → перевеса нет, знаменатель 36.
+    expect(byTestId(el, "builder-mode-limit")!.textContent).toContain("31/36");
     expect(byTestId(el, "builder-weight")!.textContent).toContain("/ 36");
     expect(byTestId(el, "builder-over-limit")).toBeNull();
-    expect(byTestId(el, "builder-army-class")!.textContent).toContain("(32/36)");
+    expect(byTestId(el, "builder-army-class")!.textContent).toContain("(31/36)");
     const save = byTestId<HTMLButtonElement>(el, "builder-save-preset")!;
     expect(save.disabled).toBe(false);
 

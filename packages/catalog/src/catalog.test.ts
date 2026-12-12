@@ -16,7 +16,7 @@ describe("каталог MVP", () => {
     expect(byType.get("knight")?.weight).toBe(3);
     expect(byType.get("archer")?.weight).toBe(3);
     expect(byType.get("priest")?.weight).toBe(4);
-    expect(byType.get("iceMage")?.weight).toBe(5);
+    expect(byType.get("iceMage")?.weight).toBe(4);
     expect(byType.get("dragon")?.weight).toBe(8);
     expect(byType.get("manaCrystal")?.weight).toBe(3);
   });
@@ -26,9 +26,9 @@ describe("каталог MVP", () => {
     const shot = byType.get("striker")?.abilities[0];
     expect(shot).toMatchObject({ id: "shot", cost: 1, cooldown: 2, threat: true });
     const archerShot = byType.get("archer")?.abilities[0];
-    expect(archerShot).toMatchObject({ id: "shot", cost: 2, cooldown: 2, threat: true });
+    expect(archerShot).toMatchObject({ id: "shot", cost: 3, cooldown: 3, threat: true });
     const shield = byType.get("priest")?.abilities[0];
-    expect(shield).toMatchObject({ id: "shield", cost: 2, cooldown: 3, threat: false });
+    expect(shield).toMatchObject({ id: "shield", cost: 4, cooldown: 3, threat: false });
     const freeze = byType.get("iceMage")?.abilities[0];
     expect(freeze).toMatchObject({ id: "freeze", cost: 3, cooldown: 4, threat: false });
     const breath = byType.get("dragon")?.abilities[0];
@@ -86,5 +86,48 @@ describe("каталог MVP", () => {
 
   it("loadCatalog бросает на невалидном каталоге", () => {
     expect(() => loadCatalog({ version: "", pieces: [] })).toThrow();
+  });
+});
+
+describe("балансовые изменения (task 29)", () => {
+  const byType = new Map(defaultCatalog.pieces.map((p) => [p.type, p]));
+
+  it("стрелок: ход короля, взятие обычным ходом запрещено", () => {
+    const movement = byType.get("striker")!.movement;
+    expect(movement.kind).toBe("king");
+    expect(movement.cannotCapture).toBe(true);
+    // Способность «Выстрел» осталась прежней.
+    expect(byType.get("striker")!.abilities[0]).toMatchObject({
+      id: "shot",
+      cost: 1,
+      cooldown: 2,
+      threat: true,
+    });
+  });
+
+  it("лучник: выстрел стоит 3 маны, КД 3", () => {
+    expect(byType.get("archer")!.abilities[0]).toMatchObject({
+      id: "shot",
+      cost: 3,
+      cooldown: 3,
+      distance: 3,
+    });
+  });
+
+  it("маг льда: вес 4, радиус заморозки 2", () => {
+    expect(byType.get("iceMage")!.weight).toBe(4);
+    expect(byType.get("iceMage")!.abilities[0]).toMatchObject({
+      id: "freeze",
+      radius: 2,
+      cost: 3,
+    });
+  });
+
+  it("щитоносец: вертикаль в обе стороны и вбок", () => {
+    expect(byType.get("shieldbearer")!.movement.kind).toBe("verticalOrSide");
+  });
+
+  it("жрец: щит стоит 4 маны", () => {
+    expect(byType.get("priest")!.abilities[0]).toMatchObject({ id: "shield", cost: 4 });
   });
 });

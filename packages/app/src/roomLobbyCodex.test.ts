@@ -39,8 +39,8 @@ function findByTestId(node: ReactNode, id: string): { props: PropsMap } | undefi
   return findByTestId(props.children as ReactNode, id);
 }
 
-describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
-  it('панель расстановки показывает кнопку «Кодекс» с иконкой рядом с таймером и открывает Кодекс', () => {
+describe('Справочник в онлайн-лобби (RoomLobby)', () => {
+  it('панель расстановки показывает кнопку «Справочник» с иконкой рядом с таймером и открывает Справочник', () => {
     let opened = false;
     const onOpenCodex = vi.fn(() => {
       opened = true;
@@ -57,7 +57,7 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     expect(html).toContain('data-testid="lobby-codex-open"');
     expect(html).toContain('class="codex-open-btn"');
     expect(html).toContain('<svg');
-    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник');
     expect(html).not.toContain('army-timer danger');
 
     const button = findByTestId(el, 'lobby-codex-open');
@@ -81,7 +81,7 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     expect(codexHtml).toContain('data-testid="codex-add"');
   });
 
-  it('экран ожидания раскрытия показывает кнопку «Кодекс» и открывает её в read-only режиме', () => {
+  it('экран ожидания раскрытия показывает кнопку «Справочник» и открывает её в read-only режиме', () => {
     const onOpenCodex = vi.fn();
     const el = RevealWaitBar({
       status: 'open',
@@ -93,7 +93,7 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     expect(html).toContain('data-testid="lobby-wait-codex-open"');
     expect(html).toContain('class="codex-open-btn"');
     expect(html).toContain('<svg');
-    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник');
 
     const button = findByTestId(el, 'lobby-wait-codex-open');
     expect(button).toBeDefined();
@@ -127,7 +127,7 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
       }),
     );
     expect(armyHtml).toContain('army-timer danger');
-    expect(armyHtml).toContain('Codex');
+    expect(armyHtml).toContain('Encyclopedia');
     expect(armyHtml).toContain("Commander&#x27;s Handbook");
 
     const waitHtml = renderToStaticMarkup(
@@ -139,7 +139,7 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
       }),
     );
     expect(waitHtml).toContain('data-testid="lobby-wait-codex-open"');
-    expect(waitHtml).toContain('Codex');
+    expect(waitHtml).toContain('Encyclopedia');
   });
 
   it('LobbyCodexButton рендерит видимую кнопку с aria-label, иконкой и обработчиком клика', () => {
@@ -147,14 +147,14 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     const el = LobbyCodexButton({ onClick, t });
     const html = renderToStaticMarkup(el);
     expect(html).toContain('data-testid="lobby-codex-open"');
-    expect(html).toContain('aria-label="Кодекс"');
+    expect(html).toContain('aria-label="Справочник"');
     expect(html).toContain('<svg');
     const btn = findByTestId(el, 'lobby-codex-open');
     (btn!.props.onClick as () => void)();
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('стартовый экран RoomLobby (entry) рендерит кнопку «Кодекс» без открытой модалки', () => {
+  it('стартовый экран RoomLobby (entry) рендерит кнопку «Справочник» без открытой модалки', () => {
     const fake = {
       getStatus: () => 'closed',
       onStatus: () => () => undefined,
@@ -172,7 +172,7 @@ describe('Кодекс в онлайн-лобби (RoomLobby)', () => {
     );
     expect(html).toContain('Играйте');
     expect(html).toContain('data-testid="lobby-codex-open"');
-    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник');
     expect(html).toContain('<svg');
     expect(html).not.toContain('codex-overlay');
   });

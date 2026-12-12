@@ -7,6 +7,7 @@ const MOVEMENT_KINDS = [
   "diagonalStep",
   "diagonalSlide",
   "forwardOrSide",
+  "verticalOrSide",
   "queenSlide",
   "none",
 ] as const;

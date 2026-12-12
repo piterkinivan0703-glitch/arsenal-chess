@@ -426,3 +426,41 @@ describe("дыхание дракона", () => {
     expect(dirs).toEqual(["E", "N", "S", "W"]);
   });
 });
+
+describe("стрелок: способность вместо взятия (task 29)", () => {
+  const position = () =>
+    createTestState(
+      [
+        { id: "wc", type: "commander", color: "white", square: "a1" },
+        { id: "ws", type: "striker", color: "white", square: "e4" },
+        { id: "bc", type: "commander", color: "black", square: "h8" },
+        { id: "bp", type: "pawn", color: "black", square: "e6" },
+        { id: "bp2", type: "pawn", color: "black", square: "d5" },
+      ],
+      { turn: "white", mana: { white: 5, black: 0 } },
+    );
+
+  it("обычным ходом стрелок не берёт соседнюю фигуру", () => {
+    const s = position();
+    const moves = listMoves(s).filter((m) => m.pieceId === "ws");
+    expect(moves.map((m) => m.to)).not.toContain("d5");
+    // Ходы по 8 направлениям без взятия есть.
+    expect(moves.map((m) => m.to)).toContain("d4");
+    expect(moves.map((m) => m.to)).toContain("f4");
+  });
+
+  it("«Выстрел» убивает фигуру на дистанции 2 и тратит ману и КД", () => {
+    const s = position();
+    const r = applyTurn(s, {
+      casts: [{ pieceId: "ws", abilityId: "shot", target: "e6" }],
+      move: { pieceId: "ws", to: "d4" },
+    });
+    expect(r.ok, r.ok ? "" : r.error.code).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.pieces.find((p) => p.id === "bp")).toBeUndefined();
+    expect(r.state.pieces.find((p) => p.id === "ws")!.cooldowns["shot"]).toBe(2);
+    expect(r.state.mana.white).toBe(4); // 5 − 1 (выстрел)
+        // Фигура d5 осталась — обычным ходом её не тронули.
+    expect(r.state.pieces.find((p) => p.id === "bp2")?.square).toBe("d5");
+  });
+});

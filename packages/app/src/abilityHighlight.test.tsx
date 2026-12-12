@@ -23,7 +23,8 @@ function archerGame(options: { mana?: number; cooldown?: number } = {}): GameSta
       { id: 'black-pawn-nearby', type: 'pawn', color: 'black', square: 'c5' },
       { id: 'black-pawn', type: 'pawn', color: 'black', square: 'g7' },
     ],
-    { turn: 'white', mana: { white: options.mana ?? 2, black: 2 } },
+    // Выстрел лучника с task 29 стоит 3 маны — для подсветки нужно ≥3.
+    { turn: 'white', mana: { white: options.mana ?? 3, black: 2 } },
   );
 }
 
@@ -67,8 +68,8 @@ function rangeClasses(html: string): string[] {
 }
 
 describe('Подсветка зоны действия способности на доске', () => {
-  it('лучник с 2 маной подсвечивает валидную цель ярко, а пустые клетки радиуса — бледно', () => {
-    const html = renderGame(archerGame({ mana: 2 }), ARCHER_ID);
+  it('лучник с 3 маной подсвечивает валидную цель ярко, а пустые клетки радиуса — бледно', () => {
+    const html = renderGame(archerGame({ mana: 3 }), ARCHER_ID);
 
     expect(squareMarkup(html, 'g7')).toContain('ability-range-valid');
     expect(squareMarkup(html, 'f6')).toContain('ability-range-empty');
@@ -79,7 +80,7 @@ describe('Подсветка зоны действия способности н
   });
 
   it('лучник видит всю геометрию дальности до 3 клеток по линиям, но не клетки вне линий/дальности', () => {
-    const html = renderGame(archerGame({ mana: 2 }), ARCHER_ID);
+    const html = renderGame(archerGame({ mana: 3 }), ARCHER_ID);
 
     for (const square of ['a4', 'g4', 'd1', 'd7', 'b6', 'f2']) {
       expect(squareMarkup(html, square)).toContain('ability-range-empty');
@@ -88,14 +89,14 @@ describe('Подсветка зоны действия способности н
     expect(squareMarkup(html, 'h8')).not.toMatch(/ability-range-(?:valid|empty)/);
   });
 
-  it('лучник с маной ниже 2 не получает фиолетовую подсветку', () => {
-    const html = renderGame(archerGame({ mana: 1 }), ARCHER_ID);
+  it('лучник с маной ниже 3 не получает фиолетовую подсветку', () => {
+    const html = renderGame(archerGame({ mana: 2 }), ARCHER_ID);
 
     expect(rangeClasses(html)).toHaveLength(0);
   });
 
   it('лучник на перезарядке не получает фиолетовую подсветку', () => {
-    const html = renderGame(archerGame({ mana: 2, cooldown: 1 }), ARCHER_ID);
+    const html = renderGame(archerGame({ mana: 3, cooldown: 1 }), ARCHER_ID);
 
     expect(rangeClasses(html)).toHaveLength(0);
   });
@@ -125,7 +126,8 @@ describe('Подсветка зоны действия способности н
         { id: 'white-pawn', type: 'pawn', color: 'white', square: 'f6' },
         { id: 'black-commander', type: 'commander', color: 'black', square: 'h8' },
       ],
-      { turn: 'white', mana: { white: 2, black: 2 } },
+      // Щит жреца с task 29 стоит 4 маны.
+      { turn: 'white', mana: { white: 4, black: 2 } },
     );
     const html = renderGame(game, 'white-priest');
 

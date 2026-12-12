@@ -152,6 +152,9 @@ function pieceMobility(piece: Piece, board: Occupancy, catalog: Catalog): number
       const forward = piece.color === "white" ? 1 : -1;
       return slideCount(piece, board, [[0, forward], [1, 0], [-1, 0]], 1);
     }
+    case "verticalOrSide":
+      // Щитоносец после балансовой правки ходит и назад (вертикаль в обе стороны).
+      return slideCount(piece, board, [[0, 1], [0, -1], [1, 0], [-1, 0]], 1);
     case "pawn": {
       const forward = piece.color === "white" ? 1 : -1;
       const file = fileOf(piece.square);

@@ -86,7 +86,7 @@ describe("мат и пат", () => {
         { id: "b0", type: "pawn", color: "black", square: "a2" },
         { id: "bp", type: "pawn", color: "black", square: "h7" },
       ],
-      { turn: "white", mana: { white: 5, black: 0 } },
+      { turn: "white", mana: { white: 5, black: 2 } },
     );
     const turns = enumerateLegalTurns(s, 5);
     expect(turns.length).toBeGreaterThan(0);
@@ -257,13 +257,13 @@ describe("мат/пат с честными угрозами (D9)", () => {
     );
 
   it("дракон без маны на дыхание не даёт шах: позиция — пат, а не мат", () => {
-    const s = cornered(1); // mana' = 1 + 2 = 3 < 4
+    const s = cornered(2); // mana' = 2 + 1 = 3 < 4
     expect(isInCheck(s, "white", defaultCatalog)).toBe(false);
     expect(getStatus(s)).toEqual({ status: "stalemate", winner: null });
   });
 
   it("дракон с маной на дыхание даёт шах: та же позиция — мат", () => {
-    const s = cornered(2); // mana' = 2 + 2 = 4
+    const s = cornered(3); // mana' = 3 + 1 = 4
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
     expect(getStatus(s)).toEqual({ status: "checkmate", winner: "black" });
   });

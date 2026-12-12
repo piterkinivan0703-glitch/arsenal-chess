@@ -10,6 +10,7 @@ export type MovementKind =
   | "diagonalStep" // 1 клетка по диагонали
   | "diagonalSlide" // скольжение по диагонали до maxDistance
   | "forwardOrSide" // 1 вперёд или 1 вбок (не назад, не по диагонали)
+  | "verticalOrSide" // 1 вперёд/назад или 1 вбок (вертикаль и горизонталь, не по диагонали)
   | "queenSlide" // скольжение как ферзь до maxDistance
   | "none"; // не двигается
 
@@ -17,6 +18,11 @@ export interface MovementDef {
   kind: MovementKind;
   /** Дальность скольжения (для diagonalSlide / queenSlide). */
   maxDistance?: number;
+  /**
+   * Запрет взятия обычным ходом: фигура ходит только на пустые клетки.
+   * Убивать может лишь способностью (например, «Выстрел» стрелка).
+   */
+  cannotCapture?: boolean;
 }
 
 export type AbilityTargetKind =

@@ -181,7 +181,7 @@ const captureCheckStep = createTestState([
   { type: "striker", color: "black", square: "f7" },
 ]);
 
-// Шаг 4: выстрел лучника за 2 маны.
+// Шаг 4: выстрел лучника за 3 маны (баланс task 29; было 2).
 const manaStep = createTestState(
   [
     { type: "commander", color: "white", square: "a1" },
@@ -189,10 +189,11 @@ const manaStep = createTestState(
     { type: "commander", color: "black", square: "h8" },
     { type: "pawn", color: "black", square: "d6" },
   ],
-  { mana: { white: 2, black: 0 } },
+  { mana: { white: 3, black: 0 } },
 );
 
-// Шаг 5 (бывший 7): армия весом 22 / лимит 24 — замена пехотинца на лучника (+2).
+// Шаг 5 (бывший 7): армия весом 21 / лимит 24 — замена пехотинца на лучника (+2).
+// Вес пересчитан под task 29: дракон 8 + маг льда 4 + жрец 4 + стрелок 2 + 3 пешки = 21.
 const builderArmy: ArmyUnit[] = [
   { type: "commander", square: "e1" },
   { type: "dragon", square: "d1" },
@@ -209,13 +210,16 @@ const initialPawns = builderArmy.filter((unit) => unit.type === "pawn").length;
 const builderTargetSquare = builderArmy.find((unit) => unit.type === "pawn")?.square ?? null;
 
 // Шаг 6 (бывший 8): финал — заморозить защитника и поставить мат драконом.
+// Защитник — жрец h6: он бьёт g7 по диагонали, поэтому без заморозки ход
+// драконом на g7 не матует (дракона съедят). С заморозкой матуют все три
+// удара дракона: g7, g8 и h6. Маг f4 достаёт до h6 — радиус заморозки 2.
 const finalPuzzle = createTestState(
   [
     { type: "commander", color: "white", square: "f7" },
     { type: "dragon", color: "white", square: "g5" },
     { type: "iceMage", color: "white", square: "f4" },
     { type: "commander", color: "black", square: "h8" },
-    { type: "striker", color: "black", square: "h6" },
+    { type: "priest", color: "black", square: "h6" },
   ],
   { mana: { white: 3, black: 0 } },
 );

@@ -7,7 +7,7 @@ import type { ArmyUnit } from '@arsenal/rules-engine';
 import Builder, { addUnitToArmy, firstFreeSquare, getArmyPickStatus } from './Builder';
 import { makePreset } from './data';
 
-describe('Кодекс в конструкторе армии: лимиты и добавление', () => {
+describe('Справочник в конструкторе армии: лимиты и добавление', () => {
   it('первая свободная клетка — в стартовой зоне своей стороны', () => {
     expect(firstFreeSquare([], 'white')).toBe('d1');
     expect(firstFreeSquare([], 'black')).toBe('d8');
@@ -43,10 +43,11 @@ describe('Кодекс в конструкторе армии: лимиты и �
   });
 
   it('превышение лимита веса блокирует добавление', () => {
+    // Маг льда после баланса весит 4 (было 5) — лимит 3 его не пропускает.
     const units: ArmyUnit[] = [{ type: 'commander', square: 'e1' }];
-    expect(getArmyPickStatus(units, 'iceMage', 'white', 4)).toBe('limit');
-    expect(addUnitToArmy(units, 'iceMage', 'white', 4)).toBeNull();
-    expect(getArmyPickStatus(units, 'iceMage', 'white', 5)).toBe('ok');
+    expect(getArmyPickStatus(units, 'iceMage', 'white', 3)).toBe('limit');
+    expect(addUnitToArmy(units, 'iceMage', 'white', 3)).toBeNull();
+    expect(getArmyPickStatus(units, 'iceMage', 'white', 4)).toBe('ok');
   });
 
   it('заполненные 16 клеток зоны блокируют любые добавления', () => {
@@ -69,7 +70,7 @@ describe('Кодекс в конструкторе армии: лимиты и �
     expect(Number(added?.square[1])).toBeGreaterThanOrEqual(7);
   });
 
-  it('Builder рендерит кнопку «Кодекс» рядом с фильтрами без открытия модалки по умолчанию', () => {
+  it('Builder рендерит кнопку «Справочник» рядом с фильтрами без открытия модалки по умолчанию', () => {
     const noop = () => undefined;
     const html = renderToStaticMarkup(
       createElement(Builder, {
@@ -83,7 +84,7 @@ describe('Кодекс в конструкторе армии: лимиты и �
       }),
     );
     expect(html).toContain('data-testid="builder-codex-open"');
-    expect(html).toContain('Кодекс');
+    expect(html).toContain('Справочник');
     expect(html).not.toContain('codex-overlay');
   });
 });

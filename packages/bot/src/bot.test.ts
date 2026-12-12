@@ -170,11 +170,14 @@ describe("уровни бота", () => {
   });
 
   it("tactician находит мат в 2 на глубине 3", () => {
+    // Мана 2: дыхание дракона стоит 4, а доход теперь +1 (task 29), поэтому
+    // с нуля оно не «заряжается» — на следующий ход не хватает. С маной 2
+    // мат в 2 есть (дракон f5 → c5), мата в 1 нет.
     const position = createTestState([
       { type: "commander", color: "white", square: "h6" },
       { type: "dragon", color: "white", square: "f5" },
       { type: "commander", color: "black", square: "a5" },
-    ]);
+    ], { mana: { white: 2, black: 0 } });
     expect(mateInOneExists(position)).toBe(false);
     const winners = forcedMateInTwo(position);
     expect(winners.length).toBeGreaterThan(0);
@@ -201,7 +204,7 @@ describe("уровни бота", () => {
       { type: "archer", color: "white", square: "d4" },
       { type: "commander", color: "black", square: "h8" },
       { type: "pawn", color: "black", square: "d6" },
-    ], { mana: { white: 3, black: 0 } });
+    ], { mana: { white: 4, black: 0 } });
     const chosen = getBotMove(ready, "casual", 500);
     expect(chosen).not.toBeNull();
     expect(chosen!.casts).toHaveLength(1);
@@ -210,10 +213,11 @@ describe("уровни бота", () => {
     const result = applyTurn(ready, chosen!);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.state.mana.white).toBe(1); // 3 − 2 маны
+    expect(result.state.mana.white).toBe(1); // 4 − 3 маны (выстрел лучника с task 29 стоит 3)
     const archerBefore = ready.pieces.find((p) => p.type === "archer")!;
     const archerAfter = result.state.pieces.find((p) => p.id === archerBefore.id)!;
-    expect(archerAfter.cooldowns["shot"]).toBe(2);
+    // КД лучника с task 29 — 3.
+    expect(archerAfter.cooldowns["shot"]).toBe(3);
 
     // Тот же лучник на перезарядке — кастовать нельзя ни одному уровню.
     const cooling = createTestState([

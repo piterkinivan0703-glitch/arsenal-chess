@@ -82,22 +82,26 @@ describe("шах и угрозы", () => {
   });
 
   it("выстрел лучника даёт шах по диагонали", () => {
-    const s = stateWith([
-      { type: "commander", color: "white", square: "e1" },
-      { type: "archer", color: "black", square: "h4" },
-    ]);
+    const s = stateWith(
+      [
+        { type: "commander", color: "white", square: "e1" },
+        { type: "archer", color: "black", square: "h4" },
+      ],
+      [],
+      { white: 0, black: 3 },
+    );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
 
   it("дыхание дракона даёт шах, если командир в зоне", () => {
-    // Мана чёрных 2: mana' = 2 + 2 = 4 — хватает на дыхание (D9, честные угрозы).
+    // Мана чёрных 3: mana' = 3 + 1 = 4 — хватает на дыхание (D9, честные угрозы).
     const s = stateWith(
       [
         { type: "commander", color: "white", square: "e6" },
         { type: "dragon", color: "black", square: "d4" },
       ],
       [],
-      { white: 0, black: 2 },
+      { white: 0, black: 3 },
     );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
@@ -111,7 +115,7 @@ describe("шах и угрозы", () => {
         { type: "pawn", color: "black", square: "e5" },
       ],
       [],
-      { white: 0, black: 2 },
+      { white: 0, black: 3 },
     );
     expect(isInCheck(s, "white", defaultCatalog)).toBe(true);
   });
@@ -192,12 +196,16 @@ describe("честные угрозы (D9): проекция ресурсов н
     expect(isInCheck(archerVsCommander(0, 2), "white", defaultCatalog)).toBe(false);
   });
 
-  it("лучник с КД 1 и 0 маны — шах (cd' = 0, mana' = 0 + 2 = 2)", () => {
-    expect(isInCheck(archerVsCommander(0, 1), "white", defaultCatalog)).toBe(true);
+  it("лучник с КД 1 и 1 маны — не шах (cd' = 0, mana' = 1 + 1 = 2 < 3)", () => {
+    expect(isInCheck(archerVsCommander(1, 1), "white", defaultCatalog)).toBe(false);
   });
 
-  it("лучник с КД 0 и 0 маны — шах (доход +2 покрывает стоимость 2)", () => {
-    expect(isInCheck(archerVsCommander(0, 0), "white", defaultCatalog)).toBe(true);
+  it("лучник с КД 1 и 2 маны — шах (cd' = 0, mana' = 2 + 1 = 3 = cost)", () => {
+    expect(isInCheck(archerVsCommander(2, 1), "white", defaultCatalog)).toBe(true);
+  });
+
+  it("лучник с КД 0 и 0 маны — не шах (доход +1 не покрывает стоимость 3)", () => {
+    expect(isInCheck(archerVsCommander(0, 0), "white", defaultCatalog)).toBe(false);
   });
 
   // Дракон d4, командир e6 — в конусе дыхания N, обычной атакой не накрыт.
@@ -225,16 +233,17 @@ describe("честные угрозы (D9): проекция ресурсов н
       { white: 0, black: blackMana },
     );
 
-  it("дракон при мане 1 — не шах (mana' = 3 < 4)", () => {
+  it("дракон при мане 1 и 2 — не шах (mana' = 2 + 1 = 3 < 4)", () => {
     expect(isInCheck(dragonVsCommander(1, 0, false), "white", defaultCatalog)).toBe(false);
+    expect(isInCheck(dragonVsCommander(2, 0, false), "white", defaultCatalog)).toBe(false);
   });
 
-  it("дракон при мане 2 — шах (mana' = 4)", () => {
-    expect(isInCheck(dragonVsCommander(2, 0, false), "white", defaultCatalog)).toBe(true);
+  it("дракон при мане 3 — шах (mana' = 4)", () => {
+    expect(isInCheck(dragonVsCommander(3, 0, false), "white", defaultCatalog)).toBe(true);
   });
 
-  it("кристалл меняет порог: дракон при мане 1 с кристаллом — шах (mana' = 1 + 2 + 1 = 4)", () => {
-    expect(isInCheck(dragonVsCommander(1, 0, true), "white", defaultCatalog)).toBe(true);
+  it("кристалл меняет порог: дракон при мане 2 с кристаллом — шах (mana' = 2 + 1 + 1 = 4)", () => {
+    expect(isInCheck(dragonVsCommander(2, 0, true), "white", defaultCatalog)).toBe(true);
   });
 
   it("дракон с КД 1 при полной мане — шах (cd' = 0), с КД 2 — нет (cd' = 1)", () => {

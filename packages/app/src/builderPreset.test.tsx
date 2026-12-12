@@ -331,12 +331,12 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
     expect(pill!.textContent).toContain("Лимит: 16/36");
   });
 
-  it("в шапке показывает класс армии: «Средняя армия (30/36)»", () => {
-    // База 16 + дракон 8 + маг льда 5 + пешка 1 = 30 при лимите 36.
+  it("в шапке показывает класс армии: «Средняя армия (29/36)»", () => {
+    // База 16 + дракон 8 + маг льда 4 + пешка 1 = 29 при лимите 36.
     const h = harnessWith([...base, { type: "dragon", square: "h1" }, { type: "iceMage", square: "h2" }, { type: "pawn", square: "c1" }], 36);
     const el = mountBuilder(h, { showLimitPanel: true });
     const pill = el.querySelector('[data-testid="builder-army-class"]')!;
-    expect(pill.textContent).toContain("Средняя армия (30/36)");
+    expect(pill.textContent).toContain("Средняя армия (29/36)");
     expect(pill.getAttribute("data-weight-class")).toBe("medium");
     expect(pill.className).toContain("medium");
   });
@@ -350,19 +350,20 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
   });
 
   it("класс «Тяжёлая армия» по фактическому весу (40/50)", () => {
-    // База 16 + дракон 8 + маг льда 5 ×3 + жрец 4 = 43? Считаем: 16+8+5+5+5+4 = 43.
+    // База 16 + дракон 8 + маг льда 4 ×3 + жрец 4 = 40 → тяжёлая.
     const heavy = [
       ...base,
       { type: "dragon", square: "h1" },
       { type: "iceMage", square: "h2" },
       { type: "iceMage", square: "g2" },
       { type: "iceMage", square: "f2" },
+      { type: "priest", square: "h3" },
     ];
     const h = harnessWith(heavy, 50);
     const el = mountBuilder(h, { showLimitPanel: true });
     const pill = el.querySelector('[data-testid="builder-army-class"]')!;
-    // Вес 16+8+5+5+5 = 39 → тяжёлая.
-    expect(pill.textContent).toContain("Тяжёлая армия (39/50)");
+    // Вес 16+8+4+4+4+4 = 40 → тяжёлая.
+    expect(pill.textContent).toContain("Тяжёлая армия (40/50)");
     expect(pill.getAttribute("data-weight-class")).toBe("heavy");
   });
 
@@ -415,14 +416,16 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
   });
 
   it("при перевесе над лимитом 36 кнопка сохранения disabled с текстом", () => {
-    // Вес базы 16; дракон (8) → 24; маг льда (5) → 29; ещё маг льда (5) → 34 ≤ 36;
-    // ещё кристалл маны (3) → 37 > 36.
+    // Вес базы 16; дракон (8) → 24; маг льда (4) → 28; ещё маг льда (4) → 32;
+    // кристалл маны (3) → 35 ≤ 36; ещё пешка (1) → 36; ещё пешка (1) → 37 > 36.
     const heavy = [
       ...base,
       { type: "dragon", square: "h1" },
       { type: "iceMage", square: "h2" },
       { type: "iceMage", square: "g2" },
       { type: "manaCrystal", square: "f2" },
+      { type: "pawn", square: "c1" },
+      { type: "pawn", square: "d1" },
     ];
     const h = harnessWith(heavy, 50);
     const el = mountBuilder(h, { onSavePreset: noop });
@@ -434,12 +437,15 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
   });
 
   it("«Сохранить в пресет» тоже блокируется при перевесе", () => {
+    // 37 > 36: база 16 + дракон 8 + 2 мага 8 + кристалл 3 + 2 пешки 2.
     const heavy = [
       ...base,
       { type: "dragon", square: "h1" },
       { type: "iceMage", square: "h2" },
       { type: "iceMage", square: "g2" },
       { type: "manaCrystal", square: "f2" },
+      { type: "pawn", square: "c1" },
+      { type: "pawn", square: "d1" },
     ];
     const custom = createPreset(
       "Под 36",
@@ -484,7 +490,7 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
   });
 
   it("лимит 36 сохраняет армию весом ровно 36 (кнопка не disabled)", () => {
-    // 16 (база) + дракон 8 + маг льда 5 + маг льда 5 + пешка 1 + пешка 1 = 36.
+    // 16 (база) + дракон 8 + маг льда 4 + маг льда 4 + 4 пешки по 1 = 36.
     const army36 = [
       ...base,
       { type: "dragon", square: "h1" },
@@ -492,6 +498,8 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
       { type: "iceMage", square: "g2" },
       { type: "pawn", square: "c1" },
       { type: "pawn", square: "d1" },
+      { type: "pawn", square: "e2" },
+      { type: "pawn", square: "f2" },
     ];
     const target = createPreset(
       "Средняя 36",
