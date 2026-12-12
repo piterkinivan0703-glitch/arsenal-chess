@@ -13,6 +13,7 @@ const PIECES = [
   'priest',
   'iceMage',
   'dragon',
+  'egg',
   'manaCrystal',
 ] as const;
 const SIDES = ['white', 'black'] as const;
@@ -22,13 +23,13 @@ function renderGlyphs(children: ReturnType<typeof createElement>[]) {
 }
 
 describe('SVG-глифы фигур', () => {
-  it('рендерит все 10 фигур для обеих сторон без падений', () => {
+  it('рендерит все 11 фигур для обеих сторон без падений', () => {
     const elements = PIECES.flatMap((type) =>
       SIDES.map((side) => createElement(Glyph, { key: `${type}-${side}`, type, color: side })),
     );
     const html = renderGlyphs(elements);
 
-    expect((html.match(/class="glyph /g) ?? [])).toHaveLength(20);
+    expect((html.match(/class="glyph /g) ?? [])).toHaveLength(22);
     for (const type of PIECES) {
       expect(html).toContain(`data-piece="${type}"`);
     }
@@ -41,8 +42,8 @@ describe('SVG-глифы фигур', () => {
       PIECES.flatMap((type) => SIDES.map((side) => createElement(Glyph, { key: `${type}-${side}`, type, color: side }))),
     );
 
-    expect((html.match(/<linearGradient\b[^>]*data-gradient="body"/g) ?? [])).toHaveLength(20);
-    expect((html.match(/<radialGradient\b[^>]*data-gradient="core"/g) ?? [])).toHaveLength(20);
+    expect((html.match(/<linearGradient\b[^>]*data-gradient="body"/g) ?? [])).toHaveLength(22);
+    expect((html.match(/<radialGradient\b[^>]*data-gradient="core"/g) ?? [])).toHaveLength(22);
     expect(html).toContain('stop-color="#ffc46b"');
     expect(html).toContain('stop-color="#8ff4ff"');
     expect(html).toContain('stop-color="#fff3c4"');
@@ -85,5 +86,19 @@ describe('SVG-глифы фигур', () => {
 
     expect(ids).toHaveLength(128);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('яйцо дракона: фаза 1 — скорлупа, фаза 2 — дракончик, фаза 3 — глиф дракона', () => {
+    const phase1 = renderGlyphs([createElement(Glyph, { type: 'egg', color: 'white', phase: 1 })]);
+    const phase2 = renderGlyphs([createElement(Glyph, { type: 'egg', color: 'white', phase: 2 })]);
+
+    expect(phase1).toContain('data-piece="egg"');
+    expect(phase1).toContain('data-phase="1"');
+    expect(phase1).toContain('glyph-egg');
+    expect(phase2).toContain('data-phase="2"');
+    expect(phase2).toContain('glyph-egg-hatchling');
+    // Фаза 3 — каталог меняет тип на dragon, поэтому рендерится обычный дракон.
+    const phase3 = renderGlyphs([createElement(Glyph, { type: 'dragon', color: 'white' })]);
+    expect(phase3).toContain('glyph-dragon');
   });
 });

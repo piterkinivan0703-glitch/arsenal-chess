@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { defaultCatalog, loadCatalog, validateCatalog } from "./index";
 
 describe("каталог MVP", () => {
-  it("версия 2.0-mvp, 10 записей", () => {
+  it("версия 2.0-mvp, 11 записей (10 MVP + яйцо дракона)", () => {
     expect(defaultCatalog.version).toBe("2.0-mvp");
-    expect(defaultCatalog.pieces).toHaveLength(10);
+    expect(defaultCatalog.pieces).toHaveLength(11);
   });
 
   it("типы фигур и веса", () => {

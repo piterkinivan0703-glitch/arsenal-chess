@@ -1,6 +1,6 @@
 import { defaultCatalog } from "@arsenal/catalog";
 import type { Catalog, PieceDef } from "@arsenal/catalog";
-import { isInCheck, opponent } from "@arsenal/rules-engine";
+import { effectiveAbilities, effectiveMovement, isInCheck, opponent } from "@arsenal/rules-engine";
 import type { Color, GameState, Piece } from "@arsenal/rules-engine";
 
 /**
@@ -135,7 +135,10 @@ function pieceMobility(piece: Piece, board: Occupancy, catalog: Catalog): number
   if (piece.type === "queen") return slideCount(piece, board, DIRS_8, 7);
   const def = catalog.pieces.find((p) => p.type === piece.type);
   if (!def) return 0;
-  switch (def.movement.kind) {
+  // Многофазная фигура: мобильность по движению текущей фазы (яйцо фазы 1
+  // стоит на месте, вылупившийся дракон ходит по вертикали/горизонтали).
+  const movement = effectiveMovement(catalog, piece) ?? def.movement;
+  switch (movement.kind) {
     case "none":
       return 0;
     case "king":
@@ -200,7 +203,8 @@ export function readyCasts(state: GameState, color: Color, catalog: Catalog = de
     if (piece.color !== color || piece.frozen > 0) continue;
     const def = catalog.pieces.find((p) => p.type === piece.type);
     if (!def) continue;
-    for (const ability of def.abilities) {
+    // Способности — по текущей фазе (яйцо кастует «Пробуждение»).
+    for (const ability of effectiveAbilities(catalog, piece)) {
       if ((piece.cooldowns[ability.id] ?? 0) > 0) continue;
       if (state.mana[color] < ability.cost) continue;
       count += 1;

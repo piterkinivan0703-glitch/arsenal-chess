@@ -30,9 +30,10 @@ export type AbilityTargetKind =
   | "enemyLine" // враг на дистанции 1..distance по ортогонали/диагонали, линия свободна
   | "allyRadius" // союзник (включая себя) в радиусе Чебышёва radius
   | "enemyRadius" // враг в радиусе Чебышёва radius
-  | "breath"; // 4 ортогональных направления, зона 3 клетки (дыхание дракона)
+  | "breath" // 4 ортогональных направления, зона 3 клетки (дыхание дракона)
+  | "self"; // цель не выбирается: способность действует на саму фигуру (фазы)
 
-export type AbilityEffect = "destroy" | "shield" | "freeze";
+export type AbilityEffect = "destroy" | "shield" | "freeze" | "advancePhase";
 
 export interface AbilityDef {
   id: string;
@@ -53,6 +54,31 @@ export interface AbilityDef {
   freezeTurns?: number;
 }
 
+/**
+ * Одна фаза многофазной фигуры (например, «Яйцо дракона»).
+ *
+ * Фаза 1 задаёт базу фигуры (движение/способности из самой PieceDef).
+ * Фазы 2+ могут переопределять movement/abilities либо наследовать другую
+ * фигуру каталога (`inherits`) — так фаза 3 яйца становится обычным драконом.
+ */
+export interface PhaseDef {
+  /** Номер фазы, начиная с 2 (1 — сама PieceDef). */
+  phase: number;
+  /** Имя фазы (человекочитаемое, необязательное). */
+  name?: string;
+  /** Движение в этой фазе; если не задано — наследуется от `inherits` или базы. */
+  movement?: MovementDef;
+  /** Способности этой фазы; если не заданы — от `inherits` или базы. */
+  abilities?: AbilityDef[];
+  /**
+   * Тип фигуры каталога, чьи movement/abilities берутся за основу фазы.
+   * При переходе в фазу с `inherits` фигура меняет тип на этот.
+   */
+  inherits?: string;
+  /** Заменяет ли фигуру на тип `inherits` при входе в фазу. */
+  replaceWithInherited?: boolean;
+}
+
 export interface PieceDef {
   type: string;
   name: string;
@@ -61,6 +87,8 @@ export interface PieceDef {
   abilities: AbilityDef[];
   /** Имя пассивки (информационно, движок знает семантику по типу). */
   passive?: string;
+  /** Многофазная фигура: фазы 2+ с альтернативными правилами и способностями. */
+  phases?: PhaseDef[];
 }
 
 export interface Catalog {

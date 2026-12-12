@@ -1556,3 +1556,21 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .resume-copy strong{font:500 15px Unbounded,sans-serif;color:#f0c68b}
 .resume-copy .resume-room{font-size:12px;color:#c9a070;letter-spacing:.06em}
 .resume-copy small{font-size:10px;color:#868984}
+
+/* ── Яйцо дракона: индикатор фаз на доске и в справочнике ─────────────────── */
+.phase-dots{position:absolute;left:1px;bottom:1px;display:flex;gap:2px;padding:2px 3px;background:#0e1210cc;border-radius:6px;z-index:2;pointer-events:none}
+.phase-dots i{display:block;width:4px;height:4px;border-radius:50%;background:#5b665c}
+.phase-dots i.on{background:#e8c07a;box-shadow:0 0 4px #e8c07a}
+.phase-dots.phase-2 i.on{background:#8fd0ff;box-shadow:0 0 4px #8fd0ff}
+.phase-dots.phase-3 i.on{background:#ff9a5c;box-shadow:0 0 4px #ff9a5c}
+.square .glyph[data-piece="egg"][data-phase="1"]{filter:saturate(.45) brightness(.94)}
+.codex-phase-dots{position:absolute;top:8px;right:8px;display:flex;gap:3px}
+.codex-phase-dots i{display:block;width:6px;height:6px;border-radius:50%;background:#4a5049}
+.codex-phase-dots i.on{background:#e8c07a}
+.codex-phases{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.codex-phase{border-left:2px solid #8a6a3c;padding:2px 0 2px 12px}
+.codex-phase[data-phase="2"]{border-left-color:#5c93b8}
+.codex-phase[data-phase="3"]{border-left-color:#c76c3c}
+.codex-phase-badge{display:inline-block;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#c9a877;margin-right:8px}
+.codex-phase-name{font-size:12px;color:#eef1e6}
+.codex-phase .codex-block-text{margin:4px 0 0}

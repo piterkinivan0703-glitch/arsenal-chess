@@ -3,6 +3,7 @@ import type { Catalog } from "@arsenal/catalog";
 import { isValidSquare, parseSquare } from "./board";
 import { applyCast, listCastsForState } from "./casts";
 import { getPieceDef, pseudoMoves } from "./moves";
+import { startingPhaseOf } from "./phases";
 import { hashState } from "./serialize";
 import { isFrozenThisTurn, isInCheck } from "./threats";
 import { cloneState, DEFAULT_MAX_HALFMOVES, opponent } from "./types";
@@ -179,6 +180,7 @@ export function createGame(armies: Armies, options: CreateGameOptions): GameStat
   const pieces: Piece[] = [];
   const addArmy = (units: ArmyUnit[], color: Color): void => {
     units.forEach((u, i) => {
+      const phase = startingPhaseOf(catalog, u.type);
       pieces.push({
         id: `${color === "white" ? "w" : "b"}${i + 1}`,
         type: u.type,
@@ -187,6 +189,7 @@ export function createGame(armies: Armies, options: CreateGameOptions): GameStat
         shield: u.type === "shieldbearer",
         frozen: 0,
         cooldowns: {},
+        ...(phase !== undefined ? { phase } : {}),
       });
     });
   };
@@ -219,6 +222,8 @@ export interface TestPieceSpec {
   shield?: boolean;
   frozen?: number;
   cooldowns?: Record<string, number>;
+  /** Явная фаза многофазной фигуры (по умолчанию — стартовая фаза каталога). */
+  phase?: number;
 }
 
 export interface TestStateOptions {
@@ -235,15 +240,19 @@ export interface TestStateOptions {
 /** Произвольная позиция для тестов/sandbox. Эффекты начала хода НЕ применяются. */
 export function createTestState(specs: TestPieceSpec[], options: TestStateOptions = {}): GameState {
   const catalog = options.catalog ?? defaultCatalog;
-  const pieces: Piece[] = specs.map((s, i) => ({
-    id: s.id ?? `${s.color}-${s.type}-${s.square}-${i}`,
-    type: s.type,
-    color: s.color,
-    square: s.square,
-    shield: s.shield ?? false,
-    frozen: s.frozen ?? 0,
-    cooldowns: { ...(s.cooldowns ?? {}) },
-  }));
+  const pieces: Piece[] = specs.map((s, i) => {
+    const phase = s.phase ?? startingPhaseOf(catalog, s.type);
+    return {
+      id: s.id ?? `${s.color}-${s.type}-${s.square}-${i}`,
+      type: s.type,
+      color: s.color,
+      square: s.square,
+      shield: s.shield ?? false,
+      frozen: s.frozen ?? 0,
+      cooldowns: { ...(s.cooldowns ?? {}) },
+      ...(phase !== undefined ? { phase } : {}),
+    };
+  });
   const state: GameState = {
     pieces,
     turn: options.turn ?? "white",

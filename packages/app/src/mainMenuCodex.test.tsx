@@ -124,9 +124,9 @@ describe('Справочник в главном меню (Menu)', () => {
     expect(MainMenuCodexDialog({ open: codexOpen, onClose: handleClose })).toBeNull();
   });
 
-  it('не рендерит кнопку «Добавить в армию» ни для одной из 10 фигур в read-only режиме', () => {
+  it('не рендерит кнопку «Добавить в армию» ни для одной из 11 фигур в read-only режиме', () => {
     const html = renderToStaticMarkup(<Encyclopedia onClose={() => undefined} />);
-    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(10);
+    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(11);
     expect(html).not.toContain('codex-add');
   });
 });

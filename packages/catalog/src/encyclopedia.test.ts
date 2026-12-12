@@ -16,12 +16,21 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
     expect(validateEncyclopedia(encyclopediaJson)).toEqual([]);
   });
 
-  it("loadEncyclopedia возвращает все 10 записей, getEntry ищет по id", async () => {
+  it("loadEncyclopedia возвращает все 11 записей, getEntry ищет по id", async () => {
     const loaded = await loadEncyclopedia();
-    expect(loaded).toHaveLength(10);
+    expect(loaded).toHaveLength(11);
     expect(getEntry("striker")?.name).toBe("Стрелок");
     expect(getEntry("dragon")?.role).toBe("caster");
+    expect(getEntry("egg")?.name).toBe("Яйцо дракона");
     expect(getEntry("unknown-piece")).toBeUndefined();
+  });
+
+  it("у яйца дракона описаны все три фазы", () => {
+    const egg = getEntry("egg");
+    expect(egg?.phases?.map((p) => p.phase)).toEqual([1, 2, 3]);
+    expect(egg?.phases?.map((p) => p.name)).toEqual(["Яйцо", "Вылупившийся дракон", "Дракон"]);
+    for (const phase of egg!.phases!) expect(phase.movement.length).toBeGreaterThan(10);
+    expect(egg?.ability).toMatchObject({ name: "Пробуждение", manaCost: 8, cooldown: 3 });
   });
 
   it("стоимость маны, КД и флаг угрозы совпадают с каталогом", () => {
@@ -39,7 +48,10 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
           threat: ability.threat,
         });
       }
-      expect(Boolean(entry?.passive)).toBe(Boolean(piece.passive) || piece.type === "commander");
+      // У многофазных фигур пассивка описывает фазы (у яйца в каталоге пассивки нет).
+      expect(Boolean(entry?.passive)).toBe(
+        Boolean(piece.passive) || piece.type === "commander" || Boolean(piece.phases?.length),
+      );
     }
   });
 

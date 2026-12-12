@@ -15,6 +15,11 @@ export interface Piece {
   frozen: number;
   /** Кулдауны по id способностей. */
   cooldowns: Record<string, number>;
+  /**
+   * Текущая фаза многофазной фигуры («Яйцо дракона»): 1, 2 или 3.
+   * undefined — обычная фигура (эквивалентно фазе 1).
+   */
+  phase?: number;
 }
 
 export type GameStatus =

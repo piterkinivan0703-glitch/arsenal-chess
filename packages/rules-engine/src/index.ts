@@ -39,4 +39,12 @@ export type {
   TestStateOptions,
 } from "./game";
 export { isInCheck, isSquareAttacked } from "./threats";
+export {
+  advancePiecePhase,
+  currentPhase,
+  effectiveAbilities,
+  effectiveMovement,
+  nextPhaseOf,
+  phaseDefOf,
+} from "./phases";
 export { deserialize, hashState, serialize } from "./serialize";
