@@ -24,14 +24,14 @@ const eggMoves = (state: GameState) =>
 const eggCasts = (state: GameState) => listCasts(state).filter((c) => c.pieceId === "egg");
 
 describe("Яйцо дракона: каталог и стартовая фаза", () => {
-  it("вес 4, стартовая фаза 1, способность «Пробуждение» 8 маны / КД 3", () => {
+  it("вес 4, стартовая фаза 1, способность «Пробуждение» 9 маны / КД 3", () => {
     const def = defaultCatalog.pieces.find((p) => p.type === "egg")!;
     expect(def.weight).toBe(4);
     expect(def.movement.kind).toBe("none");
     expect(def.abilities[0]).toMatchObject({
       id: "awakening",
       name: "Пробуждение",
-      cost: 8,
+      cost: 9,
       cooldown: 3,
       effect: "advancePhase",
       target: "self",
@@ -55,7 +55,7 @@ describe("Яйцо дракона: каталог и стартовая фаза
     expect(phase2.movement?.kind).toBe("verticalOrSide");
     expect(phase2.abilities?.[0]).toMatchObject({
       id: "transformation",
-      cost: 8,
+      cost: 9,
       cooldown: 3,
       effect: "advancePhase",
     });
@@ -103,14 +103,14 @@ describe("Яйцо дракона: фаза 1 — «Яйцо»", () => {
     // Фаза 2 — тип остаётся egg, phase = 2.
     expect(egg.type).toBe("egg");
     expect(egg.phase).toBe(2);
-    expect(result.state.mana.white).toBe(2); // 10 − 8
+    expect(result.state.mana.white).toBe(1); // 10 − 9
     expect(egg.cooldowns["awakening"]).toBe(3);
     // Событие перехода фазы.
     expect(result.events.some((e) => e.type === "promotion")).toBe(true);
   });
 
-  it("«Пробуждение» не кастуется без 8 маны", () => {
-    const state = eggGame({ mana: 7 });
+  it("«Пробуждение» не кастуется без 9 маны", () => {
+    const state = eggGame({ mana: 8 });
     expect(eggCasts(state)).toEqual([]);
     const result = applyTurn(state, {
       casts: [{ pieceId: "egg", abilityId: "awakening" }],
@@ -145,12 +145,12 @@ describe("Яйцо дракона: фаза 2 — «Вылупившийся д�
     expect(eggOf(result.state).phase).toBe(2);
   });
 
-  it("имеет способность «Превращение» (8 маны, КД 3)", () => {
+  it("имеет способность «Превращение» (9 маны, КД 3)", () => {
     const state = eggGame({ phase: 2 });
     expect(eggCasts(state)).toEqual([{ pieceId: "egg", abilityId: "transformation" }]);
     expect(effectiveAbilities(defaultCatalog, eggOf(state))[0]).toMatchObject({
       id: "transformation",
-      cost: 8,
+      cost: 9,
       cooldown: 3,
     });
   });
@@ -192,7 +192,7 @@ describe("Яйцо дракона: фаза 3 — «Дракон»", () => {
       threat: true,
       target: "breath",
     });
-    // Дыхание доступно к касту (есть мана после превращения: 10 − 8 = 2 → нет).
+    // После превращения маны 10 − 9 = 1: на дыхание (4) не хватает.
     const rich = createTestState(
       [
         { id: "wc", type: "commander", color: "white", square: "a1" },
