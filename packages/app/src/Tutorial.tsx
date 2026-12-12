@@ -201,14 +201,34 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
    * а «не то действие» покажет commit (retry). Иначе на этапах 1/2/4/6 фаза
    * all-moves оставалась активной, и spotlight/хинт врали.
    *
+   * ИСКЛЮЧЕНИЕ — фаза mate-moves («поставь мат в 1 ход»): там подсвечены
+   * только матующие клетки, и клик по любой другой — это ошибка выбора, а не
+   * «ход, который потом не засчитается». Игрок не должен ни попадать на
+   * подтверждение с гарантированно неверным ходом, ни застревать: сразу
+   * показываем «Не то действие» и оставляем фазу на месте, чтобы он выбрал
+   * подсвеченную клетку.
+   *
    * Если текущая фаза ждёт не клетку, а что-то другое (например, cast-applied),
    * обычный триггер-путь сохраняется: advancePhase сам сверит тип.
    */
   const handleChooseMove = useCallback(
     (next: Move) => {
+      const current = phaseAt(step, phaseIndex);
+      if (current.mode === "mate-moves" && game) {
+        // Матующие клетки фазы считает тот же phaseMarks, что рисует кольца:
+        // никакого второго списка «правильных» ходов.
+        const winning = phaseMarks(step, phaseIndex, { state: game, pending, selected });
+        if (!winning.includes(next.to)) {
+          setMove(null);
+          setPhaseError("tutorial.notMatingMove");
+          setFlash("Не то действие — попробуй ещё раз");
+          setShakeKey((key) => key + 1);
+          setHintKey((key) => key + 1);
+          return;
+        }
+      }
       setMove(next);
       setPhaseError(null);
-      const current = phaseAt(step, phaseIndex);
       if (phaseIndex < step.phases.length - 1 && current.mode === "all-moves") {
         setPhaseIndex((value) => Math.min(value + 1, step.phases.length - 1));
         return;
@@ -216,7 +236,7 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
       advancePhase({ type: "square-selected", square: next.to });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phaseIndex, step],
+    [phaseIndex, step, game, pending, selected],
   );
 
   /** Нажатие кнопки способности (targeting включается — ждём цель). */

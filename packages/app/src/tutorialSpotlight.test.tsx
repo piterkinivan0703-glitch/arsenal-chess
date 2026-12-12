@@ -747,13 +747,18 @@ describe("прогон обучения: на каждом шаге цель в 
     expect(marksOnBoard()).not.toContain("square-f7");
     expect(marksOnBoard()).not.toContain("square-h8");
 
-    // Клик по дракону → фаза «все ходы», подсветка всех легальных клеток.
+    // Клик по дракону → фаза mate-moves: подсвечены ТОЛЬКО матующие клетки.
     await clickPiece("g5");
-    expect(hintText()).toBe("Можно сходить на любую из подсвеченных клеток");
-    const dragonMoves = marksOnBoard();
-    for (const target of ["square-g8", "square-g7", "square-g6", "square-f6", "square-h6"]) {
-      expect(dragonMoves, `ход дракона ${target}`).toContain(target);
-    }
+    expect(hintText()).toContain("Подсвечены ходы, которые сразу ставят мат");
+    const mateMarks = marksOnBoard().sort();
+    expect(mateMarks).toEqual([
+      "square-g7",
+      "square-g8",
+      "square-h5",
+      "square-h6",
+    ]);
+    // Не-матующий ход дракона (g6) в кольцах не горит.
+    expect(mateMarks).not.toContain("square-g6");
     await act(async () => square("g8").click());
     expect(confirmButton().disabled).toBe(false);
     // Ход выбран → фаза «Подтвердить ход»: spotlight на кнопке.

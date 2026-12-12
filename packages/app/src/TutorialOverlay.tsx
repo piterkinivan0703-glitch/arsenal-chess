@@ -116,7 +116,9 @@ export default function TutorialOverlay({
     ((): string | null => {
       // В фазе «все ходы» цель piece-<клетка> — это ФИГУРА, чьи ходы показываем,
       // а не место для установки: яркое кольцо на ней не нужно.
-      if (phaseMode === "all-moves") return null;
+      // Фазы с ходами — и обычные, и «только матующие»: цель piece-<клетка>
+      // здесь означает ФИГУРУ, чьи ходы показываем, а не место установки.
+      if (phaseMode === "all-moves" || phaseMode === "mate-moves") return null;
       const cellOfTarget = phaseTargetResolved.match(/^(?:square|piece)-([a-h][1-8])$/)?.[1];
       if (cellOfTarget) return cellOfTarget;
       const uiTarget = phaseTargetResolved.startsWith("cmd-") ||

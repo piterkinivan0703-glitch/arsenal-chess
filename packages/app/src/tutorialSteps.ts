@@ -1,5 +1,5 @@
 import { defaultCatalog, getEntry } from "@arsenal/catalog";
-import { createTestState, validateArmy } from "@arsenal/rules-engine";
+import { applyTurn, createTestState, validateArmy } from "@arsenal/rules-engine";
 import { compareSquares, legalMovesForPiece, legalMovesForSelected } from "./legalMoves";
 import type { ArmyUnit, Cast, GameEvent, GameState, Turn } from "@arsenal/rules-engine";
 import { abilityRangeSquares } from "./abilityGeometry";
@@ -29,7 +29,17 @@ import { abilityRangeSquares } from "./abilityGeometry";
  *  - piece-card-<тип> — карточка фигуры в каталоге конструктора.
  */
 
-export type TutorialPhaseMode = "single" | "all-moves" | "target-only" | "range+target";
+export type TutorialPhaseMode =
+  | "single"
+  | "all-moves"
+  /**
+   * Как all-moves, но в кольцах ТОЛЬКО ходы, которые сразу ставят мат
+   * (`applyTurn` → status "checkmate"). Используется в задачах «мат в 1 ход»:
+   * этап «Мат» и финал. Игрок не может ткнуться в не-матующий ход и застрять.
+   */
+  | "mate-moves"
+  | "target-only"
+  | "range+target";
 
 export type TutorialPhaseTrigger =
   | "figure-selected"
@@ -249,7 +259,9 @@ export const tutorialSteps: TutorialStep[] = [
       // Старт: ТОЛЬКО дракон. Командиры f7/h8 в этой фазе не подсвечены —
       // иначе непонятно, какую фигуру вести.
       { mode: "single", target: "piece-g5", trigger: "figure-selected" },
-      { mode: "all-moves", pieceSquare: "g5", hint: "tutorial.anyHighlightedSquare", trigger: "square-selected" },
+      // Только МАТУЮЩИЕ ходы: в этой позиции их несколько (у командира h8
+      // зажаты все поля), поэтому подсвечиваем все — любой из них засчитается.
+      { mode: "mate-moves", pieceSquare: "g5", hint: "tutorial.mateMoves", trigger: "square-selected" },
       { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
     ],
     validate: isCheckmate,
@@ -378,7 +390,9 @@ export const tutorialSteps: TutorialStep[] = [
       // После заморозки защитник h6 пропадает с подсветки (cast-applied).
       { mode: "target-only", target: "square-h6", trigger: "cast-applied" },
       { mode: "single", target: "piece-g5", trigger: "figure-selected" },
-      { mode: "all-moves", pieceSquare: "g5", hint: "tutorial.anyHighlightedSquare", trigger: "square-selected" },
+      // После заморозки h6 у дракона три матующих удара (g7/g8/h6) — показываем
+      // только их; заморозка уходит в applyTurn как casts вместе с ходом.
+      { mode: "mate-moves", pieceSquare: "g5", hint: "tutorial.mateMovesFinal", trigger: "square-selected" },
       { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
     ],
     validate: isCheckmate,
@@ -488,35 +502,55 @@ export function phaseMarks(step: TutorialStep, index: number, input: MarksInput)
     return mark ? [mark] : [];
   }
 
-  if (phase.mode === "all-moves") {
+  if (phase.mode === "all-moves" || phase.mode === "mate-moves") {
     /*
-     * Ходы фазы — ИЗ ТОГО ЖЕ источника, что точки на доске (.move-dot).
-     *
-     * Раньше здесь был второй расчёт: listMoves() + свой фильтр по фигуре.
-     * Доска считала по `selected`, туториал — по клетке из сценария; наборы
-     * расходились (после каста pending меняет позицию, фигура успевает уйти
-     * с клетки), и на доске точки были верные, а кольца обводили ходы чужих
-     * фигур. Теперь оба зовут legalMovesForSelected/legalMovesForPiece.
+     * Чьи ходы показываем — общий резолв для all-moves и mate-moves.
      *
      * Фигура фазы: pieceId → pieceSquare → target вида piece-<клетка>.
-     * Если у фазы ничего не задано — берём текущий выбор игрока, но только
-     * как клетку/id существующей фигуры этого цвета. Не нашли — ПУСТО
-     * (никаких «всех ходов» ни при каких условиях).
+     * Если у фазы ничего не задано — текущий выбор игрока.
+     * Ходы берём ИЗ ЕДИНОГО ИСТОЧНИКА (legalMoves*), того же, что точки
+     * .move-dot на доске. Если фигуру не нашли — ПУСТО (никаких «всех ходов»).
      */
     const source = phase.pieceSquare ?? squareFromTarget(target);
-    if (phase.pieceId) {
-      const moves = legalMovesForPiece(state, pending, phase.pieceId);
-      return moves ? order(moves) : [];
+    const resolveMoves = (): string[] | null => {
+      if (phase.pieceId) return legalMovesForPiece(state, pending, phase.pieceId);
+      if (source) return legalMovesForSelected(state, pending, { square: source });
+      if (input.selected) return legalMovesForSelected(state, pending, { pieceId: input.selected });
+      return null;
+    };
+    const moves = resolveMoves();
+    if (!moves) return [];
+
+    if (phase.mode === "mate-moves") {
+      /*
+       * Только матующие ходы: применяем каждый ход движком и оставляем те,
+       * после которых партия сразу завершена победой (status "checkmate").
+       *
+       * Никакой собственной «шахматной» логики здесь нет — решение принимает
+       * движок (applyTurn выставляет status/winner). Важно: касты, собранные
+       * в этом ходу (например, заморозка в финале), передаются в applyTurn
+       * вместе с ходом — иначе мат «не считается» и колец не будет вовсе.
+       */
+      const winning = moves.filter((to) => {
+        const pieceId = phase.pieceId ?? (source ? state.pieces.find((p) => p.square === source)?.id : undefined) ?? input.selected ?? undefined;
+        if (!pieceId) return false;
+        const result = applyTurn(state, {
+          casts: pending,
+          move: { pieceId, to },
+        });
+        return result.ok && result.state.status === "checkmate" && result.state.winner === state.turn;
+      });
+      // DEV-предупреждение: в штатных задачах мат в 1 ход обязан существовать.
+      // Если его нет — сценарий/позиция сломаны, кольца пусты, и это надо видеть.
+      if (import.meta.env?.DEV && winning.length === 0) {
+        console.warn(
+          `[tutorial] Шаг ${step.id}: режим mate-moves не нашёл ни одного матующего хода`,
+        );
+      }
+      return order(winning);
     }
-    if (source) {
-      const moves = legalMovesForSelected(state, pending, { square: source });
-      return moves ? order(moves) : [];
-    }
-    if (input.selected) {
-      const moves = legalMovesForSelected(state, pending, { pieceId: input.selected });
-      return moves ? order(moves) : [];
-    }
-    return [];
+
+    return order(moves);
   }
 
   // single: клетка/фигура-цель, если фаза адресует доску.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTurn, enumerateLegalTurns, previewCasts } from "@arsenal/rules-engine";
+import { applyTurn, enumerateLegalTurns, listMoves, previewCasts } from "@arsenal/rules-engine";
 import type { GameState, Turn } from "@arsenal/rules-engine";
 import { phaseAt, phaseMarks, tutorialSteps } from "./tutorialSteps";
 import { checkTutorialTargets } from "./tutorialHighlight";
@@ -221,15 +221,28 @@ describe("динамические фазы: подсветка следует �
     expect(marks).toHaveLength(1);
   });
 
-  it("этап 1 фаза 2 — все ходы дракона, включая матовый g8", () => {
+  it("этап 1 фаза 2 — ТОЛЬКО матующие ходы дракона (mate-moves)", () => {
+    const item = step(1);
+    expect(phaseAt(item, 1).mode).toBe("mate-moves");
     const marks = marksOf(1, 1);
-    // Дракон g5: вертикаль g, горизонталь 5 и обе диагонали в пределах доски.
-    for (const square of ["g6", "g7", "g8", "f6", "h6", "f4", "f5", "h4", "h5"]) {
-      expect(marks, `ход ${square}`).toContain(square);
+    // Эталон — из движка: применяем каждый ход дракона и смотрим status.
+    const dragon = item.state!.pieces.find((piece) => piece.type === "dragon")!;
+    const mating = listMoves(item.state!)
+      .filter((move) => move.pieceId === dragon.id)
+      .filter((move) => {
+        const result = applyTurn(item.state!, { casts: [], move });
+        return result.ok && result.state.status === "checkmate";
+      })
+      .map((move) => move.to)
+      .sort();
+    // У чёрного командира h8 зажаты все поля, поэтому матующих ударов несколько.
+    expect(mating.length).toBeGreaterThan(1);
+    expect(marks).toEqual(mating);
+    // Не-матующие ходы дракона в кольца не попадают.
+    for (const square of ["g6", "f6", "f4", "f5", "h4", "d2", "d8"]) {
+      expect(marks, `не-матующий ${square}`).not.toContain(square);
     }
-    // Своих фигур и выходов за доску нет.
     expect(marks).not.toContain("g5");
-    expect(marks).not.toContain("g9");
   });
 
   it("этап 2 фаза 2 — все три хода коня", () => {
@@ -285,28 +298,43 @@ describe("динамические фазы: подсветка следует �
     expect(Number(firstPawn.square[1])).toBeLessThanOrEqual(2);
   });
 
-  it("этап 6: фаза 3 — только h6; после заморозки — все ходы дракона", () => {
+  it("этап 6: фаза 3 — только h6; после заморозки — только матующие ходы", () => {
     expect(marksOf(6, 2)).toEqual(["h6"]);
 
     const item = step(6);
+    expect(phaseAt(item, 4).mode).toBe("mate-moves");
     const mage = item.state!.pieces.find((piece) => piece.type === "iceMage")!;
-    const frozen = previewCasts(item.state!, [
-      { pieceId: mage.id, abilityId: "freeze", target: "h6" },
-    ]);
+    const casts = [{ pieceId: mage.id, abilityId: "freeze", target: "h6" }];
+    const frozen = previewCasts(item.state!, casts);
     expect("state" in frozen).toBe(true);
     if (!("state" in frozen)) return;
-    const marks = phaseMarks(item, 4, { state: frozen.state, pending: [], selected: null });
-    // Дракон g5: g6/g7/g8, f6, h6 (замороженный защитник), f5/f4, h5/h4 —
-    // кроме клеток, занятых своими фигурами (f4 — маг, f7 — командир).
-    for (const square of ["g6", "g7", "g8", "f6", "h6", "f5", "h5", "h4"]) {
-      expect(marks, `ход ${square}`).toContain(square);
+    // Касты уходят в phaseMarks как pending — так же, как в реальном Tutorial.
+    const marks = phaseMarks(item, 4, { state: item.state!, pending: casts, selected: null });
+
+    const dragon = item.state!.pieces.find((piece) => piece.type === "dragon")!;
+    const mating = listMoves(frozen.state, [])
+      .filter((move) => move.pieceId === dragon.id)
+      .filter((move) => {
+        const result = applyTurn(frozen.state, { casts: [], move });
+        return result.ok && result.state.status === "checkmate";
+      })
+      .map((move) => move.to)
+      .sort();
+    expect(mating.length).toBeGreaterThan(1);
+    expect(marks).toEqual(mating);
+    // Не-матующие ходы дракона не подсвечены; свои фигуры — тоже.
+    for (const square of ["g6", "f6", "f5", "d5", "d8"]) {
+      expect(marks, `не-матующий ${square}`).not.toContain(square);
     }
-    expect(marks).not.toContain("f4"); // свой маг
-    expect(marks).not.toContain("f7"); // свой командир
+    expect(marks).not.toContain("f4");
+    expect(marks).not.toContain("f7");
   });
 
   it("hint фазы перекрывает hint шага и задаётся ключом i18n", () => {
-    expect(phaseAt(step(1), 1).hint).toBe("tutorial.anyHighlightedSquare");
+    // Этап 1 — mate-moves: хинт про мат, а не про «любую подсвеченную клетку».
+    expect(phaseAt(step(1), 1).hint).toBe("tutorial.mateMoves");
+    // «Любая подсвеченная» осталась только в этапах 2 (все ходы коня).
+    expect(phaseAt(step(2), 1).hint).toBe("tutorial.anyHighlightedSquare");
     expect(phaseAt(step(4), 2).hint).toBe("tutorial.rangeExplanation");
     expect(phaseAt(step(4), 4).hint).toBe("tutorial.anyPlayableSquare");
     // У первой фазы своего текста нет — показывается hint шага.
@@ -330,27 +358,34 @@ describe("исправления прошлой партии", () => {
     });
   };
 
-  it("баг 1: all-moves этапа 1 — только ходы дракона, без ходов командира f7", () => {
+  it("баг 1 + mate-moves: этап 1 — только матующие ходы дракона", () => {
     const marks = marksOf(1, 1);
-    // Ходы дракона g5 (их и подсвечиваем).
-    for (const square of ["g6", "g7", "g8", "f6", "h6", "f4", "f5", "h4", "h5"]) {
-      expect(marks, `ход дракона ${square}`).toContain(square);
+    // Матующие удары дракона (g7/g8/h5/h6) — ровно они в кольцах.
+    expect(marks).toEqual(["g7", "g8", "h5", "h6"]);
+    // Не-матующие ходы дракона (g6/f6/f4/f5/h4/d2/d8) в кольца не попадают.
+    for (const square of ["g6", "f6", "f4", "f5", "h4", "d2", "d8"]) {
+      expect(marks, `не-матующий ${square}`).not.toContain(square);
     }
-    // Ходы командира f7, которых у дракона быть не может: e8/f8 (вертикаль f8
-    // и диагональ e8 недостижимы с g5) и e6 (dragon с g5 до e6 не достаёт).
+    // Ходы командира f7, которых у дракона быть не может: e8/f8/e6.
     for (const square of ["e8", "f8", "e6"]) {
       expect(marks, `ход командира ${square}`).not.toContain(square);
     }
-    // …а g8/g7/g6 попадают потому, что это ходы ДРАКОНА, а не командира.
-    expect(marks).toContain("g8");
   });
 
-  it("баг 1: all-moves финала — тоже только ходы дракона", () => {
-    const marks = marksOf(6, 4);
-    expect(marks).toContain("g7");
-    expect(marks).toContain("g8");
-    // Командир f7 — своя фигура, в метки попасть не может.
+  it("баг 1 + mate-moves: финал — только матующие ходы дракона", () => {
+    const item = step(6);
+    const mage = item.state!.pieces.find((piece) => piece.type === "iceMage")!;
+    const casts = [{ pieceId: mage.id, abilityId: "freeze", target: "h6" }];
+    const marks = phaseMarks(item, 4, { state: item.state!, pending: casts, selected: null });
+    // После заморозки матуют g7/g8 (и взятие h6) — ровно они в кольцах.
+    expect(marks).toEqual(["g7", "g8", "h6"]);
+    // Командир f7 и маг f4 — свои фигуры, в метки попасть не могут.
     expect(marks).not.toContain("f7");
+    expect(marks).not.toContain("f4");
+    // Ходы командира e8/f8/e6 у дракона недостижимы.
+    for (const square of ["e8", "f8", "e6"]) {
+      expect(marks, `ход командира ${square}`).not.toContain(square);
+    }
   });
 
   it("баг 1: без выбранной фигуры и без pieceSquare ходов нет вообще", () => {
