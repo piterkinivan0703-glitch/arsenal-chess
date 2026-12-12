@@ -12,6 +12,7 @@
 
 import { defaultCatalog } from "@arsenal/catalog";
 import type { ArmyUnit, Color } from "@arsenal/rules-engine";
+import { AUTH_SESSION_KEY } from "./storage";
 
 export const PRESETS_KEY = "armyPresets";
 export const SELECTED_PRESET_KEY = "selectedPresetId";
@@ -323,9 +324,29 @@ export function loadPresets(): ArmyPreset[] {
   return list;
 }
 
-/** Пишет пресеты в localStorage. Служебная запись, ошибки не бросает. */
+let armySyncTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Отправляет локальные армии в аккаунт с небольшой задержкой после правок. */
+function scheduleAccountArmySync(presets: ArmyPreset[]): void {
+  if (typeof window === "undefined") return;
+  let sessionId: string | null = null;
+  try { sessionId = window.localStorage.getItem(AUTH_SESSION_KEY); } catch { return; }
+  if (!sessionId) return;
+  if (armySyncTimer !== undefined) clearTimeout(armySyncTimer);
+  const snapshot = JSON.stringify(presets);
+  armySyncTimer = setTimeout(() => {
+    void fetch("/auth/armies", {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-session-id": sessionId! },
+      body: JSON.stringify({ armies: JSON.parse(snapshot) as ArmyPreset[] }),
+    }).catch(() => undefined);
+  }, 400);
+}
+
+/** Пишет пресеты локально и синхронизирует с аккаунтом, если пользователь вошёл. */
 export function savePresets(presets: ArmyPreset[]): void {
   writeRaw(PRESETS_KEY, JSON.stringify(presets));
+  scheduleAccountArmySync(presets);
 }
 
 /** Создаёт пресет (не сохраняет — вызывает savePresets вызывающий). */

@@ -1,0 +1,33 @@
+# Email authentication (Cloudflare Worker)
+
+Email login is optional. Guest play continues to work without an email. The account panel is available from the Profile screen; a successful verification stores a long-lived opaque session ID in the current browser's local storage.
+
+## Required Cloudflare configuration
+
+1. Create production and preview KV namespaces:
+   ```sh
+   cd packages/worker
+   npx wrangler kv namespace create AUTH_KV
+   npx wrangler kv namespace create AUTH_KV --preview
+   ```
+2. Replace the placeholder `id` and `preview_id` in `wrangler.toml` with the returned IDs.
+3. Set the Resend API key and sender address:
+   ```sh
+   npx wrangler secret put RESEND_API_KEY
+   ```
+   `AUTH_EMAIL_FROM` can be set in Worker vars once the sender/domain is verified in Resend. If omitted, the development Resend sender is used.
+4. Apply the D1 migration:
+   ```sh
+   npx wrangler d1 migrations apply arsenal-db --remote
+   ```
+
+`AUTH_KV` stores five-minute verification codes, per-email hourly limits and temporary verification-attempt blocks. Durable sessions live in D1 (`sessions`) and expire after one year. Never commit the Resend key. The app dev server proxies `/auth/*` to the Worker at port 8787; set `ARSENAL_API_TARGET` when using another Worker URL.
+
+## Endpoints
+
+- `POST /auth/request-code` — `{ "email": "player@example.com" }`; sends a six-digit code. Maximum three requests per address per hour.
+- `POST /auth/verify-code` — `{ "email": "player@example.com", "code": "123456" }`; returns `userId`, `email`, `rating`, `gamesPlayed`, `armies` and `sessionId`. Five incorrect attempts invalidate the code. A new email creates a user with rating 1000 and no games.
+- `GET /auth/me` — pass the session ID as `x-session-id`, `Authorization: Bearer ...`, or `?sessionId=...`; returns the account profile.
+- `POST /auth/change-email` — requires `{ "userId": "...", "email": "new@example.com" }` and the session header. Sends a verification code to the new address. Email changes are allowed once every seven days, measured from account creation or the previous email change; the address changes only after code verification.
+- `PUT /auth/armies` — session-authenticated army sync used by first-login migration and subsequent builder saves.
+- `POST /auth/logout` — removes the current D1 session.

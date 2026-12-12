@@ -1,0 +1,27 @@
+.email-account{max-width:880px;margin:0 0 22px;padding:18px 20px;border:1px solid #393d37;border-radius:14px;background:rgba(255,255,255,.025)}
+.email-account .card-title{gap:16px;align-items:flex-start}
+.email-account .card-title h2{font-size:16px;margin-top:7px}
+.email-account-address{font-size:12px;color:#d9bd91;overflow-wrap:anywhere;text-align:right}
+.email-account-copy{margin:12px 0;color:#a5a99f;font-size:12px;line-height:1.6}
+.email-account-stats,.email-account-actions{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0;font-size:12px;color:#a5a99f}
+.email-account-stats b{color:#f1eee5}
+.email-account-actions{align-items:center}
+.email-account .text-button{color:#d9bd91}
+.email-account .text-button:disabled{color:#777b74;cursor:not-allowed}
+.email-account-login{min-width:190px;padding:12px 18px}
+.email-account-message{margin-top:10px;font-size:11px;line-height:1.5;color:#d7bb8e;overflow-wrap:anywhere}
+.email-auth-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(4,6,5,.78);display:grid;place-items:center;padding:18px;backdrop-filter:blur(4px)}
+.email-auth-modal{position:relative;width:min(100%,440px);padding:30px;border:1px solid #47483e;border-radius:12px;background:#1b1e1c;box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.email-auth-modal h2{margin:8px 0 20px;font-size:20px}
+.email-auth-close{position:absolute;right:15px;top:12px;border:0;background:none;color:#c9c6bc;font-size:27px;line-height:1}
+.email-auth-modal .email-account-form{display:grid;gap:12px;margin:0}
+.email-auth-modal .email-account-form label{font-size:12px;color:#b5b9af;line-height:1.5;overflow-wrap:anywhere}
+.email-auth-modal .email-account-form input[type=email]{width:100%;padding:13px 12px;border:1px solid #41453e;border-radius:4px;background:#151817;color:#f1f1eb;font:inherit;font-size:13px}
+.email-auth-modal .email-account-form input:focus{outline:1px solid #d5ab70;border-color:#d5ab70}
+.email-auth-modal .primary{width:100%;min-width:0;padding:14px 16px}
+.email-auth-modal .text-button{justify-self:start;color:#d9bd91}
+.email-code-fields{display:flex;justify-content:center;gap:9px;padding:5px 0}
+.email-code-fields input{width:48px;height:56px;text-align:center;border:1px solid #51554c;border-radius:6px;background:#131615;color:#f3d5a2;font:600 24px Unbounded,sans-serif}
+.email-code-fields input:focus{outline:2px solid #d5ab70;border-color:#d5ab70}
+.email-auth-modal .email-account-message{margin:13px 0 0}
+@media(max-width:520px){.email-account .card-title{display:block}.email-account-address{display:block;text-align:left;margin-top:7px}.email-account-stats{gap:10px}.email-auth-modal{padding:25px 18px}.email-code-fields{gap:6px}.email-code-fields input{width:42px;height:52px;font-size:20px}}

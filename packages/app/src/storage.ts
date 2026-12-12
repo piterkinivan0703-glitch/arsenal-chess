@@ -24,6 +24,8 @@ export interface OnlineSessionData {
 
 /** Этап 5: стабильный рейтинговый id и ник игрока (переживают перезагрузку). */
 export const PLAYER_ID_KEY = "arsenal.playerId";
+/** Email-account session, separate from the existing online-game reconnect session. */
+export const AUTH_SESSION_KEY = "arsenal.emailSession";
 export const NICKNAME_KEY = "arsenal.nickname";
 export const DEFAULT_TITLE = "Новичок";
 export const TACTICIAN_TITLE = "Тактик";

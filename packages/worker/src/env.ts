@@ -4,6 +4,9 @@ import type { SessionDO } from "./do/SessionDO";
 
 export interface Env {
   DB: D1Database;
+  AUTH_KV?: KVNamespace;
+  RESEND_API_KEY?: string;
+  AUTH_EMAIL_FROM?: string;
   ROOM_DO: DurableObjectNamespace<RoomDO>;
   MATCHMAKING_DO: DurableObjectNamespace<MatchmakingQueueDO>;
   SESSION_DO: DurableObjectNamespace<SessionDO>;

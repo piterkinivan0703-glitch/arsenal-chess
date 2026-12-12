@@ -34,9 +34,14 @@ export function jsonResponse(
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
   };
-  if (origin && (allowedOrigins === null || allowedOrigins.includes(origin))) {
+  const normalizedOrigin = origin?.trim().toLowerCase();
+  const originAllowed = !allowedOrigins || allowedOrigins.length === 0 || !normalizedOrigin || allowedOrigins.some((rule) => {
+    const candidate = rule.trim().toLowerCase();
+    return candidate === "*" || candidate === normalizedOrigin || (candidate.startsWith("*.") && normalizedOrigin.endsWith(candidate.slice(1)));
+  });
+  if (origin && originAllowed) {
     headers["access-control-allow-origin"] = origin;
-    headers["access-control-allow-headers"] = "content-type, x-admin-key, authorization";
+    headers["access-control-allow-headers"] = "content-type, x-admin-key, authorization, x-session-id";
     headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
     headers["vary"] = "origin";
   }

@@ -1,4 +1,5 @@
 import { handleAdminRequest, jsonResponse } from "./admin";
+import { handleAuthRequest } from "./auth";
 import { parseEnv } from "./config";
 import { D1Store } from "./d1";
 import { originAllowed } from "./originGuard";
@@ -101,6 +102,10 @@ export default {
     });
 
     if (!isWs) {
+      if (path.startsWith("/auth/")) {
+        return handleAuthRequest(request, env);
+      }
+
       if (path === "/healthz" || path === "/") {
         return new Response("arsenal-worker ok", {
           status: 200,
