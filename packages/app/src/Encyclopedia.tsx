@@ -637,10 +637,16 @@ function EntryDetail({
                       <strong>{preview.ability.name}</strong>
                     </p>
                   )}
-                  <div className="codex-diagram" data-testid={`codex-ability-diagram-${entry.id}-${phase}`}>
+                  <div
+                    className="codex-diagram codex-ability-diagram"
+                    data-testid={`codex-ability-diagram-${entry.id}-${phase}`}
+                    data-grid={`${PREVIEW_HALF * 2 + 1}x${PREVIEW_HALF * 2 + 1}`}
+                  >
                     {previewCells(preview, entry.id).map((cell) => (
                       <span
                         key={`${cell.dx},${cell.dy}`}
+                        data-row={PREVIEW_HALF - cell.dy}
+                        data-col={cell.dx + PREVIEW_HALF}
                         className={[
                           'codex-grid-cell',
                           cell.center ? 'is-center' : '',

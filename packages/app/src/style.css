@@ -850,8 +850,10 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 }
 .codex-diagram {
   display: grid;
+  /* 5 колонок жёстко: 25 ячеек сетки движения всегда ложатся 5×5. */
   grid-template-columns: repeat(5, 24px);
   grid-auto-rows: 24px;
+  grid-auto-flow: row;
   gap: 3px;
   justify-content: center;
   margin: 14px auto 10px;
@@ -1579,6 +1581,33 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .ability-button.armed b{color:#e8c07a}
 
 /* ── Превью «Действие способности» в карточке справочника (task 31) ───────── */
+/*
+ * Сетка превью — 7×7. Раньше блок переиспользовал .codex-diagram с его
+ * repeat(5, 24px), из-за чего 49 ячеек переносились по 5 в ряд и все маркеры
+ * уезжали. Колонки задаём явно и фиксируем поток строк: ровно 7 в ряду.
+ * 7×24 + 6×3 + 2×8 = 202px — влезает даже в узкую модалку (max-width 560).
+ */
+.codex-diagram.codex-ability-diagram {
+  /* display явно: правило не должно зависеть от того, что класс .codex-diagram
+     останется в разметке рядом. */
+  display: grid;
+  grid-template-columns: repeat(7, 24px);
+  grid-auto-rows: 24px;
+  grid-auto-flow: row;
+  min-width: 202px;
+}
+@media (max-width: 380px) {
+  .codex-diagram.codex-ability-diagram {
+    /* Узкий экран: клетки мельче, но колонок по-прежнему ровно 7. */
+    grid-template-columns: repeat(7, 20px);
+    grid-auto-rows: 20px;
+    min-width: 0;
+  }
+  .codex-diagram.codex-ability-diagram .codex-grid-cell {
+    width: 20px;
+    height: 20px;
+  }
+}
 .codex-ability-preview-block { border-top: 1px dashed #363b35; padding-top: 14px; }
 .codex-ability-preview + .codex-ability-preview { margin-top: 16px; }
 .codex-preview-phase {
