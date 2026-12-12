@@ -559,3 +559,88 @@ describe('Справочник: блок «Действие способност
     expect(collectText(preview('archer').getByTestId('codex-detail'))).toContain('Бьёт по прямой и диагонали до 3 клеток');
   });
 });
+
+describe('Справочник: раскладка сетки превью 7×7 (защита от переноса по 5)', () => {
+  /** Прямые дети сетки превью в порядке DOM — как их получает CSS grid. */
+  const previewGrid = (h: ReturnType<typeof createHarness>, id: string, phase = 1) =>
+    h.getByTestId(`codex-ability-diagram-${id}-${phase}`);
+
+  const directCells = (grid: HostElement): HostElement[] => grid.children.filter((el) => el.tag === 'span');
+
+  it('сетка превью — ровно 49 ячеек 7×7 (а не 25, как сетка движения)', () => {
+    for (const id of ['striker', 'archer', 'dragon', 'priest', 'iceMage', 'egg']) {
+      const cells = directCells(previewGrid(createHarness({ initialId: id }), id));
+      expect(cells.length, id).toBe(49);
+    }
+  });
+
+  it('контейнер превью помечен своим классом и размером 7×7', () => {
+    const grid = previewGrid(createHarness({ initialId: 'striker' }), 'striker');
+    // Отдельный класс: .codex-ability-diagram задаёт repeat(7, …) поверх
+    // .codex-diagram с его repeat(5, …) — именно его отсутствие ломало раскладку.
+    expect(String(grid.props.className)).toContain('codex-diagram');
+    expect(String(grid.props.className)).toContain('codex-ability-diagram');
+    expect(grid.props['data-grid']).toBe('7x7');
+  });
+
+  it('у каждой ячейки есть data-row/data-col в диапазоне 0..6, без дыр', () => {
+    const cells = directCells(previewGrid(createHarness({ initialId: 'dragon' }), 'dragon'));
+    const seen = new Set<string>();
+    for (const cell of cells) {
+      const row = Number(cell.props['data-row']);
+      const col = Number(cell.props['data-col']);
+      expect(Number.isInteger(row) && row >= 0 && row <= 6, `row ${row}`).toBe(true);
+      expect(Number.isInteger(col) && col >= 0 && col <= 6, `col ${col}`).toBe(true);
+      seen.add(`${row},${col}`);
+    }
+    expect(seen.size).toBe(49);
+  });
+
+  it('источник стоит ровно в центре: индекс 24 (row 3 · 7 + col 3), row 3 col 3', () => {
+    for (const id of ['striker', 'archer', 'dragon', 'priest', 'iceMage', 'egg']) {
+      const cells = directCells(previewGrid(createHarness({ initialId: id }), id));
+      // 7×7: центр — четвёртая строка и четвёртый столбец (0-based row 3, col 3),
+      // то есть 3·7 + 3 = 24-й ребёнок в порядке DOM.
+      const center = cells[24]!;
+      expect(center.props.className, `${id} центр`).toContain('is-center');
+      expect(center.props['data-row'], id).toBe(3);
+      expect(center.props['data-col'], id).toBe(3);
+      // Портрет фигуры — именно в центральной ячейке.
+      expect(center.children.some((el) => String(el.props.className ?? '').includes('glyph')), id).toBe(true);
+    }
+  });
+
+  it('порядок DOM соответствует сетке: индекс = row·7 + col', () => {
+    const cells = directCells(previewGrid(createHarness({ initialId: 'archer' }), 'archer'));
+    cells.forEach((cell, index) => {
+      expect(index, `row ${cell.props['data-row']} col ${cell.props['data-col']}`).toBe(
+        Number(cell.props['data-row']) * 7 + Number(cell.props['data-col']),
+      );
+    });
+  });
+
+  it('стрелок: маркеры на дистанции 2 по вертикали/горизонтали от центра', () => {
+    const cells = directCells(previewGrid(createHarness({ initialId: 'striker' }), 'striker'));
+    const marked = cells
+      .filter((cell) => String(cell.props.className).includes('codex-ability-cell'))
+      .map((cell) => [Number(cell.props['data-row']), Number(cell.props['data-col'])]);
+    expect(marked).toEqual([
+      [1, 3], // над центром
+      [3, 1], // слева
+      [3, 5], // справа
+      [5, 3], // под центром
+    ]);
+  });
+
+  it('яйцо: self-маркер на центральной ячейке (24), остальные пустые', () => {
+    const cells = directCells(previewGrid(createHarness({ initialId: 'egg' }), 'egg'));
+    expect(String(cells[24]!.props.className)).toContain('codex-self-cell');
+    expect(cells.filter((cell) => String(cell.props.className).includes('codex-self-cell'))).toHaveLength(1);
+  });
+
+  it('сетка движения остаётся 5×5 — 25 ячеек', () => {
+    const grid = createHarness({ initialId: 'knight' }).getByTestId('codex-diagram');
+    expect(directCells(grid)).toHaveLength(25);
+    expect(grid.props['data-grid']).toBeUndefined();
+  });
+});
