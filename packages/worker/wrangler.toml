@@ -32,8 +32,8 @@ new_sqlite_classes = ["RoomDO", "MatchmakingQueueDO", "SessionDO"]
 # and `wrangler kv namespace create AUTH_KV --preview` before deploying.
 [[kv_namespaces]]
 binding = "AUTH_KV"
-id = "00000000000000000000000000000000"
-preview_id = "00000000000000000000000000000000"
+id = "936fcc2a6bae490782c155eaa9581e96"
+preview_id = "a01fcf961e4c481e863e023405c2831c"
 
 [[d1_databases]]
 binding = "DB"
