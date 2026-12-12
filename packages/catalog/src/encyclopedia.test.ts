@@ -30,7 +30,7 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
     expect(egg?.phases?.map((p) => p.phase)).toEqual([1, 2, 3]);
     expect(egg?.phases?.map((p) => p.name)).toEqual(["Яйцо", "Вылупившийся дракон", "Дракон"]);
     for (const phase of egg!.phases!) expect(phase.movement.length).toBeGreaterThan(10);
-    expect(egg?.ability).toMatchObject({ name: "Пробуждение", manaCost: 8, cooldown: 3 });
+    expect(egg?.ability).toMatchObject({ name: "Пробуждение", manaCost: 9, cooldown: 3 });
   });
 
   it("стоимость маны, КД и флаг угрозы совпадают с каталогом", () => {

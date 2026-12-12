@@ -32,6 +32,30 @@ describe("баланс task 29 не сломан", () => {
     expect(byType.get("shieldbearer")!.movement.kind).toBe("verticalOrSide");
   });
 
+  it("яйцо дракона: обе self-способности стоят 9 маны, КД 3", () => {
+    const egg = byType.get("egg")!;
+    expect(egg.weight).toBe(4);
+    expect(egg.abilities[0]).toMatchObject({
+      id: "awakening",
+      cost: 9,
+      cooldown: 3,
+      target: "self",
+      effect: "advancePhase",
+    });
+    const phase2 = egg.phases!.find((phase) => phase.phase === 2)!;
+    expect(phase2.abilities?.[0]).toMatchObject({
+      id: "transformation",
+      cost: 9,
+      cooldown: 3,
+      target: "self",
+      effect: "advancePhase",
+    });
+    // Фаза 3 наследует обычного дракона с его «Дыханием» — стоимость не меняется.
+    const phase3 = egg.phases!.find((phase) => phase.phase === 3)!;
+    expect(phase3.inherits).toBe("dragon");
+    expect(byType.get("dragon")!.abilities[0]).toMatchObject({ id: "breath", cost: 4 });
+  });
+
   it("доход маны +1 за ход, кристалл +1 сверху", async () => {
     const { applyTurn, createGame } = await import("@arsenal/rules-engine");
     const armies = {

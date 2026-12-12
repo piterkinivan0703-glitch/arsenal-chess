@@ -153,7 +153,7 @@
         {
           "id": "awakening",
           "name": "Пробуждение",
-          "cost": 8,
+          "cost": 9,
           "cooldown": 3,
           "threat": false,
           "target": "self",
@@ -172,7 +172,7 @@
             {
               "id": "transformation",
               "name": "Превращение",
-              "cost": 8,
+              "cost": 9,
               "cooldown": 3,
               "threat": false,
               "target": "self",
