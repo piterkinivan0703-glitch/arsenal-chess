@@ -21,7 +21,7 @@ Email login is optional. Guest play continues to work without an email. The acco
    npx wrangler d1 migrations apply arsenal-db --remote
    ```
 
-`AUTH_KV` stores five-minute verification codes, per-email hourly limits and temporary verification-attempt blocks. Durable sessions live in D1 (`sessions`) and expire after one year. Never commit the Resend key. The app dev server proxies `/auth/*` to the Worker at port 8787; set `ARSENAL_API_TARGET` when using another Worker URL.
+`AUTH_KV` stores five-minute verification codes, per-email hourly limits and temporary verification-attempt blocks. Durable sessions live in D1 (`sessions`) and expire after one year. Never commit the Resend key. In production, `/auth/*` uses `VITE_API_URL` when set, otherwise it derives the HTTP origin from `VITE_WS_URL` (the usual Cloudflare Pages configuration). In local development with neither variable set, Vite proxies `/auth/*` to port 8787; set `ARSENAL_API_TARGET` when using another local Worker URL.
 
 ## Endpoints
 

@@ -1,4 +1,4 @@
-import { env } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleAuthRequest } from "./auth";
 import type { Env } from "./env";
@@ -25,6 +25,53 @@ function testEnv(): Env {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("email authentication endpoints", () => {
+  it("worker router serves auth preflight and all declared methods with CORS", async () => {
+    const origin = "https://arsenal-chess.pages.dev";
+    const options = await SELF.fetch("https://worker.example/auth/request-code", {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    expect(options.status).toBe(204);
+    expect(options.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(options.headers.get("access-control-allow-methods")).toContain("POST");
+    expect(options.headers.get("access-control-max-age")).toBe("86400");
+
+    const routes: Array<[string, string, unknown]> = [
+      ["POST", "/auth/request-code", { email: "invalid email" }],
+      ["POST", "/auth/verify-code", { email: "route-test@example.com", code: "123456" }],
+      ["GET", "/auth/me", undefined],
+      ["POST", "/auth/change-email", { email: "new@example.com", userId: "unknown" }],
+      ["PUT", "/auth/armies", { armies: [] }],
+      ["POST", "/auth/logout", {}],
+    ];
+    for (const [method, path, body] of routes) {
+      const result = await SELF.fetch(`https://worker.example${path}`, {
+        method,
+        headers: { Origin: origin, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      expect(result.status, `${method} ${path}`).not.toBe(405);
+      expect(result.headers.get("access-control-allow-origin"), `${method} ${path} CORS`).toBe(origin);
+    }
+  });
+  it("valid request-code response includes the allowed cross-origin header", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const workerEnv = testEnv();
+    const origin = "https://arsenal-chess.pages.dev";
+    const result = await handleAuthRequest(new Request("https://worker.example/auth/request-code", {
+      method: "POST",
+      headers: { Origin: origin, "content-type": "application/json" },
+      body: JSON.stringify({ email: `cors-${crypto.randomUUID()}@example.com` }),
+    }), workerEnv);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("access-control-allow-origin")).toBe(origin);
+  });
+
   it("validates addresses before sending and enforces the three-code hourly cap", async () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
