@@ -1577,3 +1577,79 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 /* Self-способность (яйцо дракона): кнопка зарегистрировала каст — подсвечена как выбранная. */
 .ability-button.armed{background:#3a2f14;border-color:#d8ab5f;color:#f4e2bd;box-shadow:inset 0 0 0 1px #d8ab5f55}
 .ability-button.armed b{color:#e8c07a}
+
+/* ── Превью «Действие способности» в карточке справочника (task 31) ───────── */
+.codex-ability-preview-block { border-top: 1px dashed #363b35; padding-top: 14px; }
+.codex-ability-preview + .codex-ability-preview { margin-top: 16px; }
+.codex-preview-phase {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 10.5px;
+  color: #a99ad0;
+  letter-spacing: 0.02em;
+}
+.codex-preview-phase strong { color: #e1d0fc; }
+/* Фиолетовые клетки — та же семантика, что подсветка зоны на доске партии. */
+.codex-grid-cell.codex-ability-cell {
+  background: #2a2338;
+  box-shadow: inset 0 0 0 1px #6e5a94;
+}
+.codex-grid-cell.codex-ability-cell::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #b88cfe;
+  box-shadow: 0 0 8px rgba(184, 140, 254, 0.55);
+}
+/* Союзники (щит жреца) — зелёные ромбы, не «враг». */
+.codex-grid-cell.codex-ally-cell {
+  background: #1f2f22;
+  box-shadow: inset 0 0 0 1px #4f7a52;
+}
+.codex-grid-cell.codex-ally-cell::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: #8fd17d;
+  box-shadow: 0 0 8px rgba(143, 209, 125, 0.5);
+}
+/* Self-способность: цель — сама фигура, маркер стоит на центре. */
+.codex-grid-cell.codex-self-cell {
+  background: #363125;
+  box-shadow: inset 0 0 0 2px #d8ab5f, 0 0 12px rgba(216, 171, 95, 0.35);
+}
+.codex-grid-cell.codex-self-cell .glyph { opacity: 0.75; }
+.codex-self-icon {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  color: #f4e2bd;
+  text-shadow: 0 0 6px rgba(216, 171, 95, 0.9);
+}
+.codex-ability-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #b88cfe;
+  box-shadow: 0 0 8px rgba(184, 140, 254, 0.55);
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.codex-ability-swatch.ally {
+  transform: rotate(45deg);
+  background: #8fd17d;
+  box-shadow: 0 0 8px rgba(143, 209, 125, 0.5);
+}
+.codex-self-swatch { font-style: normal; font-size: 11px; color: #e8c07a; }
+.codex-preview-note {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 10.5px;
+  color: #8f968b;
+}

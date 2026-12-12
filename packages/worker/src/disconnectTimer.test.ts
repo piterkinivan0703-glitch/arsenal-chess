@@ -67,9 +67,15 @@ describe("таймер отключения: старт и отмена", () => 
     // Партия продолжается: ход по-прежнему возможен.
     expect(re.phase).toBe("playing");
 
-    // После возврата тиков больше не приходит.
+    /*
+     * После возврата тиков больше не приходит. Счётчик снимаем ПОСЛЕ
+     * player_reconnected: под нагрузкой (полный прогон) ежесекундный тик
+     * может успеть прийти между стартом грейса и реконнектом — это нормальная
+     * работа таймера, а не «тики после возврата».
+     */
+    const ticksBefore = b.count("disconnect_timer_tick");
     await sleep(400);
-    expect(b.count("disconnect_timer_tick")).toBe(0);
+    expect(b.count("disconnect_timer_tick")).toBe(ticksBefore);
   }, 15000);
 
   it("игрок отключился → соперник получает тики с убывающим secondsLeft", async () => {
