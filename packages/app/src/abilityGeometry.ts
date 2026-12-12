@@ -114,3 +114,50 @@ export function abilityRangeSquares(
   }
   return [...result];
 }
+
+/**
+ * «Какие клетки способность реально может выбрать» — из ТОГО ЖЕ расчёта, что
+ * подсвечивает доску партии (abilityRangeSquares). Уточнения по target kind:
+ *  - enemyOrthogonalExact: только дистанция ровно N (без «2 влево-вправо»);
+ *  - enemyLine: дистанция 1..N (без самой клетки фигуры);
+ *  - allyRadius: радиус БЕЗ самого заклинателя — он не может быть целью щита;
+ *  - enemyRadius / breath: без изменений.
+ * Используется карточкой справочника для превью «Действие способности».
+ */
+export function abilityEffectSquares(
+  square: string,
+  ability: AbilityDef,
+  documentedRange: string,
+): string[] {
+  const file = BOARD_FILES.indexOf(square[0] ?? "");
+  const rank = Number(square[1]) - 1;
+  if (file < 0 || rank < 0 || rank > 7) return [];
+  const all = abilityRangeSquares(square, ability, documentedRange);
+  switch (ability.target) {
+    case "enemyOrthogonalExact": {
+      const distance = documentedRangeLimit(documentedRange, ability.distance ?? 2);
+      return all.filter((target) => {
+        const tf = BOARD_FILES.indexOf(target[0] ?? "");
+        const tr = Number(target[1]) - 1;
+        return Math.abs(tf - file) + Math.abs(tr - rank) === distance;
+      });
+    }
+    case "enemyLine": {
+      const maximum = documentedRangeLimit(documentedRange, ability.distance ?? 3);
+      return all.filter((target) => {
+        const tf = BOARD_FILES.indexOf(target[0] ?? "");
+        const tr = Number(target[1]) - 1;
+        const d = Math.max(Math.abs(tf - file), Math.abs(tr - rank));
+        return d >= 1 && d <= maximum;
+      });
+    }
+    case "allyRadius":
+      // Заклинатель не может щитить сам себя — центральная клетка не цель.
+      return all.filter((target) => target !== square);
+    case "enemyRadius":
+    case "breath":
+      return all;
+    case "self":
+      return [square];
+  }
+}

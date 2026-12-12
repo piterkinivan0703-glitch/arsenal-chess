@@ -2,7 +2,7 @@ import { createElement, isValidElement } from 'react';
 import type { Dispatch, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encyclopediaEntries, getEntry } from '@arsenal/catalog';
+import { defaultCatalog, encyclopediaEntries, getEntry } from '@arsenal/catalog';
 import type { EncyclopediaRole } from '@arsenal/catalog';
 import Glyph from './Glyph';
 import Encyclopedia, {
@@ -458,3 +458,104 @@ describe('Справочник: яйцо дракона и три фазы', () 
   });
 });
 
+
+describe('Справочник: сетка движения без «взятий» у стрелка', () => {
+  const cellClass = (h: ReturnType<typeof createHarness>, key: string): string => {
+    const cell = h.getByTestId('codex-diagram');
+    const found = collectAll([cell]).find((el) => el.props['data-cell'] === key && el.tag === 'span');
+    if (!found) throw new Error(`Клетки ${key} нет в сетке`);
+    return String(found.props.className ?? '');
+  };
+
+  it('стрелок: 8 клеток-ходов и ни одного кольца взятия', () => {
+    const h = createHarness({ initialId: 'striker' });
+    // 8 соседних клеток — ходы.
+    for (const key of ['-1,1', '0,1', '1,1', '-1,0', '1,0', '-1,-1', '0,-1', '1,-1']) {
+      expect(cellClass(h, key), key).toContain('is-move');
+      expect(cellClass(h, key), key).not.toContain('is-attack');
+    }
+    // Ни в одной клетке сетки нет кольца.
+    expect(h.html()).not.toContain('codex-ring');
+    // И в легенде нет строки про взятия.
+    expect(collectText(h.getByTestId('codex-detail'))).not.toContain('Взятие / атака');
+  });
+
+  it('конь: регрессия — 8 клеток, каждая и ход, и взятие', () => {
+    const h = createHarness({ initialId: 'knight' });
+    const grid = buildMovementGrid(getEntry('knight')!);
+    expect(grid.filter((cell) => cell.move)).toHaveLength(8);
+    expect(grid.filter((cell) => cell.attack)).toHaveLength(8);
+    expect(collectText(h.getByTestId('codex-detail'))).toContain('Взятие / атака');
+  });
+
+  it('стрелок с cannotCapture в каталоге — источник правды', () => {
+    expect(defaultCatalog.pieces.find((p) => p.type === 'striker')!.movement.cannotCapture).toBe(true);
+    // Мутация: если запрет снять, сетка снова нарисует кольца — тест выше упадёт.
+    expect(buildMovementGrid(getEntry('striker')!).filter((cell) => cell.attack)).toHaveLength(0);
+  });
+});
+
+describe('Справочник: блок «Действие способности»', () => {
+  const markers = (h: ReturnType<typeof createHarness>, cls: string): number =>
+    collectAll([h.getByTestId('codex-detail')]).filter((el) => String(el.props.className ?? '').includes(cls)).length;
+
+  const preview = (id: string) => createHarness({ initialId: id });
+
+  it('у фигур со способностью есть блок с сеткой и примечанием', () => {
+    for (const id of ['striker', 'archer', 'dragon', 'priest', 'iceMage', 'egg']) {
+      const h = preview(id);
+      expect(h.byTestId(`codex-ability-preview-${id}-1`).length, id).toBe(1);
+      expect(h.byTestId(`codex-ability-diagram-${id}-1`).length, id).toBe(1);
+      expect(collectText(h.getByTestId('codex-detail')), id).toContain('Действие способности');
+    }
+  });
+
+  it('стрелок: 4 клетки зоны, у фигуры нет кольца взятия', () => {
+    const h = preview('striker');
+    expect(markers(h, 'codex-ability-cell')).toBe(4);
+    expect(collectText(h.getByTestId('codex-detail'))).toContain('Через одну клетку; между стрелком и целью пусто');
+  });
+
+  it('лучник: 24 клетки, дракон: 12, маг: 25', () => {
+    expect(markers(preview('archer'), 'codex-ability-cell')).toBe(24);
+    expect(markers(preview('dragon'), 'codex-ability-cell')).toBe(12);
+    expect(markers(preview('iceMage'), 'codex-ability-cell')).toBe(25);
+  });
+
+  it('жрец: союзники-ромбы, а не «зона»', () => {
+    const h = preview('priest');
+    expect(markers(h, 'codex-ally-cell')).toBe(24);
+    expect(markers(h, 'codex-ability-cell')).toBe(0);
+    expect(collectText(h.getByTestId('codex-detail'))).toContain('Щит союзнику в радиусе');
+    expect(collectText(h.getByTestId('codex-detail'))).toContain('Союзник');
+  });
+
+  it('яйцо: три превью по фазам, self-маркер и тексты фаз', () => {
+    const h = preview('egg');
+    expect(h.byTestId('codex-ability-preview-egg-1')).toHaveLength(1);
+    expect(h.byTestId('codex-ability-preview-egg-2')).toHaveLength(1);
+    expect(h.byTestId('codex-ability-preview-egg-3')).toHaveLength(1);
+    // Фазы 1 и 2 — self (по маркеру), фаза 3 — дыхание дракона (12 клеток).
+    expect(markers(h, 'codex-self-cell')).toBe(2);
+    expect(markers(h, 'codex-ability-cell')).toBe(12);
+    const text = collectText(h.getByTestId('codex-detail'));
+    expect(text).toContain('Пробуждение');
+    expect(text).toContain('Превращение');
+    expect(text).toContain('Дыхание');
+    expect(text).toContain('Цель — сама фигура, цель на доске выбирать не нужно');
+    expect(text).toContain('Выбирается одно направление');
+  });
+
+  it('фигуры без способности блока не получают', () => {
+    for (const id of ['commander', 'pawn', 'shieldbearer', 'knight', 'manaCrystal']) {
+      const h = preview(id);
+      expect(h.byTestId(`codex-ability-preview-${id}-1`), id).toHaveLength(0);
+      expect(collectText(h.getByTestId('codex-detail')), id).not.toContain('Действие способности');
+    }
+  });
+
+  it('примечания соответствуют способности (радиус 2 у мага, линия у лучника)', () => {
+    expect(collectText(preview('iceMage').getByTestId('codex-detail'))).toContain('Замораживает врага в радиусе 2');
+    expect(collectText(preview('archer').getByTestId('codex-detail'))).toContain('Бьёт по прямой и диагонали до 3 клеток');
+  });
+});

@@ -10,6 +10,8 @@ import {
 import type { EncyclopediaEntry, EncyclopediaRole, PatternOffset } from '@arsenal/catalog';
 import Glyph from './Glyph';
 import BookIcon from './CodexIcon';
+import { PREVIEW_HALF, buildAbilityPreview, previewPhases } from './abilityPreview';
+import type { AbilityPreview } from './abilityPreview';
 import { useI18n } from './i18n';
 import type { TParams } from './i18n';
 
@@ -101,7 +103,12 @@ const offsetKey = ([dx, dy]: PatternOffset): string => `${dx},${dy}`;
 export function buildMovementGrid(entry: EncyclopediaEntry): DiagramCell[] {
   const moves = new Set(entry.movementPattern.map(offsetKey));
   const initials = new Set((entry.initialMovePattern ?? []).map(offsetKey));
-  const attacks = new Set(attackPatternOf(entry).map(offsetKey));
+  // Отдельный attackPattern остаётся приоритетным (пехотинец), но иначе атаки
+  // совпадают с ходами ТОЛЬКО у фигур, которые вообще берут обычным ходом.
+  // У стрелка (cannotCapture) паттерн хода не должен рисоваться кольцами взятия.
+  const attacks = new Set(
+    entry.attackPattern ? entry.attackPattern.map(offsetKey) : capturesByMove(entry.id) ? entry.movementPattern.map(offsetKey) : [],
+  );
   const cells: DiagramCell[] = [];
   for (let row = 0; row < 5; row++) {
     const dy = 2 - row;
@@ -185,6 +192,20 @@ export function pickButtonKey(status: PickAvailability): string {
 
 function pieceWeight(id: string): number {
   return defaultCatalog.pieces.find((p) => p.type === id)?.weight ?? 0;
+}
+
+/**
+ * Берёт ли фигура обычным ходом (movement.cannotCapture из каталога).
+ * Стрелок — нет: он убивает только «Выстрелом», поэтому в мини-сетке его
+ * соседние клетки — ходы, а не кольца взятия.
+ */
+/** Запись каталога (для фаз и способностей фигуры). */
+function catalogPiece(id: string) {
+  return defaultCatalog.pieces.find((p) => p.type === id);
+}
+
+function capturesByMove(id: string): boolean {
+  return defaultCatalog.pieces.find((p) => p.type === id)?.movement.cannotCapture !== true;
 }
 
 /** Компактные UI-иконки (глифы самих фигур берутся только из Glyph.tsx). */
@@ -401,6 +422,55 @@ export function EncyclopediaView({
   );
 }
 
+export interface PreviewCell {
+  dx: number;
+  dy: number;
+  center: boolean;
+  kind?: 'ability' | 'ally' | 'self';
+}
+
+/** Матрица превью (2·PREVIEW_HALF+1)² — та же раскладка, что у сетки движения. */
+export function previewCells(preview: AbilityPreview, _id?: string): PreviewCell[] {
+  const cells: PreviewCell[] = [];
+  // self-способность: маркер стоит на клетке самой фигуры (центр), поэтому
+  // клетка с портретом получает ещё и значок «на себя».
+  const selfOnCenter = preview.cells.some((cell) => cell.dx === 0 && cell.dy === 0);
+  for (let row = 0; row <= PREVIEW_HALF * 2; row++) {
+    const dy = PREVIEW_HALF - row;
+    for (let col = 0; col <= PREVIEW_HALF * 2; col++) {
+      const dx = col - PREVIEW_HALF;
+      const center = dx === 0 && dy === 0;
+      const match = preview.cells.find((cell) => cell.dx === dx && cell.dy === dy);
+      cells.push({ dx, dy, center, kind: center && !selfOnCenter ? undefined : match?.kind });
+    }
+  }
+  return cells;
+}
+
+/** Подпись-примечание к превью: что именно делает эта геометрия. */
+export function previewNoteKey(preview: AbilityPreview): { key: string; params?: TParams } {
+  const { ability } = preview;
+  switch (ability.target) {
+    case 'enemyOrthogonalExact':
+      return { key: 'codex.ability_note_exact' };
+    case 'enemyLine':
+      return { key: 'codex.ability_note_line' };
+    case 'breath':
+      return { key: 'codex.ability_note_breath' };
+    case 'allyRadius':
+      return { key: 'codex.ability_note_ally' };
+    case 'enemyRadius':
+      return { key: 'codex.ability_note_radius', params: { n: ability.radius ?? 2 } };
+    case 'self':
+      return { key: 'codex.ability_note_self' };
+  }
+}
+
+function previewNote(t: Translate, preview: AbilityPreview): string {
+  const note = previewNoteKey(preview);
+  return t(note.key, note.params);
+}
+
 function EntryDetail({
   t,
   entry,
@@ -416,6 +486,14 @@ function EntryDetail({
 }) {
   const grid = buildMovementGrid(entry);
   const ability = entry.ability;
+  /*
+   * Превью «Действие способности» строится по фазе: у яйца фаза 1 — «Пробуждение»,
+   * фаза 2 — «Превращение», фаза 3 — унаследованное «Дыхание» дракона.
+   * Геометрия — из abilityGeometry (см. abilityPreview), не дублируется.
+   */
+  const previews = previewPhases(catalogPiece(entry.id))
+    .map((phase) => ({ phase, preview: buildAbilityPreview(entry.id, phase) }))
+    .filter((item): item is { phase: number; preview: AbilityPreview } => item.preview !== null);
   const passive = entry.passive;
 
   return (
@@ -502,7 +580,9 @@ function EntryDetail({
                   <i className="codex-dot initial" /> {t('codex.legend_initial')}
                 </span>
               )}
-              {attackPatternOf(entry).length > 0 && (
+              {/* Кольца показываем только если сетка их реально нарисовала:
+                  у стрелка (cannotCapture) паттерн хода — не взятия. */}
+              {grid.some((cell) => cell.attack) && (
                 <span>
                   <i className="codex-ring" /> {t('codex.legend_attack')}
                 </span>
@@ -534,6 +614,71 @@ function EntryDetail({
               <p className="codex-range">
                 <span>{t('codex.range')}:</span> {ability.range}
               </p>
+            </section>
+          )}
+
+          {previews.length > 0 && (
+            <section className="codex-block codex-ability-preview-block" aria-label={t('codex.ability_preview')}>
+              <h3 className="codex-block-title">{t('codex.ability_preview')}</h3>
+              {previews.map(({ phase, preview }) => (
+                <div
+                  key={phase}
+                  className="codex-ability-preview"
+                  data-testid={`codex-ability-preview-${entry.id}-${phase}`}
+                  data-phase={phase}
+                >
+                  {entry.phases && entry.phases.length > 0 && (
+                    <p className="codex-preview-phase">
+                      {t('codex.ability_note_phase', {
+                        n: phase,
+                        name: entry.phases.find((item) => item.phase === phase)?.name ?? t('codex.ability'),
+                      })}
+                      {' · '}
+                      <strong>{preview.ability.name}</strong>
+                    </p>
+                  )}
+                  <div className="codex-diagram" data-testid={`codex-ability-diagram-${entry.id}-${phase}`}>
+                    {previewCells(preview, entry.id).map((cell) => (
+                      <span
+                        key={`${cell.dx},${cell.dy}`}
+                        className={[
+                          'codex-grid-cell',
+                          cell.center ? 'is-center' : '',
+                          cell.kind === 'ability' ? 'codex-ability-cell' : '',
+                          cell.kind === 'ally' ? 'codex-ally-cell' : '',
+                          cell.kind === 'self' ? 'codex-self-cell' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        data-cell={`${cell.dx},${cell.dy}`}
+                        data-kind={cell.kind ?? undefined}
+                        aria-hidden="true"
+                      >
+                        {cell.center && <Glyph type={entry.id} small detail="full" />}
+                        {!cell.center && cell.kind === 'self' && <i className="codex-self-icon">✧</i>}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="codex-legend">
+                    {preview.cells.some((cell) => cell.kind === 'ability') && (
+                      <span>
+                        <i className="codex-ability-swatch" /> {t('codex.legend_ability')}
+                      </span>
+                    )}
+                    {preview.cells.some((cell) => cell.kind === 'ally') && (
+                      <span>
+                        <i className="codex-ability-swatch ally" /> {t('codex.legend_ally')}
+                      </span>
+                    )}
+                    {preview.cells.some((cell) => cell.kind === 'self') && (
+                      <span>
+                        <i className="codex-self-swatch">✧</i> {t('codex.legend_self')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="codex-preview-note">{previewNote(t, preview)}</p>
+                </div>
+              ))}
             </section>
           )}
 
