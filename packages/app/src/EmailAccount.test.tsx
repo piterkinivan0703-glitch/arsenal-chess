@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import EmailAccount from "./EmailAccount";
+import EmailAccount, { authApiUrl } from "./EmailAccount";
 import { AUTH_SESSION_KEY } from "./storage";
 import { setLanguage } from "./i18n";
 
@@ -31,10 +31,17 @@ afterEach(() => {
   if (root) act(() => root.unmount());
   host?.remove();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
 describe("EmailAccount", () => {
+  it("targets the HTTP origin paired with the configured websocket worker", () => {
+    vi.stubEnv("VITE_WS_URL", "wss://arsenal-worker.piterkinivan0703.workers.dev/ws");
+    expect(authApiUrl("/auth/request-code")).toBe("https://arsenal-worker.piterkinivan0703.workers.dev/auth/request-code");
+    vi.stubEnv("VITE_API_URL", "https://api.example.test/");
+    expect(authApiUrl("/auth/me")).toBe("https://api.example.test/auth/me");
+  });
   it("opens sign-in, validates email, requests code, and displays six code boxes", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

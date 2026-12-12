@@ -17,11 +17,30 @@ interface Account {
 type AuthMode = "login" | "change-email";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export function authApiUrl(path: string): string {
+  const withoutTrailingSlash = (value: string): string => value.endsWith("/") ? value.slice(0, -1) : value;
+  const configuredApi = import.meta.env?.VITE_API_URL?.trim();
+  if (configuredApi) return `${withoutTrailingSlash(configuredApi)}${path}`;
+  const websocketUrl = import.meta.env?.VITE_WS_URL?.trim();
+  if (websocketUrl) {
+    try {
+      const apiUrl = new URL(websocketUrl);
+      apiUrl.protocol = apiUrl.protocol === "wss:" ? "https:" : "http:";
+      let basePath = apiUrl.pathname;
+      if (basePath.endsWith("/ws")) basePath = basePath.slice(0, -3);
+      basePath = basePath === "/" ? "" : withoutTrailingSlash(basePath);
+      return `${apiUrl.origin}${basePath}${path}`;
+    } catch { /* invalid env URL: local Vite proxy remains a safe fallback */ }
+  }
+  // In development Vite proxies relative /auth/* to the Worker.
+  return path;
+}
+
 async function authFetch(path: string, options: RequestInit = {}, sessionId?: string): Promise<Record<string, unknown>> {
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set("content-type", "application/json");
   if (sessionId) headers.set("x-session-id", sessionId);
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(authApiUrl(path), { ...options, headers });
   const body: unknown = await response.json().catch(() => ({}));
   const payload = body && typeof body === "object" ? body as Record<string, unknown> : {};
   if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : `Request failed (${response.status})`);

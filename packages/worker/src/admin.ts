@@ -41,8 +41,9 @@ export function jsonResponse(
   });
   if (origin && originAllowed) {
     headers["access-control-allow-origin"] = origin;
-    headers["access-control-allow-headers"] = "content-type, x-admin-key, authorization, x-session-id";
-    headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
+    headers["access-control-allow-headers"] = "Content-Type, X-Admin-Key, X-Session-Id, Authorization";
+    headers["access-control-allow-methods"] = "GET, POST, PUT, OPTIONS";
+    headers["access-control-max-age"] = "86400";
     headers["vary"] = "origin";
   }
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });

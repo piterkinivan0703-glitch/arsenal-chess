@@ -75,7 +75,10 @@ npm run dev                                   # Vite UI на http://localhost:51
 
 Фронтенд (`packages/app`): `VITE_WS_URL=wss://<worker>.workers.dev/ws`
 задаётся при сборке для Cloudflare Pages (можно также переопределять через
-`localStorage.serverUrl` или `?server=wss://…`).
+`localStorage.serverUrl` или `?server=wss://…`). Email API использует HTTP(S)-origin
+из `VITE_WS_URL`; при необходимости его можно задать отдельно через
+`VITE_API_URL=https://<worker>.workers.dev`. В dev без этих переменных `/auth/*`
+проксируется Vite на локальный Worker.
 
 ## Деплой на Cloudflare (Free Tier, без карты)
 
