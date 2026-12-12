@@ -124,6 +124,9 @@ const RU = {
     overLimitBadge: 'Перевес',
     armyWeight: 'Вес армии',
     armyClass: '{{label}} армия ({{weight}}/{{limit}})',
+    play: 'Играть',
+    playBot: 'Играть с ботом',
+    deckSaved: 'Колода сохранена',
   },
   bot_mode: {
     title: 'Режим игры с ботом',
@@ -670,6 +673,9 @@ const EN: Resource = {
     overLimitBadge: 'Overweight',
     armyWeight: 'Army weight',
     armyClass: '{{label}} army ({{weight}}/{{limit}})',
+    play: 'Play',
+    playBot: 'Play vs bot',
+    deckSaved: 'Deck saved',
   },
   bot_mode: {
     title: 'Bot game mode',

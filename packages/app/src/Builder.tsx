@@ -64,12 +64,29 @@ export function addUnitToArmy(units:ArmyUnit[],figureId:string,side:Color,limit:
 }
 
 export type BuilderPresetPieces = Array<{id:string;position:string}>;
+
+/**
+ * Откуда открыт Билдер — от этого зависит смысл кнопки «Играть».
+ *
+ * - `hotseat`     — игрок сам выбрал локальную игру: «Играть» стартует партию
+ *                   на одном экране (прежнее поведение);
+ * - `bot-lobby`   — пришёл из «Игры с ботом» (сложность + лимит выбраны):
+ *                   «Играть» сохраняет колоду по id и запускает бой с этим ботом;
+ * - `online-lobby`— редактирование колоды внутри онлайн-комнаты (если режим
+ *                   появится): хотсит не стартует, сохранение в колоду;
+ * - `deck-edit`   — «Мои армии» из меню, просто правка пресета: кнопки старта
+ *                   партии нет вообще.
+ */
+export type BuilderSource = 'hotseat' | 'bot-lobby' | 'online-lobby' | 'deck-edit';
+
 type Props={armies:Armies;limit:number;side:Color;setSide:(c:Color)=>void;setLimit:(n:number)=>void;setArmy:(c:Color,u:ArmyUnit[])=>void;start:()=>void;lockSide?:boolean;/** Только просмотр Кодекса (например, армия уже отправлена в лобби). */codexReadOnly?:boolean;/** Пресет-колода, которую нужно загрузить при открытии (по id). */presetId?:string;/** Сохранение текущего состава в пресет (кнопка «Сохранить в пресет»). */onSavePreset?:(pieces:BuilderPresetPieces,name?:string)=>void;/** Создание нового пресета из текущего состава («Сохранить как новый»). */onCreatePreset?:(pieces:BuilderPresetPieces,name:string)=>void;/** Колбэк после выбора «пустой» армии (новый пресет из экрана «Мои армии»). */emptyArmy?:boolean;/** Показывать панель лимита/сохранения, даже когда пресетов и колбэков нет. */showLimitPanel?:boolean;/**
  * Лимит задан снаружи и менять его нельзя (онлайн-лобби: лимит комнаты).
  * Переключатель 24/36/50 заменяется бейджем «Лимит комнаты: N».
  */lockLimit?:boolean;
 /** Обучение: клик по карточке каталога (фаза «выбери лучника», ловим ошибку). */
 onPickPiece?:(type:string)=>void;
+/** Контекст входа (см. BuilderSource); по умолчанию — свободная сборка. */
+entrySource?:BuilderSource;
 /**
  * Обучение, фаза drag&drop: клетка задания подсвечена пунктиром на самой
  * клетке — видна и при перетаскивании фигуры (не только на курсоре).
@@ -78,11 +95,29 @@ tutorialDropSquare?:string|null};
 /** Вес фигуры по каталогу — для подгонки пресета под лимит режима. */
 const weightOf=(type:string):number=>def(type)?.weight??0;
 
-export default function Builder({armies,limit,side,setSide,setLimit,setArmy,start,lockSide=false,codexReadOnly=false,presetId,onSavePreset,onCreatePreset,emptyArmy=false,showLimitPanel=false,lockLimit=false,onPickPiece,tutorialDropSquare=null}:Props){
+export default function Builder({armies,limit,side,setSide,setLimit,setArmy,start,lockSide=false,codexReadOnly=false,presetId,onSavePreset,onCreatePreset,emptyArmy=false,showLimitPanel=false,lockLimit=false,onPickPiece,entrySource='hotseat',tutorialDropSquare=null}:Props){
  const {t,lang}=useI18n();
  // Пресеты-колоды: загрузка при открытии и сохранение состава.
  const [presets,setPresets]=useState<ArmyPreset[]>(()=>loadPresets());
  const activePreset=presetId?findPreset(presetId,presets):null;
+ /*
+  * Старт по контексту входа. В лобби-потоке (бот/онлайн) сначала пишем текущую
+  * расстановку в ТУ ЖЕ колоду по id (без «Сохранить как новый» дубликатов нет),
+  * затем вызываем лобби-старт — он читает свежий пресет из хранилища.
+  * Хотсит и свободная сборка стартуют как раньше.
+  */
+ function startBySource(){
+  if(overLimit||allErrors.length>0||entrySource==='deck-edit')return;
+  if((entrySource==='bot-lobby'||entrySource==='online-lobby')&&presetId){
+   // Пишем в ту же колоду (по id) до старта: лобби читает её из хранилища.
+   const next=saveArmyToPreset(loadPresets(),presetId,presetPieces);
+   const withClass={...next.preset,...withArmyMeta(presetPieces,modeLimit)};
+   savePresets(next.presets.map(p=>p.id===withClass.id?withClass:p));
+   setPresets(loadPresets());
+   flashPreset(t('builder.deckSaved'));
+  }
+  start();
+ }
  const [saveOpen,setSaveOpen]=useState(false);
  const [newOpen,setNewOpen]=useState(false);
  const [presetName,setPresetName]=useState('');
@@ -153,6 +188,21 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
   * подсветка зоны и drag&drop остаются корректными.
   */
  const boardSquares=boardSquaresFor(side); const rankLabels=rankLabelsFor(side); const fileLabels=fileLabelsFor(side);
+/*
+ * Поведение кнопки старта зависит от источника входа (source):
+ * - deck-edit: кнопки партии нет вовсе — это правка пресета;
+ * - bot-lobby / online-lobby: сначала сохраняем колоду по id, затем старт
+ *   проходит существующим лобби-путём (бот/комната), а не в хотсит;
+ * - hotseat: как раньше — локальная партия.
+ */
+ // Нет колоды (новый пустой пресет) в лобби — стартовать нечем: сначала «Сохранить как новый».
+ const freeBuild=!activePreset&&!onSavePreset&&!onCreatePreset;
+ const startLabel=entrySource==='deck-edit'||(!presetId&&(entrySource==='bot-lobby'||entrySource==='online-lobby'))
+  ?null
+  :entrySource==='bot-lobby'
+   ?t('builder.playBot')
+   // Свободная сборка без пресетов — прежняя подпись «В бой».
+   :freeBuild?'В бой':t('builder.play');
  const presetPieces=armyToPieces(units); const errors=validateArmy(units,side,modeLimit,defaultCatalog); const allErrors=[...validateArmy(armies.white,'white',modeLimit,defaultCatalog),...validateArmy(armies.black,'black',modeLimit,defaultCatalog)];
  const weight=units.reduce((n,u)=>n+(def(u.type)?.weight??0),0);
  // Перевес — только относительно выбранного лимита режима (modeLimit).
@@ -191,7 +241,7 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
  </section><aside className="builder-aside"><div className="army-card"><div className="card-title"><div><div className="eyebrow muted">СОСТАВ АРМИИ</div><h3><span className={`side-dot ${side}`}/>{colorName(side)}</h3></div><span className="number-mark">0{side==='white'?1:2}</span></div><div className="limit-line"><span>{lockLimit?t('online.roomLimitLabel'):'Лимит режима'}</span>{lockLimit?<strong className="room-limit-badge" data-testid="builder-room-limit">{modeLimit}</strong>:<div className="limit-switch">{WEIGHT_LIMITS.map(n=><button key={n} className={modeLimit===n?'active':''} onClick={()=>setLimit(n)}>{n}</button>)}</div>}</div><div className="weight-block" data-tutorial-target="weight-meter"><div className="meter-title"><span>{t('builder.armyWeight')}</span><strong data-testid="builder-weight">{weight}<small> / {modeLimit}</small></strong></div><div className="meter"><i style={{width:`${Math.min(100,weight/Math.max(1,modeLimit)*100)}%`}}/></div></div><div className="meter-title"><span>Фигуры</span><strong>{units.length}<small> / 16</small></strong></div><div className="meter muted-meter"><i style={{width:`${Math.min(100,units.length/16*100)}%`}}/></div><div className="meter-note">Минимум 8 фигур, включая командира</div><div className={`validation ${errors.length?'invalid':''}`}>{errors.length?errors.map(e=><div key={e.code}>! {e.message}</div>):'✓ Армия готова к сражению'}</div></div>
  <div className="palette-head"><div><div className="eyebrow muted">ВАШ АРСЕНАЛ <span className="slash">/</span> {String(defs.length).padStart(2,'0')}</div><h2>Каталог фигур</h2></div><span className="palette-icon">✳</span></div><div className="filters"><select aria-label="Фильтр по типу" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Все типы</option><option value="active">Со способностью</option><option value="passive">Без способности</option>{defs.map(d=><option key={d.type} value={d.type}>{d.name}</option>)}</select><select aria-label="Фильтр по весу" value={weightFilter} onChange={e=>setWeightFilter(e.target.value)}><option value="all">Любой вес</option>{[0,1,2,3,4,5,8].map(n=><option key={n} value={n}>Вес {n}</option>)}</select><button type="button" className="codex-open-btn" data-testid="builder-codex-open" title={t('codex.subtitle')} onClick={()=>setCodexOpen(true)}><BookIcon size={14}/><span>{t('codex.title')}</span></button></div>
  <div className="palette">{defs.filter(d=>(filter==='all'||(filter==='active'?d.abilities.length>0:filter==='passive'?d.abilities.length===0:d.type===filter))&&(weightFilter==='all'||d.weight===Number(weightFilter))).map(d=><button key={d.type} data-tutorial-target={`piece-card-${d.type}`} data-tutorial={d.type} className={`unit-card ${picked===d.type&&!source?'chosen':''}`} onClick={()=>{setPicked(d.type);setSource(null);onPickPiece?.(d.type)}} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',`${d.type}|`)}><Glyph type={d.type} color={side} detail="board"/><span className="unit-copy"><strong>{d.name}</strong><small>{descriptions[d.type]}</small><span className="unit-meta">{d.abilities.length?d.abilities.map(a=>`${a.name} · ${a.cost} маны / КД ${a.cooldown}`).join(', '):'ПАССИВНАЯ ФИГУРА'}</span></span><span className="weight-badge">{d.weight}<small>ВЕС</small></span></button>)}</div></aside></div>
- <div className="bottom-bar"><div><span className="status-light"/> {allErrors.length?'Проверьте обе армии':'Обе армии готовы'} <small> · {allErrors.length?'Есть ошибки расстановки':'Всё готово к началу партии'}</small></div><button className="primary builder-play" data-testid="builder-play" disabled={allErrors.length>0} onClick={start}>{activePreset||onSavePreset||onCreatePreset?'Играть':'В бой'} <span>↗</span></button></div>
+ <div className="bottom-bar"><div><span className="status-light"/> {allErrors.length?'Проверьте обе армии':'Обе армии готовы'} <small> · {allErrors.length?'Есть ошибки расстановки':entrySource==='deck-edit'?'Правки сохраните кнопкой «Сохранить в пресет»':!startLabel?'Сначала сохраните колоду («Сохранить как новый»)':'Всё готово к началу партии'}</small></div>{startLabel&&<button className="primary builder-play" data-testid="builder-play" data-entry-source={entrySource} disabled={allErrors.length>0||overLimit} onClick={startBySource}>{startLabel} <span>↗</span></button>}</div>
  {codexOpen&&<CodexDialog onClose={()=>setCodexOpen(false)} onPick={codexReadOnly?undefined:(id)=>{const next=addUnitToArmy(units,id,side,modeLimit);if(next){setArmy(side,next);setPicked(null);setSource(null);}}} getPickStatus={(id)=>getArmyPickStatus(units,id,side,modeLimit)}/>}
  {newOpen&&<div className="overlay" role="dialog" aria-modal="true" aria-label={t('army_presets.saveAsNewTitle')}>
   <div className="modal">

@@ -4,6 +4,7 @@ import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } 
 import { BOT_LEVELS } from '@arsenal/bot';
 import type { BotLevel, BotMove } from '@arsenal/bot';
 import Builder from './Builder';
+import type { BuilderSource } from './Builder';
 import Game from './Game';
 import Menu from './Menu';
 import OnlineGame from './OnlineGame';
@@ -131,6 +132,13 @@ type State = {
   selectedPresetId: string | null;
   builderPresetId: string | null;
   builderEmptyArmy: boolean;
+  /**
+   * Контекст входа в Билдер: от него зависит кнопка «Играть».
+   * `bot-lobby` — пришли из лобби бота (старт боя с ботом, колода сохраняется),
+   * `deck-edit` — «Мои армии» из меню (кнопки старта нет),
+   * `hotseat`   — локальная партия (прежнее поведение).
+   */
+  builderSource: BuilderSource;
 };
 
 type Action =
@@ -167,7 +175,7 @@ type Action =
   /** Выбрать пресет армии (persist) и по желанию запустить действие. */
   | { type: 'selectPreset'; id: string }
   /** Открыть Builder с пресетом (id) или с пустой армией (null + empty). */
-  | { type: 'editPreset'; id: string | null; empty?: boolean; weightLimit?: number }
+  | { type: 'editPreset'; id: string | null; empty?: boolean; weightLimit?: number; source?: BuilderSource }
   /** «Сохранить в пресет» из Builder: пишет состав и возвращает к списку. */
   | { type: 'savePresetPieces'; pieces: Array<{ id: string; position: string }>; name?: string }
   /** «Сохранить как новый» из Builder: создаёт пресет и возвращает к списку. */
@@ -229,6 +237,7 @@ export const initialAppState: State = {
   selectedPresetId: getSelectedPresetId(),
   builderPresetId: null,
   builderEmptyArmy: false,
+  builderSource: 'hotseat',
 };
 
 const freshGameFields = {
@@ -270,6 +279,13 @@ export function appReducer(s: State, a: Action): State {
       return { ...s, selectedPresetId: a.id };
     }
     case 'editPreset': {
+      /*
+       * Контекст входа. «Мои армии» могут открыть из лобби бота (pendingBotLevel
+       * уже выбран) — тогда правка колоды должна вернуть в бой с ботом, а не
+       * в хотсит. Из главного меню режима нет — это чистая правка пресета.
+       */
+      const entrySource: BuilderSource =
+        a.source ?? (s.pendingBotLevel ? 'bot-lobby' : 'deck-edit');
       if (a.empty) {
         // «Создать новую»: пустая армия своей стороны. Лимит режима
         // (если пришли из рекомендаций) сразу подставляется в Builder;
@@ -282,6 +298,7 @@ export function appReducer(s: State, a: Action): State {
           screen: 'builder',
           builderPresetId: null,
           builderEmptyArmy: true,
+          builderSource: entrySource,
           modeWeightLimit: createLimit,
           limit: createLimit,
           armies: { ...s.armies, [s.side]: [] },
@@ -297,9 +314,14 @@ export function appReducer(s: State, a: Action): State {
       return {
         ...s,
         screen: 'builder',
-        pendingBotLevel: null,
+        /*
+         * `pendingBotLevel` НЕ сбрасываем: он — носитель контекста лобби.
+         * Сброс здесь приводил к тому, что «Играть» после правки колоды
+         * уходила в хотсит вместо боя с выбранным ботом.
+         */
         builderPresetId: preset.id,
         builderEmptyArmy: false,
+        builderSource: entrySource,
         selectedPresetId: preset.id,
         limit: editLimit,
         modeWeightLimit: editLimit,
@@ -330,11 +352,17 @@ export function appReducer(s: State, a: Action): State {
       if (!s.builderPresetId) return s;
       const saved = savePiecesToPreset(s.builderPresetId, a.pieces, a.name, s.limit);
       if (!saved) return s;
+      /*
+       * Лобби-контекст: «Сохранить в пресет» — это промежуточный шаг правки
+       * колоды перед боем. Возврат на «Мои армии» с сохранённым pendingBotLevel
+       * оставляет кнопку «Выбрать» стартующей бой с ботом (и с обновлённой
+       * колодой), а не просто закрывает экран в меню.
+       */
+      const inLobby = s.builderSource === 'bot-lobby' || s.builderSource === 'online-lobby';
       return {
         ...s,
         screen: 'presets',
-        // Это экран «Мои армии» без выбора режима — рекомендации не нужны.
-        modeWeightLimit: null,
+        modeWeightLimit: inLobby ? s.modeWeightLimit : null,
         selectedPresetId: saved.preset.id,
         builderPresetId: saved.preset.id,
         toast: t('army_presets.saved'),
@@ -378,6 +406,15 @@ export function appReducer(s: State, a: Action): State {
     case 'army':
       return { ...s, armies: { ...s.armies, [a.color]: a.value } };
     case 'start': {
+      /*
+       * Лобби бота: кнопка «Играть» в Билдере не должна уводить в хотсит.
+       * Расстановка уже записана в колоду (Builder), поэтому стартуем тем же
+       * путём, что и «Выбрать» в «Моих армиях» — `botStart` с выбранной
+       * сложностью. Бот возьмёт СВЕЖИЙ пресет из хранилища.
+       */
+      if (s.builderSource === 'bot-lobby' && s.pendingBotLevel) {
+        return appReducer(s, { type: 'botStart', level: s.pendingBotLevel });
+      }
       try {
         const game = createGame(s.armies, { weightLimit: s.limit });
         return {
@@ -406,6 +443,7 @@ export function appReducer(s: State, a: Action): State {
         screen: 'builder',
         mode: 'hotseat',
         botLevel: null,
+        builderSource: 'hotseat',
         builderPresetId: preset.id,
         builderEmptyArmy: false,
         selectedPresetId: preset.id,
@@ -1280,6 +1318,7 @@ export default function App() {
             side={s.side}
             presetId={s.builderPresetId ?? undefined}
             emptyArmy={s.builderEmptyArmy}
+            entrySource={s.builderSource}
             showLimitPanel
             setSide={(value) => dispatch({ type: 'side', value })}
             setLimit={(value) => dispatch({ type: 'limit', value })}
