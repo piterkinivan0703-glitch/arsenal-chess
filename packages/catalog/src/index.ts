@@ -9,6 +9,7 @@ export type {
   Catalog,
   MovementDef,
   MovementKind,
+  PhaseDef,
   PieceDef,
 } from "./types";
 export { validateCatalog, loadCatalog } from "./validate";
@@ -16,6 +17,7 @@ export type {
   EncyclopediaAbility,
   EncyclopediaEntry,
   EncyclopediaPassive,
+  EncyclopediaPhase,
   EncyclopediaRole,
   PatternOffset,
 } from "./encyclopedia";

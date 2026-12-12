@@ -13,6 +13,7 @@ const PIECE_IDS = [
   'priest',
   'iceMage',
   'dragon',
+  'egg',
   'manaCrystal',
 ] as const;
 
@@ -32,6 +33,8 @@ export interface GlyphProps {
   small?: boolean;
   skin?: FigureSet;
   detail?: GlyphDetail;
+  /** Фаза многофазной фигуры («Яйцо дракона»): 1 — яйцо, 2 — дракончик. */
+  phase?: number;
   'aria-label'?: string;
 }
 
@@ -63,6 +66,7 @@ const CORE_POSITIONS: Record<PieceId, { x: number; y: number; radius: number }> 
   priest: { x: 32, y: 34, radius: 3.8 },
   iceMage: { x: 32, y: 32, radius: 4.4 },
   dragon: { x: 32, y: 36, radius: 4.1 },
+  egg: { x: 30, y: 42, radius: 3.4 },
   manaCrystal: { x: 32, y: 29, radius: 5 },
 };
 
@@ -76,6 +80,7 @@ const ENGRAVINGS: Record<PieceId, string[]> = {
   priest: ['M20 22 H25', 'M39 22 H44', 'M24 49 H40'],
   iceMage: ['M32 12 V18', 'M18 24 L23 27', 'M46 24 L41 27', 'M18 40 L23 37', 'M46 40 L41 37'],
   dragon: ['M22 31 L28 28', 'M23 37 L29 34', 'M30 43 L34 40'],
+  egg: ['M24 30 Q32 26 40 30', 'M22 41 Q32 38 42 41'],
   manaCrystal: ['M17 14 L32 20 L47 14', 'M12 31 L32 20 L52 31', 'M32 20 V46'],
 };
 
@@ -89,6 +94,7 @@ const RIVETS: Record<PieceId, Array<[number, number]>> = {
   priest: [[20, 25], [44, 25], [22, 51], [42, 51]],
   iceMage: [[32, 10], [16, 22], [48, 22], [16, 42], [48, 42]],
   dragon: [[20, 44], [43, 42]],
+  egg: [],
   manaCrystal: [[20, 17], [44, 17], [15, 31], [49, 31]],
 };
 
@@ -102,6 +108,7 @@ const RIM_LINES: Record<PieceId, string[]> = {
   priest: ['M15 13 H30'],
   iceMage: ['M32 8 V19', 'M13 20 L23 26'],
   dragon: ['M18 25 L18 20 L25 23 L29 14 L34 20'],
+  egg: ['M24 24 C24 14 40 14 40 24'],
   manaCrystal: ['M32 6 L45 14 L49 28'],
 };
 
@@ -109,7 +116,7 @@ function isPieceId(value: string): value is PieceId {
   return (PIECE_IDS as readonly string[]).includes(value);
 }
 
-function PieceSilhouette({ piece, bodyFill }: { piece: PieceId; bodyFill: string }): ReactNode {
+function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill: string; phase: number }): ReactNode {
   const shape = (d: string, key?: string) => (
     <path
       key={key ?? d}
@@ -220,6 +227,37 @@ function PieceSilhouette({ piece, bodyFill }: { piece: PieceId; bodyFill: string
           <circle cx="55" cy="31" r="1" fill={OUTLINE} />
         </g>
       );
+    case 'egg':
+      // Фаза 2 — вылупившийся дракончик: уменьшенный дракон в скорлупе.
+      if (phase >= 2) {
+        // Дракончик: хвост, тело, крыло, шея и голова с рожками.
+        return (
+          <g className="glyph-silhouette glyph-egg-hatchling">
+            {/* Хвост уходит влево-вниз за телом. */}
+            {shape('M24 44 L12 47 L6 52 L14 51 L20 50 L26 47 Z', 'tail')}
+            {/* Тело — узкий овал с наклоном. */}
+            {shape('M23 38 C24 32 33 30 38 34 C42 37 43 44 41 48 C39 52 33 53 28 51 C23 49 22 44 23 38 Z', 'body')}
+            {/* Крыло-парус над спиной. */}
+            {shape('M27 33 L21 24 L28 27 L30 19 L36 26 L43 23 L41 32 Z', 'wing')}
+            {/* Шея и голова с мордой вправо. */}
+            {shape('M36 36 L37 29 L42 24 L49 26 L50 31 L45 33 L43 37 Z', 'head')}
+            <path d="M42 24 L39 18 M47 25 L51 19" fill="none" stroke={OUTLINE} strokeWidth="1.9" strokeLinecap="round" />
+            <circle cx="45.4" cy="29.4" r="1.5" fill={OUTLINE} />
+            <circle cx="45.8" cy="29" r=".55" fill="#fff2c4" />
+            {/* Лапы. */}
+            <path d="M26 50 L25 54 M37 50 L38 54" fill="none" stroke={OUTLINE} strokeWidth="2" strokeLinecap="round" />
+          </g>
+        );
+      }
+      return (
+        <g className="glyph-silhouette glyph-egg">
+          {/* Фаза 1: яйцо в скорлупе с трещинами. */}
+          {shape('M32 7 C21 7 14 20 14 31 C14 45 21 53 32 53 C43 53 50 45 50 31 C50 20 43 7 32 7 Z')}
+          <path d="M24 26 L29 31 L25 36 L31 41" fill="none" stroke={OUTLINE} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M40 22 L36 27 L41 31" fill="none" stroke={OUTLINE} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" opacity=".8" />
+          <ellipse cx="27" cy="20" rx="3.4" ry="5" fill="#fff4d3" opacity=".3" transform="rotate(-18 27 20)" />
+        </g>
+      );
     case 'manaCrystal':
       return (
         <g className="glyph-silhouette glyph-mana-crystal">
@@ -308,6 +346,7 @@ export default function Glyph({
   small = false,
   skin = 'classic',
   detail = 'board',
+  phase = 1,
   'aria-label': ariaLabel,
 }: GlyphProps) {
   const reactId = useId();
@@ -344,6 +383,7 @@ export default function Glyph({
       data-faction={faction}
       data-detail={detail}
       data-size={logicalSize}
+      data-phase={phase}
       data-has-detail={showDetails ? 'true' : 'false'}
     >
       <svg className="glyph-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
@@ -375,7 +415,7 @@ export default function Glyph({
           glow={palette.glow}
           glowFilterId={baseGlowFilterId}
         />
-        <PieceSilhouette piece={piece} bodyFill={bodyFill} />
+        <PieceSilhouette piece={piece} bodyFill={bodyFill} phase={phase} />
         <RimLight piece={piece} />
         {showDetails && <Engraving piece={piece} />}
         {showDetails && <Rivets piece={piece} />}

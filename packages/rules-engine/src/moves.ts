@@ -1,5 +1,6 @@
 import type { Catalog, PieceDef } from "@arsenal/catalog";
 import { buildBoard, onBoard, parseSquare, toSquare } from "./board";
+import { effectiveMovement } from "./phases";
 import type { GameState, Move, Piece, Square } from "./types";
 
 export function getPieceDef(catalog: Catalog, type: string): PieceDef | undefined {
@@ -117,9 +118,11 @@ export function pseudoMoves(state: GameState, piece: Piece, catalog: Catalog): M
   if (!def) return [];
   const pos = parseSquare(piece.square);
   if (!pos) return [];
+  // Многофазная фигура: движение зависит от текущей фазы (яйцо: фаза 1 — none).
+  const movement = effectiveMovement(catalog, piece) ?? def.movement;
   // Запрет взятия задаётся каталогом (стрелок убивает только способностью).
-  const cap = def.movement.cannotCapture !== true;
-  switch (def.movement.kind) {
+  const cap = movement.cannotCapture !== true;
+  switch (movement.kind) {
     case "none":
       return [];
     case "king":
@@ -129,9 +132,9 @@ export function pseudoMoves(state: GameState, piece: Piece, catalog: Catalog): M
     case "knight":
       return toMoves(slide(board, piece, KNIGHT_JUMPS, 1, false, cap));
     case "diagonalSlide":
-      return toMoves(slide(board, piece, DIAG_DIRS, def.movement.maxDistance ?? 3, false, cap));
+      return toMoves(slide(board, piece, DIAG_DIRS, movement.maxDistance ?? 3, false, cap));
     case "queenSlide":
-      return toMoves(slide(board, piece, KING_DIRS, def.movement.maxDistance ?? 7, false, cap));
+      return toMoves(slide(board, piece, KING_DIRS, movement.maxDistance ?? 7, false, cap));
     case "forwardOrSide": {
       const fwd = piece.color === "white" ? 1 : -1;
       return toMoves(slide(board, piece, [[0, fwd], [1, 0], [-1, 0]], 1, false, cap));
@@ -152,7 +155,10 @@ export function attackSquares(state: GameState, piece: Piece, catalog: Catalog):
   if (!def) return [];
   const pos = parseSquare(piece.square);
   if (!pos) return [];
-  switch (def.movement.kind) {
+  // Атаки тоже зависят от фазы: яйцо не атакует, вылупившийся дракон — по
+  // вертикали/горизонтали на 1, дракон — как обычный дракон.
+  const movement = effectiveMovement(catalog, piece) ?? def.movement;
+  switch (movement.kind) {
     case "none":
       return [];
     case "king":
@@ -162,9 +168,9 @@ export function attackSquares(state: GameState, piece: Piece, catalog: Catalog):
     case "knight":
       return slide(board, piece, KNIGHT_JUMPS, 1, true);
     case "diagonalSlide":
-      return slide(board, piece, DIAG_DIRS, def.movement.maxDistance ?? 3, true);
+      return slide(board, piece, DIAG_DIRS, movement.maxDistance ?? 3, true);
     case "queenSlide":
-      return slide(board, piece, KING_DIRS, def.movement.maxDistance ?? 7, true);
+      return slide(board, piece, KING_DIRS, movement.maxDistance ?? 7, true);
     case "forwardOrSide": {
       const fwd = piece.color === "white" ? 1 : -1;
       return slide(board, piece, [[0, fwd], [1, 0], [-1, 0]], 1, true);

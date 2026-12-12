@@ -43,7 +43,9 @@ export function hashState(state: GameState): string {
       .sort()
       .map((k) => `${k}=${p.cooldowns[k]}`)
       .join(",");
-    parts.push(`${p.square}:${p.type}:${p.color}:${p.shield ? 1 : 0}:${p.frozen}:${cds}`);
+    // Фаза входит в хеш: позиция с яйцом фазы 1 и фазы 2 — разные позиции.
+    const phase = p.phase === undefined ? "" : `:ph${p.phase}`;
+    parts.push(`${p.square}:${p.type}:${p.color}:${p.shield ? 1 : 0}:${p.frozen}:${cds}${phase}`);
   }
   parts.push(`frozenThisTurn:${[...state.frozenThisTurn].sort().join(",")}`);
   const canonical = parts.join("|");

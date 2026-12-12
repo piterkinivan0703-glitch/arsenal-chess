@@ -324,6 +324,13 @@ export function EncyclopediaView({
                   <span className="codex-card-stripe" aria-hidden="true" />
                   <span className="codex-card-top">
                     <Glyph type={entry.id} detail="full" />
+                    {entry.phases && entry.phases.length > 0 && (
+                      <span className="codex-phase-dots" data-testid={`codex-phase-dots-${entry.id}`}>
+                        {entry.phases.map((phase) => (
+                          <i key={phase.phase} className={phase.phase === 1 ? 'on' : ''} />
+                        ))}
+                      </span>
+                    )}
                     <span className="codex-weight" title={`${t('codex.weight')} ${pieceWeight(entry.id)}`}>
                       <b>{pieceWeight(entry.id)}</b>
                       <small>{t('codex.weight')}</small>
@@ -535,6 +542,26 @@ function EntryDetail({
               <h3 className="codex-block-title">{t('codex.passive')}</h3>
               <strong className="codex-sub-name">{passive.name}</strong>
               <p className="codex-block-text">{passive.description}</p>
+            </section>
+          )}
+
+          {entry.phases && entry.phases.length > 0 && (
+            <section className="codex-block codex-phases-block" aria-label={t('egg.phase')}>
+              <h3 className="codex-block-title">{t('egg.phase')}</h3>
+              <ol className="codex-phases" data-testid="codex-phases">
+                {entry.phases.map((phase) => (
+                  <li
+                    key={phase.phase}
+                    className="codex-phase"
+                    data-testid={`codex-phase-${phase.phase}`}
+                    data-phase={phase.phase}
+                  >
+                    <span className="codex-phase-badge">{t('egg.phase')} {phase.phase}</span>
+                    <strong className="codex-phase-name">{phase.name}</strong>
+                    <p className="codex-block-text">{phase.movement}</p>
+                  </li>
+                ))}
+              </ol>
             </section>
           )}
 

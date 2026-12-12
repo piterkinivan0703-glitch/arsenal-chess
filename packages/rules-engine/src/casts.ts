@@ -8,6 +8,7 @@ import {
   orthogonalDistance,
 } from "./board";
 import { getPieceDef } from "./moves";
+import { advancePiecePhase, effectiveAbilities } from "./phases";
 import { isFrozenThisTurn } from "./threats";
 import { cloneState } from "./types";
 import type { ApplyTurnResult, Cast, GameEvent, GameState, Piece, TurnError } from "./types";
@@ -73,6 +74,10 @@ export function castTargets(state: GameState, piece: Piece, ability: AbilityDef)
       }
       return out;
     }
+    case "self":
+      // Цель не выбирается: способность действует на саму фигуру (смена фазы).
+      out.push({ ...base });
+      return out;
   }
 }
 
@@ -91,7 +96,7 @@ export function listCastsForState(state: GameState, pendingCasts: Cast[], catalo
     if (isFrozenThisTurn(working, piece)) continue;
     const def = getPieceDef(catalog, piece.type);
     if (!def) continue;
-    for (const ability of def.abilities) {
+    for (const ability of effectiveAbilities(catalog, piece)) {
       if ((piece.cooldowns[ability.id] ?? 0) > 0) continue;
       if (working.mana[working.turn] < ability.cost) continue;
       out.push(...castTargets(working, piece, ability));
@@ -139,6 +144,8 @@ function isValidCastTarget(
     case "breath": {
       return cast.direction !== undefined;
     }
+    case "self":
+      return true;
   }
 }
 
@@ -151,7 +158,7 @@ export function applyCast(state: GameState, cast: Cast, catalog: Catalog): Apply
     return err("FROZEN_PIECE", "Фигура заморожена и не может кастовать.");
   }
   const def = getPieceDef(catalog, piece.type);
-  const ability = def?.abilities.find((a) => a.id === cast.abilityId);
+  const ability = effectiveAbilities(catalog, piece).find((a) => a.id === cast.abilityId);
   if (!ability) return err("UNKNOWN_ABILITY", `У фигуры нет способности ${cast.abilityId}.`);
   if ((piece.cooldowns[ability.id] ?? 0) > 0) {
     return err("COOLDOWN_ACTIVE", "Способность ещё перезаряжается.");
@@ -193,7 +200,12 @@ export function applyCast(state: GameState, cast: Cast, catalog: Catalog): Apply
       events.push({ type: "capture", pieceId: target.id, byPieceId: piece.id, shielded: false });
     }
   };
-  if (ability.target === "breath" && cast.direction) {
+  if (ability.effect === "advancePhase") {
+    // Переход в следующую фазу: на последней фазе фигура заменяется на
+    // базовый тип (например, яйцо → вылупившийся дракон → дракон).
+    advancePiecePhase(catalog, np);
+    events.push({ type: "promotion", pieceId: np.id, from: piece.type, to: np.type });
+  } else if (ability.target === "breath" && cast.direction) {
     for (const sq of breathZone(piece.square, cast.direction)) destroyAt(sq);
   } else if (ability.effect === "destroy" && cast.target) {
     destroyAt(cast.target);

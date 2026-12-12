@@ -67,6 +67,11 @@ function collectAll(nodes: HostElement[]): HostElement[] {
   return nodes.flatMap((n) => [n, ...collectAll(n.children)]);
 }
 
+/** Весь текст поддерева host-элемента (в порядке обхода). */
+function collectText(node: HostElement): string {
+  return [node.text, ...node.children.map(collectText)].join(' ');
+}
+
 function fakeMouseEvent(target: unknown, currentTarget: unknown = target) {
   return { target, currentTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() };
 }
@@ -123,7 +128,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     const html = renderToStaticMarkup(createElement(Encyclopedia, { onClose: () => undefined }));
     expect(html).toContain('Справочник');
     expect(html).toContain('Справочник командира');
-    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(10);
+    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(11);
     expect(html.match(/class="codex-grid-cell/g) ?? []).toHaveLength(0);
     // Read-only режим (без onPick) не содержит кнопки добавления.
     expect(html).not.toContain('codex-add');
@@ -143,7 +148,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     expect(pawn.props.className).toContain('role-melee');
   });
 
-  it('фильтр по роли через чипы: ranged → стрелок и лучник, сброс → все 10', () => {
+  it('фильтр по роли через чипы: ranged → стрелок и лучник, сброс → все 11', () => {
     const h = createHarness();
     h.click('codex-role-ranged');
     expect(h.getByTestId('codex-role-ranged').props['aria-pressed']).toBe(true);
@@ -154,7 +159,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     expect(cardCount(h)).toBe(1);
     expect(h.byTestId('codex-card-priest')).toHaveLength(1);
     h.click('codex-role-all');
-    expect(cardCount(h)).toBe(10);
+    expect(cardCount(h)).toBe(11);
   });
 
   it('у каждой из 6 ролей есть фигуры в фильтре', () => {
@@ -182,14 +187,15 @@ describe('Справочник: рендер, фильтры и поиск', () 
     expect(cardCount(h)).toBe(1);
     expect(h.byTestId('codex-card-shieldbearer')).toHaveLength(1);
 
+    // «дра» находим и дракона, и яйцо дракона; роль melee отсекает оба.
     h.change('codex-search', 'дра');
-    expect(cardCount(h)).toBe(1);
+    expect(cardCount(h)).toBe(2);
     h.click('codex-role-melee');
     expect(cardCount(h)).toBe(0);
     expect(h.byTestId('codex-empty')).toHaveLength(1);
     const resetBtn = h.all().find((el) => el.text === 'Сбросить фильтры');
     (resetBtn?.props.onClick as ((e: unknown) => void) | undefined)?.(fakeMouseEvent(resetBtn));
-    expect(cardCount(h)).toBe(10);
+    expect(cardCount(h)).toBe(11);
     expect(h.getState().query).toBe('');
   });
 });
@@ -418,3 +424,37 @@ describe('Справочник: локализация UI', () => {
     expect(emptyHarness.html()).toContain('Reset filters');
   });
 });
+
+describe('Справочник: яйцо дракона и три фазы', () => {
+  it('карточка egg показывает блок фаз 1–3 с описанием каждой', () => {
+    const h = createHarness();
+    expect(h.byTestId('codex-card-egg')).toHaveLength(1);
+    h.click('codex-card-egg');
+    const phases = h.byTestId('codex-phases');
+    expect(phases).toHaveLength(1);
+    for (const phase of [1, 2, 3]) {
+      const node = h.byTestId(`codex-phase-${phase}`);
+      expect(node).toHaveLength(1);
+      const text = collectText(node[0]!);
+      expect(text).toContain(`Фаза ${phase}`);
+    }
+    // Названия фаз из encyclopedia.json.
+    const all = collectText(phases[0]!);
+    expect(all).toContain('Яйцо');
+    expect(all).toContain('Вылупившийся дракон');
+    expect(all).toContain('Дракон');
+    // Способность и пассивка тоже на месте.
+    expect(collectText(h.byTestId('codex-detail')[0]!)).toContain('Пробуждение');
+  });
+
+  it('у карточки egg виден индикатор фаз в списке', () => {
+    const h = createHarness();
+    const dots = h.byTestId('codex-phase-dots-egg');
+    expect(dots).toHaveLength(1);
+    // Все три фазы отрисованы, активна первая (яйцо).
+    expect(dots[0]!.children).toHaveLength(3);
+    const active = dots[0]!.children.filter((child) => child.props.className === 'on');
+    expect(active).toHaveLength(1);
+  });
+});
+

@@ -143,6 +143,52 @@
       ]
     },
     {
+      "type": "egg",
+      "name": "Яйцо дракона",
+      "weight": 4,
+      "movement": {
+        "kind": "none"
+      },
+      "abilities": [
+        {
+          "id": "awakening",
+          "name": "Пробуждение",
+          "cost": 8,
+          "cooldown": 3,
+          "threat": false,
+          "target": "self",
+          "effect": "advancePhase"
+        }
+      ],
+      "phase": 1,
+      "phases": [
+        {
+          "phase": 2,
+          "name": "Вылупившийся дракон",
+          "movement": {
+            "kind": "verticalOrSide"
+          },
+          "abilities": [
+            {
+              "id": "transformation",
+              "name": "Превращение",
+              "cost": 8,
+              "cooldown": 3,
+              "threat": false,
+              "target": "self",
+              "effect": "advancePhase"
+            }
+          ]
+        },
+        {
+          "phase": 3,
+          "name": "Дракон",
+          "inherits": "dragon",
+          "replaceWithInherited": true
+        }
+      ]
+    },
+    {
       "type": "manaCrystal",
       "name": "Кристалл маны",
       "weight": 3,

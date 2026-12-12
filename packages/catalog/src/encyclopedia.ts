@@ -39,6 +39,13 @@ export interface EncyclopediaPassive {
   description: string;
 }
 
+/** Описание одной фазы многофазной фигуры («Яйцо дракона»). */
+export interface EncyclopediaPhase {
+  phase: number;
+  name: string;
+  movement: string;
+}
+
 export interface EncyclopediaEntry {
   /** Совпадает с PieceDef.type в catalog.json. */
   id: string;
@@ -53,6 +60,8 @@ export interface EncyclopediaEntry {
   attackPattern?: PatternOffset[] | null;
   ability: EncyclopediaAbility | null;
   passive: EncyclopediaPassive | null;
+  /** Фазы 1..N многофазной фигуры; в карточке показываются отдельным блоком. */
+  phases?: EncyclopediaPhase[];
   tips: string[];
   lore?: string;
 }
@@ -151,6 +160,31 @@ export function validateEncyclopedia(data: unknown): string[] {
         !isNonEmptyString((e.passive as Record<string, unknown>).description)
       ) {
         errors.push(`${where}.passive: нужны name и description (или null).`);
+      }
+    }
+    if (e.phases !== undefined) {
+      if (!Array.isArray(e.phases) || e.phases.length < 2) {
+        errors.push(`${where}.phases: массив минимум из 2 фаз.`);
+      } else {
+        const seenPhases = new Set<number>();
+        for (const [j, rawPhase] of (e.phases as unknown[]).entries()) {
+          const pw = `${where}.phases[${j}]`;
+          if (typeof rawPhase !== "object" || rawPhase === null) {
+            errors.push(`${pw}: фаза должна быть объектом.`);
+            continue;
+          }
+          const ph = rawPhase as Record<string, unknown>;
+          if (typeof ph.phase !== "number" || !Number.isInteger(ph.phase) || ph.phase < 1) {
+            errors.push(`${pw}.phase: целое число ≥ 1.`);
+          } else if (seenPhases.has(ph.phase)) {
+            errors.push(`${pw}.phase: дублирующийся номер фазы ${ph.phase}.`);
+          } else {
+            seenPhases.add(ph.phase);
+          }
+          for (const field of ["name", "movement"] as const) {
+            if (!isNonEmptyString(ph[field])) errors.push(`${pw}.${field}: обязательно.`);
+          }
+        }
       }
     }
     if (
