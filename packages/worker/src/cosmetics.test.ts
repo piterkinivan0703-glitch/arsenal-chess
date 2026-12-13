@@ -11,7 +11,7 @@ describe("CosmeticsService", () => {
     const account = service.account("p_new");
     expect(account.gold).toBe(100);
     expect(account.owned).toEqual([]);
-    expect(account.equipped).toEqual({ board_skin: "board-graphite", figure_skin: "figures-classic" });
+    expect(account.equipped).toEqual({ board_skin: "board-graphite", figure_skin: "figures-classic", site_theme: "site-default" });
   });
 
   it("sync сливает офлайн-прогресс: золото max, покупки union", () => {
@@ -131,6 +131,21 @@ describe("интеграция: синхронизация и удаление �
     expect(newDevice.equipped.board_skin).toBe("board-castle");
     const explicitReset = await sync(["board-castle"], { board_skin: "board-graphite" });
     expect(explicitReset.equipped.board_skin).toBe("board-graphite");
+  });
+
+  it("D1 восстанавливает стандартную тему без записи о владении", async () => {
+    const playerId = "p_site_default";
+    const store = new D1Store(env.DB);
+    const first = await store.syncCosmetics(playerId, { playerId, owned: [], equipped: {} });
+    expect(first.equipped.site_theme).toBe("site-default");
+    expect(first.owned).toEqual([]);
+    const rows = await env.DB.prepare("SELECT itemId FROM UserCosmetic WHERE userId = ?").bind(playerId).all<{ itemId: string }>();
+    expect(rows.results).toEqual([]);
+    const loaded = await store.syncCosmetics(playerId, { playerId, owned: [], equipped: {} });
+    expect(loaded.equipped.site_theme).toBe("site-default");
+    const paid = await store.syncCosmetics(playerId, { playerId, owned: ["site-cosmos"], equipped: { site_theme: "site-cosmos" } });
+    expect(paid.equipped.site_theme).toBe("site-cosmos");
+    expect((await store.syncCosmetics(playerId, { playerId, owned: [], equipped: {} })).equipped.site_theme).toBe("site-cosmos");
   });
 
   it("cosmetics_sync принимает бесплатные дефолты без owned", async () => {

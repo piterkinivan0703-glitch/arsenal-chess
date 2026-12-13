@@ -128,27 +128,11 @@ export default function Settings({
               <small>{t("settings.themeDesc")}</small>
             </div>
             <div className="theme-grid" role="listbox" aria-label={t("settings.theme")}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={!account?.equipped.site_theme}
-                data-theme-option="default"
-                className={`theme-option${!account?.equipped.site_theme ? ' active' : ''}`}
-                onClick={() => onPickTheme(null)}
-              >
-                <span className="theme-thumb theme-thumb-default" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <strong>{t("settings.themeDefault")}</strong>
-                <small>{t("collection.free")}</small>
-              </button>
               {itemsOfType('site_theme').map((item) => {
                 const free = isFreeItem(item);
                 const owned = free || (account?.owned.includes(item.id) ?? false);
                 const active = account?.equipped.site_theme === item.id;
-                const name = lang === 'en' ? item.nameEn : item.name;
+                const name = item.id === 'site-default' ? t('collection.siteDefault') : lang === 'en' ? item.nameEn : item.name;
                 const theme = item.siteTheme!;
                 return (
                   <button

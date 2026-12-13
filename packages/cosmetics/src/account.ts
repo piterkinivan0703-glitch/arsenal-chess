@@ -29,11 +29,11 @@ import { COSMETIC_TYPES } from './types';
 export const MAX_GOLD = 1_000_000;
 
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
-/** Вычисляемые базовые слоты. У site_theme нет предмета по умолчанию:
- * null означает штатное оформление сайта, а не site-dark. */
+/** Вычисляемые базовые слоты, доступные без покупки. */
 export const DEFAULT_EQUIPPED: Readonly<Equipped> = {
   board_skin: 'board-graphite',
   figure_skin: 'figures-classic',
+  site_theme: 'site-default',
 };
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;

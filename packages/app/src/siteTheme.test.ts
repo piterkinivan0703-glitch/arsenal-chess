@@ -44,13 +44,14 @@ afterEach(() => {
 });
 
 describe('каталог глобальных тем', () => {
-  it('семь тем: три бесплатные и четыре платные с ценами из ТЗ', () => {
+  it('восемь тем: четыре бесплатные и четыре платные с ценами из ТЗ', () => {
     const themes = itemsOfType('site_theme');
-    expect(themes).toHaveLength(7);
+    expect(themes).toHaveLength(8);
     const free = themes.filter(isFreeItem).map((item) => item.id);
-    expect(free).toEqual(['site-dark', 'site-light', 'site-mono']);
+    expect(free).toEqual(['site-default', 'site-dark', 'site-light', 'site-mono']);
     const prices = Object.fromEntries(themes.map((item) => [item.id, item.price]));
     expect(prices).toEqual({
+      'site-default': 0,
       'site-dark': 0,
       'site-light': 0,
       'site-mono': 0,
@@ -112,6 +113,15 @@ describe('применение темы: CSS-переменные на <html>', 
     expect(root.style.getPropertyValue('--accent')).toBe(theme.accent);
     expect(root.style.getPropertyValue('--border')).toBe(theme.border);
     expect(root.style.getPropertyValue('color-scheme')).toBe('dark');
+  });
+
+  it('стандартная тема возвращает исходный CSS без общих селекторов [data-theme]', () => {
+    setSiteTheme('site-light');
+    setSiteTheme('site-default');
+    expect(loadSiteTheme()).toBe('site-default');
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue('--bg-primary')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('color-scheme')).toBe('');
   });
 
   it('светлая тема выставляет color-scheme: light', () => {

@@ -656,18 +656,14 @@ export default function App() {
 
   // Старт: тема из localStorage (после аккаунта — с проверкой владения).
   useEffect(() => {
-    const startup = resolveStartupTheme(cosmeticsRef.current.owned);
-    if (startup) {
-      applySiteTheme(startup);
-      return;
-    }
-    // Тема не сохранена, но в аккаунте есть экипированная — берём её.
+    // Аккаунт — источник истины: сохранённый ранее theme-key не должен
+    // подменять выбор, отображаемый в Коллекции и Настройках.
     const equipped = cosmeticsRef.current.equipped.site_theme ?? null;
     if (equipped) {
       setSiteTheme(equipped);
       return;
     }
-    applySiteTheme(null);
+    applySiteTheme(resolveStartupTheme(cosmeticsRef.current.owned));
   }, []);
 
   /**
@@ -942,6 +938,7 @@ export default function App() {
         cosmeticsRef.current = merged;
         saveCosmeticAccount(merged);
         setCosmetics(merged);
+        setSiteTheme(merged.equipped.site_theme ?? null);
       }
     });
     return off;

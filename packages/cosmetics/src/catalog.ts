@@ -464,9 +464,29 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
   },
   /*
    * Глобальные темы сайта: перекрашивают весь интерфейс через
-   * `data-theme` на <html>. Три бесплатные (доступны сразу) и четыре платные.
+   * `data-theme` на <html>. Четыре бесплатные (доступны сразу) и четыре платные.
    * Доску не трогают — её цвет задают доски-скины и цветовые темы.
    */
+  {
+    id: 'site-default',
+    type: 'site_theme',
+    name: 'Стандартная',
+    nameEn: 'Default',
+    price: 0,
+    free: true,
+    rarity: 'common',
+    description: 'Стандартное оформление «Арсенала».',
+    descriptionEn: 'The standard Arsenal appearance.',
+    siteTheme: {
+      bgPrimary: '#101213',
+      bgSecondary: '#1c1f1d',
+      textPrimary: '#f1f1eb',
+      textSecondary: '#949a90',
+      accent: '#d5ab70',
+      border: '#303231',
+      mode: 'dark',
+    },
+  },
   {
     id: 'site-dark',
     type: 'site_theme',

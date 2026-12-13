@@ -121,16 +121,38 @@ describe("Коллекция: новые наборы фигур", () => {
 });
 
 describe("Коллекция: вкладка «Темы» = только глобальные темы сайта", () => {
-  it("«Темы» показывают 7 тем сайта (site_theme), а не темы доски", () => {
+  it("«Темы» показывают 8 тем сайта (site_theme), а не темы доски", () => {
     const el = mountCollection(createAccount("p_test", 0));
     const themesTab = tab(el, "Темы");
-    expect(themesTab.textContent).toContain("7");
+    expect(themesTab.textContent).toContain("8");
     act(() => themesTab.click());
     const siteThemes = COSMETIC_ITEMS.filter((item) => item.type === "site_theme");
-    expect(siteThemes).toHaveLength(7);
+    expect(siteThemes).toHaveLength(8);
     for (const theme of siteThemes) {
       expect(card(el, theme.id), theme.id).not.toBeNull();
     }
+  });
+
+  it("стандартная тема бесплатна и сразу экипирована; после смены доступна при нулевом балансе", () => {
+    const picked: string[] = [];
+    const account = createAccount("p_test", 0);
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const render = () => createElement(Collection, { account, onBack: noop, onBuy: noop, onEquip: (item: CosmeticItem) => picked.push(item.id), onUnequip: noop, onClaimDaily: noop });
+    act(() => root!.render(render()));
+    act(() => tab(host!, "Темы").click());
+    const initial = card(host!, "site-default")!;
+    expect(initial.textContent).toContain("Стандартная");
+    expect(initial.textContent).toContain("Бесплатно");
+    expect(initial.textContent).toContain("Экипировано");
+    expect(initial.querySelector('[data-preview-theme="site-default"]')?.getAttribute('style')).toContain('rgb(16, 18, 19)');
+    account.equipped = { ...account.equipped, site_theme: 'site-light' };
+    act(() => root!.render(render()));
+    const button = [...card(host!, "site-default")!.querySelectorAll('button')].find(entry => entry.textContent?.includes('Экипировать'))!;
+    expect(button.disabled).toBe(false);
+    act(() => button.click());
+    expect(picked).toEqual(['site-default']);
   });
 
   it("темы доски (color_theme) больше НЕ выведены в витрину магазина", () => {
@@ -158,6 +180,9 @@ describe("Коллекция: вкладка «Темы» = только гло�
     const labels = [...el.querySelectorAll('[role="tab"]')].map((entry) => entry.textContent ?? "");
     expect(labels.join(" | ")).not.toContain("collection.");
     expect(labels.some((label) => label.includes("Themes"))).toBe(true);
+    act(() => tab(el, "Themes").click());
+    expect(card(el, "site-default")!.textContent).toContain("Default");
+    expect(card(el, "site-default")!.textContent).not.toContain("collection.");
     setLanguage("ru");
   });
 });
