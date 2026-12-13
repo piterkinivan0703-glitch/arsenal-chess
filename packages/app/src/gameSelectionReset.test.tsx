@@ -60,6 +60,22 @@ afterEach(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
+describe('мобильная панель хода: DOM и управление', () => {
+  it('секции и единственная кнопка подтверждения сохранены, отмена работает', () => {
+    mount();
+    const aside = host.querySelector('.game-aside')!;
+    expect([...aside.children].map(el => el.className)).toEqual(['turn-card', 'selected-panel', 'pending-panel', 'pass-toggle']);
+    expect(host.querySelectorAll('.confirm')).toHaveLength(1);
+    expect(confirm().textContent).toContain('Подтвердить ход');
+    expect(panel().textContent).toContain('СБОРКА ХОДА');
+    expect(confirm().disabled).toBe(true);
+    click(square('b2')); click(square('b3'));
+    expect(confirm().disabled).toBe(false);
+    click(panel().querySelector<HTMLButtonElement>('.cancel-turn')!);
+    expect(confirm().disabled).toBe(true);
+  });
+});
+
 describe('выбор фигуры и сборка хода', () => {
   it('другая своя фигура сбрасывает клетку и подсветку; новый ход активирует кнопку', () => {
     mount();
