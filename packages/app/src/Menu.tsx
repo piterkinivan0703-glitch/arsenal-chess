@@ -316,11 +316,15 @@ export default function Menu({
         <div className="menu-rating">
           <LeagueMeter summary={rating} />
           <div className="menu-rating-links">
-            <button className="text-button" onClick={onProfile}>
-              {t("menu.profile")}
+            <button type="button" className="menu-card menu-rating-card" data-testid="menu-profile" onClick={onProfile}>
+              <span className="menu-icon" aria-hidden="true">👤</span>
+              <span className="menu-copy"><strong>{t("menu.profile").replace(/\s*→\s*$/, "")}</strong></span>
+              <span className="menu-arrow" aria-hidden="true">↗</span>
             </button>
-            <button className="text-button" onClick={onLeaderboard}>
-              {t("menu.leaderboard")}
+            <button type="button" className="menu-card menu-rating-card" data-testid="menu-leaderboard" onClick={onLeaderboard}>
+              <span className="menu-icon" aria-hidden="true">🏆</span>
+              <span className="menu-copy"><strong>{t("menu.leaderboard").replace(/\s*→\s*$/, "")}</strong></span>
+              <span className="menu-arrow" aria-hidden="true">↗</span>
             </button>
           </div>
         </div>
