@@ -4,10 +4,12 @@ import {
   GAME_GOLD_REWARDS,
   STARTING_GOLD,
   getCosmeticItem,
+  isFreeItem,
 } from './catalog';
 import type {
   BoardPalette,
   CaptureEffect,
+  ColorTheme,
   CosmeticAccount,
   CosmeticErrorCode,
   CosmeticItem,
@@ -15,6 +17,7 @@ import type {
   CosmeticType,
   DailyBonusResult,
   Equipped,
+  FigurePalette,
   FigureSet,
   GameOutcome,
   GameRewardResult,
@@ -47,7 +50,13 @@ export function clampGold(value: number): number {
   return Math.min(MAX_GOLD, Math.max(0, Math.floor(value)));
 }
 
+/**
+ * Владение предметом. Бесплатные (цветовые темы, базовые наборы) доступны
+ * сразу и в `owned` не нуждаются — их не покупают.
+ */
 export function owns(account: CosmeticAccount, itemId: string): boolean {
+  const item = getCosmeticItem(itemId);
+  if (item && isFreeItem(item)) return true;
   return account.owned.includes(itemId);
 }
 
@@ -105,6 +114,10 @@ function fail(
 export function buyItem(account: CosmeticAccount, itemId: string): CosmeticResult {
   const item = getCosmeticItem(itemId);
   if (!item) return fail(account, 'UNKNOWN_ITEM', `Неизвестный предмет: ${itemId}`);
+  // Бесплатные предметы не покупаются: их просто экипируют.
+  if (isFreeItem(item)) {
+    return fail(account, 'ALREADY_OWNED', 'Этот предмет бесплатный — экипируйте его.');
+  }
   if (owns(account, item.id)) {
     return fail(account, 'ALREADY_OWNED', 'Этот предмет уже куплен.');
   }
@@ -176,9 +189,12 @@ export function normalizeAccount(
   if (typeof obj.equipped === 'object' && obj.equipped !== null && !Array.isArray(obj.equipped)) {
     for (const type of COSMETIC_TYPES) {
       const value = (obj.equipped as Record<string, unknown>)[type];
-      if (typeof value !== 'string' || !owned.includes(value)) continue;
+      if (typeof value !== 'string') continue;
       const item = getCosmeticItem(value);
-      if (item && item.type === type) equipped[type] = item.id;
+      // Бесплатные предметы доступны без записи в `owned`.
+      if (!item || item.type !== type) continue;
+      if (!owned.includes(value) && !isFreeItem(item)) continue;
+      equipped[type] = item.id;
     }
   }
 
@@ -201,7 +217,11 @@ export function mergeAccounts(server: CosmeticAccount, local: CosmeticAccount): 
   const equipped: Equipped = { ...server.equipped };
   for (const type of COSMETIC_TYPES) {
     const candidate = local.equipped[type];
-    if (candidate && owned.includes(candidate)) equipped[type] = candidate;
+    if (!candidate) continue;
+    const item = getCosmeticItem(candidate);
+    if (item && item.type === type && (owned.includes(candidate) || isFreeItem(item))) {
+      equipped[type] = candidate;
+    }
   }
   const lastDailyBonus =
     (server.lastDailyBonus ?? '') >= (local.lastDailyBonus ?? '')
@@ -222,6 +242,11 @@ export interface GameCosmetics {
   boardId: string | null;
   figures: FigureSet;
   figureId: string | null;
+  /** Палитра набора фигур (null — стандартные металлы армий). */
+  figurePalette: FigurePalette | null;
+  /** Экипированная цветовая тема (бесплатная категория). */
+  theme: ColorTheme | null;
+  themeId: string | null;
   effect: CaptureEffect;
   effectId: string | null;
 }
@@ -231,6 +256,9 @@ export const DEFAULT_GAME_COSMETICS: GameCosmetics = {
   boardId: null,
   figures: 'classic',
   figureId: null,
+  figurePalette: null,
+  theme: null,
+  themeId: null,
   effect: 'particles',
   effectId: null,
 };
@@ -240,12 +268,16 @@ export function gameCosmetics(account: CosmeticAccount | null): GameCosmetics {
   if (!account) return DEFAULT_GAME_COSMETICS;
   const board = equippedOf(account, 'board_skin');
   const figures = equippedOf(account, 'figure_skin');
+  const theme = equippedOf(account, 'color_theme');
   const effect = equippedOf(account, 'capture_effect');
   return {
     board: board?.board ?? null,
     boardId: board?.id ?? null,
     figures: figures?.figures ?? 'classic',
     figureId: figures?.id ?? null,
+    figurePalette: figures?.figurePalette ?? null,
+    theme: theme?.theme ?? null,
+    themeId: theme?.id ?? null,
     effect: effect?.effect ?? 'particles',
     effectId: effect?.id ?? null,
   };
@@ -256,6 +288,7 @@ export function catalogCounts(): Record<CosmeticType, number> {
   const counts: Record<CosmeticType, number> = {
     board_skin: 0,
     figure_skin: 0,
+    color_theme: 0,
     capture_effect: 0,
     emoji_pack: 0,
   };

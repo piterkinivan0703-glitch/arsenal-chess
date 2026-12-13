@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { FigureSet } from '@arsenal/cosmetics';
+import type { FigurePalette, FigureSet } from '@arsenal/cosmetics';
 import { tags } from './data';
 
 const PIECE_IDS = [
@@ -32,6 +32,11 @@ export interface GlyphProps {
   size?: number;
   small?: boolean;
   skin?: FigureSet;
+  /**
+   * Палитра набора фигур (из экипированного скина). Передаётся CSS-переменными:
+   * SVG-градиенты строятся на `currentColor`-совместимых `var(--glyph-*)`.
+   */
+  palette?: FigurePalette | null;
   detail?: GlyphDetail;
   /** Фаза многофазной фигуры («Яйцо дракона»): 1 — яйцо, 2 — дракончик. */
   phase?: number;
@@ -345,6 +350,7 @@ export default function Glyph({
   size,
   small = false,
   skin = 'classic',
+  palette = null,
   detail = 'board',
   phase = 1,
   'aria-label': ariaLabel,
@@ -361,7 +367,11 @@ export default function Glyph({
   const sideValue = side ?? color ?? 'white';
   const isCyan = sideValue === 'black' || sideValue === 'cyan';
   const faction = isCyan ? 'cyan' : 'amber';
-  const palette = isCyan ? CYAN : AMBER;
+  const basePalette = isCyan ? CYAN : AMBER;
+  // Палитра набора фигур: цвета из скина, иначе стандартный металл армии.
+  const shades = palette ? (isCyan ? palette.cyan : palette.amber) : null;
+  const colors = shades ?? basePalette;
+  const skinned = shades !== null;
   const bodyFill = `url(#${bodyGradientId})`;
   const logicalSize = size ?? (small ? 24 : 48);
   const showDetails = detail === 'full' || logicalSize >= 40;
@@ -384,18 +394,20 @@ export default function Glyph({
       data-detail={detail}
       data-size={logicalSize}
       data-phase={phase}
+      data-skin={skin}
+      data-skinned={skinned ? 'true' : 'false'}
       data-has-detail={showDetails ? 'true' : 'false'}
     >
       <svg className="glyph-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id={bodyGradientId} data-gradient="body" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={palette.bodyStart} />
-            <stop offset="100%" stopColor={palette.bodyEnd} />
+            <stop offset="0%" stopColor={colors.bodyStart} />
+            <stop offset="100%" stopColor={colors.bodyEnd} />
           </linearGradient>
           <radialGradient id={coreGradientId} data-gradient="core" cx="35%" cy="28%" r="78%">
-            <stop offset="0%" stopColor={palette.gemStart} />
-            <stop offset="52%" stopColor={palette.gemMiddle} />
-            <stop offset="100%" stopColor={palette.gemEnd} />
+            <stop offset="0%" stopColor={colors.gemStart} />
+            <stop offset="52%" stopColor={colors.gemMiddle} />
+            <stop offset="100%" stopColor={colors.gemEnd} />
           </radialGradient>
           <filter id={baseGlowFilterId} x="-70%" y="-180%" width="240%" height="460%" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="2.2" />
@@ -412,7 +424,7 @@ export default function Glyph({
         <Pedestal
           heavy={piece === 'commander' || piece === 'dragon' || piece === 'manaCrystal'}
           bodyFill={bodyFill}
-          glow={palette.glow}
+          glow={colors.glow}
           glowFilterId={baseGlowFilterId}
         />
         <PieceSilhouette piece={piece} bodyFill={bodyFill} phase={phase} />
