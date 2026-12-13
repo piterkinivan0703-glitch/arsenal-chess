@@ -65,26 +65,80 @@ function randomCode(): string {
 }
 function randomId(): string { return crypto.randomUUID(); }
 
-async function sendCode(env: Env, email: string, code: string): Promise<boolean> {
-  if (!env.RESEND_API_KEY) return false;
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  return `${local?.slice(0, 1) ?? "*"}***@${domain ?? "***"}`;
+}
+
+function authLog(level: "log" | "error", message: string, data: Record<string, unknown>): void {
+  const line = `[auth] ${message}`;
+  if (level === "error") console.error(line, data);
+  else console.log(line, data);
+}
+
+type ResendResult = { ok: true } | { ok: false; status: number; message: string };
+
+function providerError(status: number, body: string): string {
+  let detail = "";
+  try {
+    const parsed = JSON.parse(body) as { message?: unknown; error?: unknown };
+    detail = typeof parsed.message === "string" ? parsed.message : typeof parsed.error === "string" ? parsed.error : "";
+  } catch { /* non-JSON error body */ }
+  const normalized = detail.toLowerCase();
+  if (status === 401 || (normalized.includes("api key") && (normalized.includes("invalid") || normalized.includes("unauthorized")))) {
+    return "Resend: invalid API key";
+  }
+  if ((status === 403 || status === 422) && /(from|sender|domain|verified|verification)/i.test(detail)) {
+    return "Resend: from address not verified";
+  }
+  return `Resend: request rejected (HTTP ${status})${detail ? `: ${detail.slice(0, 240)}` : ""}`;
+}
+
+async function sendCode(env: Env, email: string, code: string, purpose: AuthPurpose): Promise<ResendResult> {
+  const action = purpose === "change-email" ? "change-email" : "request-code";
+  if (!env.RESEND_API_KEY) {
+    authLog("error", `${action}: Resend skipped, missing API key`, { to: maskEmail(email) });
+    return { ok: false, status: 500, message: "Resend: RESEND_API_KEY is not configured" };
+  }
+  const from = env.AUTH_EMAIL_FROM?.trim() || "onboarding@resend.dev";
+  authLog("log", `${action}: calling Resend`, { to: maskEmail(email), from });
   try {
     const result = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({
-        from: env.AUTH_EMAIL_FROM?.trim() || "auth@arsenal-chess.ru",
+        from,
         to: [email],
         subject: "Код подтверждения",
         text: `Ваш код подтверждения: ${code}. Код действителен 5 минут.`,
         html: `<p>Ваш код: <b>${code}</b></p><p>Код действителен 5 минут.</p>`,
       }),
     });
-    return result.ok;
-  } catch { return false; }
+    authLog("log", `${action}: Resend responded`, { status: result.status, ok: result.ok, to: maskEmail(email) });
+    if (result.ok) return { ok: true };
+    const body = await result.text();
+    const message = providerError(result.status, body);
+    authLog("error", `${action}: Resend rejected the email`, {
+      status: result.status,
+      to: maskEmail(email),
+      reason: message,
+    });
+    return { ok: false, status: result.status, message };
+  } catch (error) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    authLog("error", `${action}: Resend fetch failed`, {
+      to: maskEmail(email), error: err.message, stack: err.stack,
+    });
+    return { ok: false, status: 500, message: `Resend fetch failed: ${err.message}` };
+  }
 }
 
 async function issueCode(request: Request, env: Env, email: string, purpose: AuthPurpose, userId?: string): Promise<Response> {
-  if (!env.AUTH_KV) return response(503, { ok: false, error: "Email-аутентификация не настроена." }, request, env);
+  const action = purpose === "change-email" ? "change-email" : "request-code";
+  if (!env.AUTH_KV) {
+    authLog("error", `${action}: KV unavailable`, { email: maskEmail(email) });
+    return response(503, { ok: false, error: "Email-аутентификация не настроена." }, request, env);
+  }
   const now = Date.now();
   const blockKey = `email_verify_block:${email}`;
   if (await env.AUTH_KV.get(blockKey)) {
@@ -104,6 +158,8 @@ async function issueCode(request: Request, env: Env, email: string, purpose: Aut
   }
 
   const code = randomCode();
+  // Do not log the one-time password itself: tail logs must never become an auth bypass.
+  authLog("log", `${action}: verification code generated`, { email: maskEmail(email), codeLength: code.length });
   const stored: StoredCode = { code, createdAt: now, purpose, ...(userId ? { userId } : {}) };
   await env.AUTH_KV.put(`email_code:${email}`, JSON.stringify(stored), { expirationTtl: CODE_TTL_SECONDS });
   const nextRate = { count: rate.count + 1, resetAt: rate.resetAt };
@@ -112,9 +168,10 @@ async function issueCode(request: Request, env: Env, email: string, purpose: Aut
   });
   await env.AUTH_KV.delete(`email_verify_attempts:${email}`);
 
-  if (!await sendCode(env, email, code)) {
+  const resend = await sendCode(env, email, code, purpose);
+  if (!resend.ok) {
     await env.AUTH_KV.delete(`email_code:${email}`);
-    return response(500, { ok: false, error: "Не удалось отправить письмо. Попробуйте позже." }, request, env);
+    return response(500, { ok: false, error: resend.message }, request, env);
   }
   return response(200, { ok: true, message: "Код отправлен на указанный адрес.", expiresIn: CODE_TTL_SECONDS }, request, env);
 }
@@ -241,7 +298,18 @@ export async function handleAuthRequest(request: Request, env: Env): Promise<Res
     const body = await readBody(request);
     const email = normalizeEmail(body?.email);
     if (!email) return response(400, { ok: false, error: "Укажите корректный email." }, request, env);
-    return issueCode(request, env, email, "login");
+    authLog("log", "request-code: request received", {
+      email: maskEmail(email), envHasKey: Boolean(env.RESEND_API_KEY), kvAvailable: Boolean(env.AUTH_KV),
+    });
+    try {
+      return await issueCode(request, env, email, "login");
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      authLog("error", "request-code: unexpected failure", {
+        email: maskEmail(email), error: err.message, stack: err.stack,
+      });
+      return response(500, { ok: false, error: `Email request failed: ${err.message}` }, request, env);
+    }
   }
 
   if (path === "/auth/verify-code") {

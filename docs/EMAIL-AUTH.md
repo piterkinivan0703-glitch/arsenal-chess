@@ -15,7 +15,7 @@ Email login is optional. Guest play continues to work without an email. The acco
    ```sh
    npx wrangler secret put RESEND_API_KEY
    ```
-   `AUTH_EMAIL_FROM` can be set in Worker vars once the sender/domain is verified in Resend. If omitted, the development Resend sender is used.
+   The default sender is `onboarding@resend.dev` for Resend's test tier. Set `AUTH_EMAIL_FROM` only when using a sender/domain verified in Resend.
 4. Apply the D1 migration:
    ```sh
    npx wrangler d1 migrations apply arsenal-db --remote
