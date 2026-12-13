@@ -5,7 +5,8 @@ import type { LeaderboardEntryView, RatedHistoryEntry, ServerMessage } from "./n
 import { useI18n } from "./i18n";
 import { TITLE_KEY } from "./storage";
 import { MAX_PRESETS, armyWeightOf, loadPresets } from "./armyPresetsStore";
-import EmailAccount from "./EmailAccount";
+// TODO: раскомментировать после верификации домена в Resend
+// import EmailAccount from "./EmailAccount";
 const ReplayViewer = lazy(() => import("./ReplayViewer"));
 
 /**
@@ -441,7 +442,9 @@ export default function Profile({
         </h1>
       </section>
 
+      {/* TODO: раскомментировать после верификации домена в Resend
       <EmailAccount />
+      */}
 
       {/* Спиннер живёт только в явном состоянии loading — и всегда гаснет. */}
       {load.status === "loading" && (

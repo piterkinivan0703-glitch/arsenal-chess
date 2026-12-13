@@ -1,5 +1,6 @@
 import { handleAdminRequest, jsonResponse } from "./admin";
-import { handleAuthRequest } from "./auth";
+// TODO: раскомментировать после верификации домена
+// import { handleAuthRequest } from "./auth";
 import { parseEnv } from "./config";
 import { D1Store } from "./d1";
 import { originAllowed } from "./originGuard";
@@ -102,9 +103,12 @@ export default {
     });
 
     if (!isWs) {
+      // TODO: раскомментировать после верификации домена
+      /* Email-auth routing is temporarily disabled; the handler remains in auth.ts.
       if (path.startsWith("/auth/")) {
         return handleAuthRequest(request, env);
       }
+      */
 
       if (path === "/healthz" || path === "/") {
         return new Response("arsenal-worker ok", {

@@ -1,3 +1,4 @@
+/* ЗАКОММЕНТИРОВАНО: email-аутентификация временно отключена. Раскомментировать после верификации домена в Resend. */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ClipboardEvent } from "react";
 import { useI18n } from "./i18n";
 import { AUTH_SESSION_KEY } from "./storage";
@@ -76,7 +77,7 @@ function nextChangeAt(account: Account): number {
   return (account.lastEmailChange ?? account.createdAt) + 7 * 24 * 60 * 60 * 1000;
 }
 
-export default function EmailAccount() {
+function EmailAccountDisabled() {
   const { lang } = useI18n();
   const en = lang === "en";
   const [sessionId, setSessionId] = useState(() => {
@@ -307,4 +308,9 @@ export default function EmailAccount() {
       )}
     </>
   );
+}
+
+// Temporary no-op: keep the full implementation above for quick restoration.
+export default function EmailAccount() {
+  return null;
 }
