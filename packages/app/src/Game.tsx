@@ -52,7 +52,7 @@ function boardVars(c: GameCosmetics): React.CSSProperties | undefined {
   return vars as React.CSSProperties;
 }
 
-type Props={game:GameState;pending:Cast[];move:Move|null;selected:string|null;targeting:boolean;lastEvents:GameEvent[];previous:GameState|null;captures:number;castCount:number;handoff:boolean;passEnabled:boolean;select:(id:string|null)=>void;setTargeting:(v:boolean)=>void;addCast:(c:Cast)=>void;removeCast:(i:number)=>void;chooseMove:(m:Move)=>void;clear:()=>void;commit:()=>void;continueTurn:()=>void;togglePass:()=>void;exit:()=>void;rematch:()=>void;bot?:BotView|null;online?:OnlineView|null;exitLabel?:string;hideExit?:boolean;/** Этап 6: экипированные скины (не влияют на правила). */cosmetics?:GameCosmetics|null};
+type Props={game:GameState;pending:Cast[];move:Move|null;selected:string|null;targeting:boolean;lastEvents:GameEvent[];previous:GameState|null;captures:number;castCount:number;handoff:boolean;passEnabled:boolean;select:(id:string|null)=>void;setTargeting:(v:boolean)=>void;addCast:(c:Cast)=>void;removeCast:(i:number)=>void;chooseMove:(m:Move)=>void;clear:()=>void;resetDraftForSwitch?:()=>void;switchBaseState?:GameState;retainCastsOnSwitch?:boolean;commit:()=>void;continueTurn:()=>void;togglePass:()=>void;exit:()=>void;rematch:()=>void;bot?:BotView|null;online?:OnlineView|null;exitLabel?:string;hideExit?:boolean;/** Этап 6: экипированные скины (не влияют на правила). */cosmetics?:GameCosmetics|null};
 function Mana({game,color,amount,tutorialTarget}:{game:GameState;color:Color;amount:number;tutorialTarget?:string}){const {t}=useI18n();const crystals=game.pieces.filter(p=>p.color===color&&p.type==='manaCrystal').length;return <div className="mana" data-tutorial-target={tutorialTarget}><div className="mana-label"><span>{t('game.mana')}</span><span>{amount} <small>/ 10</small></span></div><div className="pips">{Array.from({length:10},(_,i)=><i className={i<amount?'filled':''} key={i}/>)}</div><div className="mana-income">{t('game.manaNext')} <b>+1{crystals?` +${crystals} ◇`:''}</b></div></div>}
 /** Плашка лиги: иконка + цвет + название (или «Калибровка»). */
 function LeagueBadge({league,rating}:{league:string|null;rating:number|null}){
@@ -137,14 +137,27 @@ export default function Game(p:Props){
  }
  const lastMove=[...p.lastEvents].reverse().find(e=>e.type==='move');const check=isInCheck(working,working.turn,defaultCatalog);
  const onlineLabel=(online?online.opponentName:t('game.enemy')).toUpperCase();
+ // Все способы выбора своей фигуры (клик и drag-and-drop) проходят здесь.
+ // Если онлайн-снимок снял выделение, принадлежность черновика определяем
+ // по ходу/кастам: чужая незавершённая сборка не должна пережить выбор.
+ function switchingPiece(id:string){return selected!==null?selected!==id:(!!move&&move.pieceId!==id)||pending.some(c=>c.pieceId!==id);}
+ function selectPiece(id:string){
+  if(switchingPiece(id))(p.resetDraftForSwitch??p.clear)();
+  p.select(id);
+ }
  function clickSquare(sq:string){
   if(locked)return;
   const target=working.pieces.find(x=>x.square===sq);
-  if(targeting){const cast=abilityCasts.find(c=>c.target===sq);if(cast){p.addCast(cast);return;} if(target?.color===game.turn){p.select(target.id);p.setTargeting(false)}return;}
+  if(targeting){const cast=abilityCasts.find(c=>c.target===sq);if(cast){p.addCast(cast);return;} if(target?.color===game.turn){selectPiece(target.id);p.setTargeting(false)}return;}
   const m=moves.find(x=>x.pieceId===selected&&x.to===sq);if(m){p.chooseMove(m);return;}
-  if(target?.color===game.turn){p.select(target.id);return;}p.select(null);
+  if(target?.color===game.turn)selectPiece(target.id);
  }
- function drop(sq:string,id:string){if(locked||inspectMode)return;const m=moves.find(x=>x.pieceId===id&&x.to===sq);if(m){p.select(id);p.chooseMove(m)}}
+ function drop(sq:string,id:string){
+  if(locked||inspectMode)return;
+  const options=switchingPiece(id)&&!p.retainCastsOnSwitch?listMoves(p.switchBaseState??game,[]):moves;
+  const m=options.find(x=>x.pieceId===id&&x.to===sq);
+  if(m){selectPiece(id);p.chooseMove(m)}
+ }
  function handleSquareClick(sq:string,occupantType?:string){
   const tracker=longPressRef.current!;
   const {intent,suppress}=resolveSquareClick({square:sq,pieceType:occupantType,inspectMode,suppress:tracker.getSuppress(),now:Date.now()});

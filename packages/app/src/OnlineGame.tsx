@@ -65,6 +65,9 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const [targeting, setTargeting] = useState(false);
   const [move, setMove] = useState<Move | null>(null);
   const [casts, setCasts] = useState<Cast[]>([]);
+  // Пока сервер подтверждает отмену очереди, промежуточные снимки не должны
+  // возвращать старые касты или сбрасывать новую выбранную фигуру/ход.
+  const switchingResetRef = useRef(false);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
   /**
    * Экран «Синхронизация с сервером…» не должен висеть вечно.
@@ -110,20 +113,30 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           setPrevious(state);
           setState(msg.state);
           setEvents(msg.events);
-          setPending(msg.pending);
+          const cancelling = switchingResetRef.current && msg.events.length === 0;
+          if (cancelling) {
+            // Сервер отвечает на каждый ability_cancel отдельным снимком.
+            // Держим список пустым до подтверждения последней отмены.
+            setPending({ ...msg.pending, [myColor]: [] });
+            if (msg.pending[myColor].length === 0) switchingResetRef.current = false;
+          } else {
+            switchingResetRef.current = false;
+            setPending(msg.pending);
+            // Обычный снимок подтверждает действие, как и раньше.
+            setSelected(null);
+            setTargeting(false);
+            setMove(null);
+            setCasts([]);
+          }
           setClock(msg.clock);
           setClockAt(Date.now());
           setPlayers(msg.players);
           if (msg.stats) setStats(msg.stats);
           hapticForGame(msg.events);
-          // Снимок отвечает на действие — сбрасываем локальную сборку хода.
-          setSelected(null);
-          setTargeting(false);
-          setMove(null);
-          setCasts([]);
           break;
         }
         case "reconnected": {
+          switchingResetRef.current = false;
           setDisconnectTimer(null);
           if (msg.state) {
             setState(msg.state);
@@ -198,6 +211,10 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
         }
         case "error": {
+          if (switchingResetRef.current) {
+            switchingResetRef.current = false;
+            client.requestState();
+          }
           onToast(msg.message);
           break;
         }
@@ -412,6 +429,19 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           setCasts(casts.filter((_, i) => i !== index));
         }}
         chooseMove={(m) => setMove(m)}
+        switchBaseState={state}
+        resetDraftForSwitch={() => {
+          const count = pending[myColor].length + casts.length;
+          setMove(null);
+          setTargeting(false);
+          setCasts([]);
+          if (count) {
+            switchingResetRef.current = true;
+            setPending((prev) => ({ ...prev, [myColor]: [] }));
+            // Удаляем с конца, чтобы индексы оставшихся кастов не сдвигались.
+            for (let i = count - 1; i >= 0; i--) client.cancelAbility(i);
+          }
+        }}
         clear={() => {
           setMove(null);
           setSelected(null);

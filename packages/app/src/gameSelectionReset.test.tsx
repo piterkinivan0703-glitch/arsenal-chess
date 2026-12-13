@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { act, createElement, useReducer } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestState } from '@arsenal/rules-engine';
+import type { GameState } from '@arsenal/rules-engine';
+import { appReducer, initialAppState } from './App';
+import Game from './Game';
+import { setLanguage } from './i18n';
+
+let root: Root | null = null;
+let host: HTMLElement;
+const noop = () => undefined;
+const game = () => createTestState([
+  { id: 'wc', type: 'commander', color: 'white', square: 'a1' },
+  { id: 'a', type: 'pawn', color: 'white', square: 'b2' },
+  { id: 'b', type: 'pawn', color: 'white', square: 'c2' },
+  { id: 'archer', type: 'archer', color: 'white', square: 'd4' },
+  { id: 'enemy', type: 'pawn', color: 'black', square: 'c5' },
+  { id: 'bc', type: 'commander', color: 'black', square: 'h8' },
+], { turn: 'white', mana: { white: 5, black: 0 } });
+
+function mount(state: GameState = game()): HTMLElement {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  function Harness() {
+    const [s, dispatch] = useReducer(appReducer, { ...initialAppState, screen: 'game' as const, game: state, pending: [], move: null, selected: null, targeting: false });
+    return createElement(Game, {
+      game: s.game!, pending: s.pending, move: s.move, selected: s.selected, targeting: s.targeting,
+      lastEvents: [], previous: null, captures: 0, castCount: 0, handoff: false, passEnabled: false,
+      select: value => dispatch({ type: 'select', value }),
+      setTargeting: value => dispatch({ type: 'target', value }),
+      addCast: value => dispatch({ type: 'cast', value }),
+      removeCast: index => dispatch({ type: 'remove', index }),
+      chooseMove: value => dispatch({ type: 'move', value }),
+      clear: () => dispatch({ type: 'clear' }),
+      commit: () => dispatch({ type: 'commit' }),
+      continueTurn: noop, togglePass: noop, exit: noop, rematch: noop,
+    });
+  }
+  act(() => root!.render(createElement(Harness)));
+  return host;
+}
+
+const square = (sq: string) => host.querySelector<HTMLButtonElement>(`[data-square="${sq}"]`)!;
+const click = (element: HTMLElement) => act(() => element.click());
+const confirm = () => host.querySelector<HTMLButtonElement>('.confirm')!;
+const panel = () => host.querySelector('.pending-panel')!;
+
+beforeEach(() => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  setLanguage('ru');
+});
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  host?.remove();
+  root = null;
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+});
+
+describe('выбор фигуры и сборка хода', () => {
+  it('другая своя фигура сбрасывает клетку и подсветку; новый ход активирует кнопку', () => {
+    mount();
+    click(square('b2')); click(square('b3'));
+    expect(panel().textContent).toContain('B3');
+    expect(square('b3').classList.contains('move-chosen')).toBe(true);
+    expect(confirm().disabled).toBe(false);
+    click(square('c2'));
+    expect(panel().textContent).not.toContain('B3');
+    expect(square('b3').classList.contains('move-chosen')).toBe(false);
+    expect(confirm().disabled).toBe(true);
+    expect(square('c2').classList.contains('selected')).toBe(true);
+    click(square('c3'));
+    expect(panel().textContent).toContain('C3');
+    expect(panel().textContent).not.toContain('B3');
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('повторный клик по выбранной фигуре сохраняет сборку', () => {
+    mount();
+    click(square('b2')); click(square('b3')); click(square('b2'));
+    expect(panel().textContent).toContain('B3');
+    expect(square('b3').classList.contains('move-chosen')).toBe(true);
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('пустые и недоступные вражеские клетки не сбрасывают сборку', () => {
+    mount();
+    click(square('e4'));
+    expect(confirm().disabled).toBe(true);
+    click(square('b2')); click(square('b3'));
+    click(square('e4')); click(square('h8'));
+    expect(panel().textContent).toContain('B3');
+    expect(square('b2').classList.contains('selected')).toBe(true);
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('касты и предпросмотр отменяются при смене фигуры', () => {
+    mount();
+    click(square('d4'));
+    click(host.querySelector<HTMLButtonElement>('.ability-button')!);
+    click(square('c5'));
+    expect(panel().textContent).toContain('Выстрел');
+    expect(confirm().disabled).toBe(true); // Движок требует также ход.
+    click(square('b2'));
+    expect(panel().textContent).not.toContain('Выстрел');
+    expect(confirm().disabled).toBe(true);
+    expect(square('c5').querySelector('[data-piece="pawn"]')).not.toBeNull();
+  });
+
+  it('drag-and-drop другой фигуры сбрасывает старую клетку и выбирает новую', () => {
+    mount();
+    click(square('b2')); click(square('b3'));
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { getData: () => 'b' } });
+    act(() => square('c3').dispatchEvent(event));
+    expect(panel().textContent).not.toContain('B3');
+    expect(panel().textContent).toContain('C3');
+    expect(square('b3').classList.contains('move-chosen')).toBe(false);
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('очистка через существующую кнопку работает как прежде', () => {
+    mount();
+    click(square('b2')); click(square('b3'));
+    click(host.querySelector<HTMLButtonElement>('.cancel-turn')!);
+    expect(panel().textContent).not.toContain('B3');
+    expect(confirm().disabled).toBe(true);
+  });
+});
