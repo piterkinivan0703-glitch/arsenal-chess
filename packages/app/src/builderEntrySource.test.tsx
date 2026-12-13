@@ -261,11 +261,17 @@ describe("Task 33: «Играть» в Билдере по контексту в
     expect(state.screen).toBe("builder");
     expect(state.builderSource).toBe("hotseat");
 
+    state = appReducer(state, { type: "army", color: "white", value: makePreset("Классика", "white") });
+    state = appReducer(state, { type: "army", color: "black", value: makePreset("Орда", "black") });
     state = appReducer(state, { type: "start" });
     expect(state.screen).toBe("game");
     expect(state.mode).toBe("hotseat");
     expect(state.botLevel).toBeNull();
     expect(state.passEnabled).toBe(true);
+    for (const color of ['white', 'black'] as const) {
+      expect(state.game!.pieces.filter(piece => piece.color === color).map(piece => ({type: piece.type, square: piece.square})))
+        .toEqual(state.armies[color]);
+    }
   });
 
   it("hotseat: в Билдере кнопка старта есть и подписана «Играть»", () => {

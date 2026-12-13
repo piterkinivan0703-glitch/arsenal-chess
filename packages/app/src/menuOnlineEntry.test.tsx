@@ -10,8 +10,9 @@ vi.hoisted(() => {
 });
 
 import App from "./App";
-import { createPreset, getStandardArmy, savePresets } from "./armyPresetsStore";
+import { armyToPieces, createPreset, getStandardArmy, loadPresets, savePresets } from "./armyPresetsStore";
 import { setLanguage } from "./i18n";
+import { makePreset } from "./data";
 
 /**
  * Вход в онлайн-режимы из главного меню.
@@ -105,24 +106,105 @@ describe("App: «Рейтинг» при 2+ пресетах", () => {
   });
 });
 
-describe("App: «Хотсит» — регрессия, модалка остаётся", () => {
-  it("при 2+ пресетах показывает быстрый выбор колоды", () => {
+describe("App: «Хотсит»", () => {
+  it("при 2+ пресетах сразу открывает пустой билдер без модалки", () => {
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+    expect(el.textContent).toContain("Поле построения");
+    expect(el.querySelector('.side-switch .active')?.textContent).toContain('Янтарь');
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
+    click(el.querySelectorAll('.side-switch button')[1]);
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
+  });
+});
 
-    // Быстрый выбор колоды для офлайн-режима — прежнее поведение.
-    expect(el.querySelectorAll('[data-testid="preset-picker-card"]').length).toBe(2);
+describe('Хотсит: независимые армии и пресеты в реальном App', () => {
+  const board = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.builder-board [data-tutorial-target-piece]')]
+    .map(piece => `${piece.dataset.tutorialTarget}:${piece.dataset.tutorialTargetPiece}`).sort();
+  const side = (el: HTMLElement, index: number) => click(el.querySelectorAll('.side-switch button')[index]);
+  const load = (el: HTMLElement, id: string) => {
+    click(el.querySelector('[data-testid="builder-load-preset"]'));
+    click(el.querySelector(`[data-testid="preset-picker-card"][data-preset-id="${id}"]`));
+  };
+  const play = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[data-testid="builder-play"]')!;
+
+  it('обе стороны независимы при загрузке, ручной расстановке, сохранении и старте', () => {
+    const presetWhite = getStandardArmy();
+    const presetBlack = createPreset('Циан', armyToPieces(makePreset('Орда', 'white')));
+    savePresets([presetWhite, presetBlack]);
+    const el = mountApp();
+    click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    expect(play(el).disabled).toBe(true);
+    load(el, presetWhite.id);
+    const white = board(el);
+    expect(white.length).toBeGreaterThanOrEqual(8);
+    expect(play(el).disabled).toBe(true);
+    side(el, 1);
+    expect(board(el)).toEqual([]);
+    load(el, presetBlack.id);
+    const black = board(el);
+    expect(black.length).toBeGreaterThanOrEqual(8);
+    expect(play(el).disabled).toBe(false);
+    expect(black.every(piece => /piece-[a-h][78]:/.test(piece))).toBe(true);
+    side(el, 0);
+    expect(board(el)).toEqual(white);
+    // Ручное изменение только активной армии.
+    click(el.querySelector('[data-tutorial-target="piece-card-pawn"]'));
+    click(el.querySelector('[data-square="a2"]'));
+    const editedWhite = board(el);
+    expect(editedWhite).not.toEqual(white);
+    click(el.querySelector('[data-testid="builder-save-preset"]'));
+    expect(loadPresets().find(p => p.id === presetWhite.id)!.pieces).toContainEqual({id:'pawn',position:'a2'});
+    side(el, 1);
+    expect(board(el)).toEqual(black);
+    // Сохранение Циана записывает координаты в совместимом формате Янтаря.
+    click(el.querySelector('[data-tutorial-target="piece-card-pawn"]'));
+    click(el.querySelector('[data-square="a7"]'));
+    const editedBlack = board(el);
+    click(el.querySelector('[data-testid="builder-save-preset"]'));
+    expect(loadPresets().find(p => p.id === presetBlack.id)!.pieces).toContainEqual({id:'pawn',position:'a2'});
+    click(el.querySelectorAll('.board-actions button')[2]); // очистить только Циан
+    expect(board(el)).toEqual([]);
+    expect(play(el).disabled).toBe(true);
+    load(el, presetBlack.id);
+    expect(board(el)).toEqual(editedBlack);
+    side(el, 0);
+    expect(board(el)).toEqual(editedWhite);
+    expect(play(el).disabled).toBe(false);
+    expect(play(el).dataset.entrySource).toBe('hotseat');
+    click(play(el));
+    expect(el.querySelector('.game-page')).not.toBeNull();
+    expect(el.querySelectorAll('.game-board [data-piece]')).toHaveLength(editedWhite.length + editedBlack.length);
   });
 
-  it("«Играть с последней» запускает хотсит и убирает модалку", () => {
+  it('зеркалирование и смена лимита не меняют другую сторону; сохранить как новый работает для Циана', () => {
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
-
-    const play = [...el.querySelectorAll<HTMLButtonElement>(".preset-picker-actions .primary")][0];
-    click(play);
-
-    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
-    // Открылся экран сборки армии (хотсит стартует с Builder).
-    expect(el.textContent).toContain("Поле построения");
+    load(el, getStandardArmy().id);
+    const white = board(el);
+    side(el, 1);
+    click(el.querySelector('[data-tutorial-target="mirror"]'));
+    const black = board(el);
+    expect(black.length).toBe(white.length);
+    click(el.querySelector('[data-testid="builder-save-new"]'));
+    const input = el.querySelector<HTMLInputElement>('[data-testid="builder-new-preset-name"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Армия Циана');
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    click(el.querySelector('[data-testid="builder-new-preset-confirm"]'));
+    const saved = loadPresets().find(p => p.name === 'Армия Циана')!;
+    expect(saved).toBeDefined();
+    expect(saved.pieces.every(p => Number(p.position[1]) <= 2)).toBe(true);
+    click(el.querySelectorAll('.board-actions button')[2]);
+    load(el, saved.id);
+    expect(board(el)).toEqual(black);
+    // Общий лимит меняет готовность, но не удаляет составы.
+    click([...el.querySelectorAll('.limit-switch button')].find(b => b.textContent === '24'));
+    side(el, 0);
+    expect(board(el)).toEqual(white);
+    side(el, 1);
+    expect(board(el)).toEqual(black);
   });
 });

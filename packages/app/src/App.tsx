@@ -393,6 +393,9 @@ export function appReducer(s: State, a: Action): State {
       // режима для пресета. Армии урезаем до нового лимита, чтобы состав
       // оставался валидным (24 → средняя/тяжёлая армия теряет лишние фигуры).
       const value = normalizeWeightLimit(a.value);
+      if (s.screen === 'builder' && s.builderSource === 'hotseat') {
+        return { ...s, limit: value, modeWeightLimit: value };
+      }
       const fit = (units: ArmyUnit[]): ArmyUnit[] => {
         const pieces = units.map((unit) => ({ id: unit.type, position: unit.square }));
         return piecesToArmy(clampPiecesToLimitPieces(pieces, value, weightOf));
@@ -432,26 +435,19 @@ export function appReducer(s: State, a: Action): State {
       }
     }
     case 'hotseatStart': {
-      // Хотсит: открываем Builder с выбранной колодой, но партию НЕ запускаем —
-      // армия сначала сохраняется/правится, старт только по кнопке «Играть».
-      const preset = ensureSelectedPreset();
-      const armies = {
-        white: presetArmyForLimit(preset, s.limit, 'white', weightOf),
-        black: presetArmyForLimit(preset, s.limit, 'black', weightOf),
-      };
       return {
         ...s,
         screen: 'builder',
         mode: 'hotseat',
         botLevel: null,
         builderSource: 'hotseat',
-        builderPresetId: preset.id,
+        builderPresetId: null,
         builderEmptyArmy: false,
-        selectedPresetId: preset.id,
+        side: 'white',
         // Хотсит без режима бота: стартовый лимит 50 — можно собрать любую армию.
         limit: DEFAULT_WEIGHT_LIMIT,
         modeWeightLimit: DEFAULT_WEIGHT_LIMIT,
-        armies,
+        armies: { white: [], black: [] },
         error: null,
       };
     }
@@ -1339,6 +1335,7 @@ export default function App() {
             presetId={s.builderPresetId ?? undefined}
             emptyArmy={s.builderEmptyArmy}
             entrySource={s.builderSource}
+            hotseatPresetControls={s.builderSource === 'hotseat'}
             showLimitPanel
             setSide={(value) => dispatch({ type: 'side', value })}
             setLimit={(value) => dispatch({ type: 'limit', value })}
