@@ -163,9 +163,39 @@ describe("Коллекция: вкладка «Темы» = только гло�
 });
 
 describe("Коллекция: регрессия старых предметов", () => {
+  it("базовые предметы бесплатны и экипируются при нулевом балансе", () => {
+    const selected: string[] = [];
+    const account = { ...createAccount("p_test", 0), equipped: {} };
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root!.render(createElement(Collection, {
+      account, onBack: noop, onBuy: () => { throw new Error("Покупка бесплатного предмета"); },
+      onEquip: (item: CosmeticItem) => selected.push(item.id), onUnequip: noop, onClaimDaily: noop,
+    })));
+    for (const [id, label] of [["board-graphite", "Доски"], ["figures-classic", "Фигуры"]] as const) {
+      act(() => tab(host!, label).click());
+      const item = card(host!, id)!;
+      expect(item.textContent).toContain("Бесплатно");
+      expect(item.textContent).not.toContain("Купить");
+      const button = [...item.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Экипировать"));
+      expect(button).toBeDefined();
+      expect(button!.disabled).toBe(false);
+      act(() => button!.click());
+    }
+    expect(selected).toEqual(["board-graphite", "figures-classic"]);
+  });
+
+  it("базовые предметы уже экипированы у нового игрока", () => {
+    const el = mountCollection(createAccount("p_test", 0));
+    expect(card(el, "board-graphite")!.textContent).toContain("Экипировано");
+    act(() => tab(el, "Фигуры").click());
+    expect(card(el, "figures-classic")!.textContent).toContain("Экипировано");
+  });
+
   it("старые доски и фигуры на месте со своими ценами", () => {
     const el = mountCollection(createAccount("p_test", 1000));
-    expect(card(el, "board-graphite")!.textContent).toContain("50");
+    expect(card(el, "board-graphite")!.textContent).toContain("Бесплатно");
     expect(card(el, "board-neon")!.textContent).toContain("300");
     act(() => tab(el, "Фигуры").click());
     expect(card(el, "figures-classic")).not.toBeNull();

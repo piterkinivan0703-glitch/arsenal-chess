@@ -152,12 +152,11 @@ describe('скины в партии (Game)', () => {
     );
   }
 
-  it('по умолчанию — классические глифы и базовая палитра из CSS', () => {
+  it('по умолчанию — классические глифы и палитра графитовой доски', () => {
     const html = renderGame(createAccount('p_test'));
     expect(html).toContain('skin-classic');
     expect(html).toContain('effect-particles');
-    // Без экипированной доски инлайн-переменных нет — цвета берутся из CSS.
-    expect(html).not.toContain('--board-light');
+    expect(html).toContain('--board-light:#60665b');
   });
 
   it('экипированные скины меняют палитру, глифы и эффект взятия', () => {

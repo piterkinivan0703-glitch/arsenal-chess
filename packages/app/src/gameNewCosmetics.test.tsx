@@ -140,7 +140,7 @@ describe('Task 34: новая косметика на доске партии', 
 
   it('регрессия: color_theme убрана из витрины, но экипированная тема доски работает', () => {
     // Экипировка «как раньше»: тема доски бесплатная, покупать не нужно.
-    const account = createAccount('p_test', 0);
+    const account = { ...createAccount('p_test', 0), equipped: {} };
     const equipped = equipItem(account, 'theme-forest');
     expect(equipped.ok).toBe(true);
     if (!equipped.ok) return;
