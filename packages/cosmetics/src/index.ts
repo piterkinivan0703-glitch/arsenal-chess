@@ -52,3 +52,11 @@ export {
   utcDay,
 } from './account';
 export type { GameCosmetics } from './account';
+
+export {
+  SHAPE_SETS,
+  SHAPE_SETS_GEOMETRY,
+  SHAPE_IDS,
+  shapesFor,
+} from './figures';
+export type { ShapeGeometry, ShapeId, ShapeSet, ShapeSetGeometry } from './figures/types';

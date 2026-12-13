@@ -128,6 +128,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Драконы и маги: золото, изумруд и огненное свечение.',
     descriptionEn: 'Dragons and mages: gold, emerald and fiery glow.',
     figures: 'fantasy',
+    shapes: 'fantasy',
     figurePalette: {
       amber: {
         bodyStart: '#f7d08a',
@@ -157,6 +158,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Стальные корпуса и плазменное ядро: металл и неон.',
     descriptionEn: 'Steel hulls and a plasma core: metal and neon.',
     figures: 'robots',
+    shapes: 'robots',
     figurePalette: {
       amber: {
         bodyStart: '#e3e8ee',
@@ -186,6 +188,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Зомби и скелеты: болотный металл и ядовитая зелень.',
     descriptionEn: 'Zombies and skeletons: swamp metal and toxic green.',
     figures: 'undead',
+    shapes: 'undead',
     figurePalette: {
       amber: {
         bodyStart: '#b7c08a',
@@ -215,6 +218,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Полированное серебро и багровые мантии.',
     descriptionEn: 'Polished silver and crimson cloaks.',
     figures: 'royal',
+    shapes: 'royal',
     figurePalette: {
       amber: {
         bodyStart: '#fff3d6',
@@ -244,6 +248,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Тёмная сталь и алый шнур — бесшумные клинки.',
     descriptionEn: 'Dark steel and a scarlet cord — silent blades.',
     figures: 'ninja',
+    shapes: 'ninja',
     figurePalette: {
       amber: {
         bodyStart: '#6b6f78',
@@ -273,6 +278,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Бронза, порох и морская бирюза на пряжках.',
     descriptionEn: 'Bronze, gunpowder and sea turquoise on the buckles.',
     figures: 'pirates',
+    shapes: 'pirates',
     figurePalette: {
       amber: {
         bodyStart: '#f0c894',
@@ -302,6 +308,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Тёплый янтарь и охра — королевство зверей.',
     descriptionEn: 'Warm amber and ochre — the animal kingdom.',
     figures: 'animals',
+    shapes: 'animals',
     figurePalette: {
       amber: {
         bodyStart: '#ffd9a3',

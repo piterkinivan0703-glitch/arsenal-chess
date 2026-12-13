@@ -244,6 +244,8 @@ export interface GameCosmetics {
   figureId: string | null;
   /** Палитра набора фигур (null — стандартные металлы армий). */
   figurePalette: FigurePalette | null;
+  /** Геометрия набора фигур (null — классические силуэты). */
+  figureShapes: string | null;
   /** Экипированная цветовая тема (бесплатная категория). */
   theme: ColorTheme | null;
   themeId: string | null;
@@ -257,6 +259,7 @@ export const DEFAULT_GAME_COSMETICS: GameCosmetics = {
   figures: 'classic',
   figureId: null,
   figurePalette: null,
+  figureShapes: null,
   theme: null,
   themeId: null,
   effect: 'particles',
@@ -276,6 +279,7 @@ export function gameCosmetics(account: CosmeticAccount | null): GameCosmetics {
     figures: figures?.figures ?? 'classic',
     figureId: figures?.id ?? null,
     figurePalette: figures?.figurePalette ?? null,
+    figureShapes: figures?.shapes ?? null,
     theme: theme?.theme ?? null,
     themeId: theme?.id ?? null,
     effect: effect?.effect ?? 'particles',

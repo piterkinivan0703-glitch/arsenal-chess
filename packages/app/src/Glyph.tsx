@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { FigurePalette, FigureSet } from '@arsenal/cosmetics';
+import type { FigurePalette, FigureSet, ShapeGeometry } from '@arsenal/cosmetics';
+import { shapesFor } from '@arsenal/cosmetics';
 import { tags } from './data';
 
 const PIECE_IDS = [
@@ -37,6 +38,11 @@ export interface GlyphProps {
    * SVG-градиенты строятся на `currentColor`-совместимых `var(--glyph-*)`.
    */
   palette?: FigurePalette | null;
+  /**
+   * Набор форм (новые силуэты). Если задан — фигура рисуется геометрией
+   * набора вместо классического силуэта; classic/neon его не используют.
+   */
+  shapes?: string | null;
   detail?: GlyphDetail;
   /** Фаза многофазной фигуры («Яйцо дракона»): 1 — яйцо, 2 — дракончик. */
   phase?: number;
@@ -339,6 +345,59 @@ function GemCore({ x, y, radius, gradientId, glowFilterId }: { x: number; y: num
 }
 
 /**
+ * Новые силуэты наборов (fantasy/robots/…): тело заливается металлом набора,
+ * детали — тёмной обводкой, акценты светятся. Рисуется вместо классического
+ * силуэта; пьедестал, градиенты и ядро остаются общими.
+ */
+function ShapeSilhouette({
+  geometry,
+  bodyFill,
+  accent,
+}: {
+  geometry: ShapeGeometry;
+  bodyFill: string;
+  accent: string;
+}): ReactNode {
+  return (
+    <g className="glyph-shapes" data-glyph-shapes="true">
+      <path
+        d={geometry.body}
+        fill={bodyFill}
+        stroke={OUTLINE}
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {(geometry.dark ?? []).map((d, i) => (
+        <path key={`dark-${i}`} d={d} fill={OUTLINE} opacity=".78" stroke="none" />
+      ))}
+      {(geometry.detail ?? []).map((d, i) => (
+        <path
+          key={`detail-${i}`}
+          d={d}
+          fill="none"
+          stroke={OUTLINE}
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          opacity=".8"
+        />
+      ))}
+      {(geometry.glow ?? []).map((d, i) => (
+        <path
+          key={`glow-${i}`}
+          d={d}
+          fill={accent}
+          stroke="none"
+          className="glyph-shape-glow"
+          opacity=".92"
+        />
+      ))}
+    </g>
+  );
+}
+
+/**
  * Векторные глифы с неизменными ID фигур. На доске гравировка и заклёпки
  * включаются при размере 40 px и больше; в полном режиме — всегда.
  */
@@ -351,6 +410,7 @@ export default function Glyph({
   small = false,
   skin = 'classic',
   palette = null,
+  shapes = null,
   detail = 'board',
   phase = 1,
   'aria-label': ariaLabel,
@@ -375,6 +435,9 @@ export default function Glyph({
   const bodyFill = `url(#${bodyGradientId})`;
   const logicalSize = size ?? (small ? 24 : 48);
   const showDetails = detail === 'full' || logicalSize >= 40;
+  // Новые наборы: собственные силуэты вместо классических.
+  const shapeSet = shapesFor(shapes ?? skin);
+  const geometry = shapeSet ? shapeSet[piece] : null;
   const core = CORE_POSITIONS[piece];
   const glyphStyle: CSSProperties | undefined = size === undefined
     ? undefined
@@ -395,6 +458,7 @@ export default function Glyph({
       data-size={logicalSize}
       data-phase={phase}
       data-skin={skin}
+      data-shapes={geometry ? (shapes ?? skin) : undefined}
       data-skinned={skinned ? 'true' : 'false'}
       data-has-detail={showDetails ? 'true' : 'false'}
     >
@@ -427,10 +491,16 @@ export default function Glyph({
           glow={colors.glow}
           glowFilterId={baseGlowFilterId}
         />
-        <PieceSilhouette piece={piece} bodyFill={bodyFill} phase={phase} />
-        <RimLight piece={piece} />
-        {showDetails && <Engraving piece={piece} />}
-        {showDetails && <Rivets piece={piece} />}
+        {geometry ? (
+          <ShapeSilhouette geometry={geometry} bodyFill={bodyFill} accent={colors.gemMiddle} />
+        ) : (
+          <>
+            <PieceSilhouette piece={piece} bodyFill={bodyFill} phase={phase} />
+            <RimLight piece={piece} />
+            {showDetails && <Engraving piece={piece} />}
+            {showDetails && <Rivets piece={piece} />}
+          </>
+        )}
         <GemCore
           x={core.x}
           y={core.y}

@@ -110,6 +110,11 @@ export interface CosmeticItem {
   figures?: FigureSet;
   /** Палитра набора фигур (для figure_skin). */
   figurePalette?: FigurePalette;
+  /**
+   * Геометрия набора: какой рендер SVG форм использовать.
+   * `undefined` — прежние силуэты (classic/neon).
+   */
+  shapes?: 'fantasy' | 'robots' | 'undead' | 'royal' | 'ninja' | 'pirates' | 'animals';
   theme?: ColorTheme;
   effect?: CaptureEffect;
   emojis?: readonly string[];

@@ -128,8 +128,8 @@ function Preview({ item }: { item: CosmeticItem }) {
     case 'figure_skin':
       return (
         <span className="figure-preview" aria-hidden="true">
-          <Glyph type="commander" skin={item.figures} palette={item.figurePalette} />
-          <Glyph type="knight" color="black" skin={item.figures} palette={item.figurePalette} />
+          <Glyph type="commander" skin={item.figures} shapes={item.shapes} palette={item.figurePalette} />
+          <Glyph type="knight" color="black" skin={item.figures} shapes={item.shapes} palette={item.figurePalette} />
         </span>
       );
     case 'color_theme':
