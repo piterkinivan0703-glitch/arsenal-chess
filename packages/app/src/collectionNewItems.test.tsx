@@ -193,6 +193,16 @@ describe("Коллекция: регрессия старых предметов
     expect(card(el, "figures-classic")!.textContent).toContain("Экипировано");
   });
 
+  it("альтернативная экипировка снимает подсветку с дефолтов", () => {
+    const account = { ...createAccount("p_test", 500), owned: ["board-castle", "figures-neon"], equipped: { board_skin: "board-castle", figure_skin: "figures-neon" } };
+    const el = mountCollection(account);
+    expect(card(el, "board-graphite")!.classList.contains("equipped")).toBe(false);
+    expect(card(el, "board-castle")!.classList.contains("equipped")).toBe(true);
+    act(() => tab(el, "Фигуры").click());
+    expect(card(el, "figures-classic")!.classList.contains("equipped")).toBe(false);
+    expect(card(el, "figures-neon")!.classList.contains("equipped")).toBe(true);
+  });
+
   it("старые доски и фигуры на месте со своими ценами", () => {
     const el = mountCollection(createAccount("p_test", 1000));
     expect(card(el, "board-graphite")!.textContent).toContain("Бесплатно");

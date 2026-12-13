@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ArsenalClient } from "./network";
+import { createAccount } from "@arsenal/cosmetics";
 
 /**
  * Клиент раньше не различал причины отказа соединения и навсегда уходил в
@@ -51,6 +52,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("синхронизация косметики", () => {
+  it("темы не блокируют отправку поддерживаемой экипировки", () => {
+    const client = new ArsenalClient("wss://example.test/ws");
+    client.connect();
+    const socket = FakeSocket.instances[0]!;
+    socket.open();
+    const account = createAccount("guest", 0);
+    account.equipped.site_theme = "site-light";
+    account.equipped.color_theme = "theme-ocean";
+    client.syncCosmetics(account);
+    const msg = socket.sent.map((raw) => JSON.parse(raw)).find((value) => value.type === "cosmetics_sync");
+    expect(msg.equipped).toEqual({ board_skin: "board-graphite", figure_skin: "figures-classic" });
+    expect(account.equipped.site_theme).toBe("site-light");
+    expect(account.equipped.color_theme).toBe("theme-ocean");
+    client.close();
+  });
 });
 
 describe("ArsenalClient: диагностика отказа соединения", () => {

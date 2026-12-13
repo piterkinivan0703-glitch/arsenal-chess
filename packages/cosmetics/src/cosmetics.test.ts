@@ -263,7 +263,7 @@ describe('покупка и экипировка', () => {
     expect(second.account.owned).toHaveLength(2);
 
     const cleared = unequipItem(second.account, 'board_skin');
-    expect(equippedOf(cleared, 'board_skin')).toBeUndefined();
+    expect(equippedOf(cleared, 'board_skin')?.id).toBe('board-graphite');
   });
 
   it('бесплатные темы не покупаются и не списывают золото', () => {
@@ -386,12 +386,29 @@ describe('gameCosmetics: применение в партии', () => {
     };
     const account = normalizeAccount(raw);
     expect(account).not.toBeNull();
-    expect(account?.equipped).toEqual({});
-    expect(gameCosmetics(account).board).toBeNull();
+    expect(account?.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic' });
+    expect(gameCosmetics(account).boardId).toBe('board-graphite');
   });
 });
 
 describe('нормализация и слияние аккаунтов', () => {
+  it('пустые и невалидные слоты получают дефолты, валидные остаются', () => {
+    const defaults = { board_skin: 'board-graphite', figure_skin: 'figures-classic' };
+    expect(normalizeAccount({ playerId: 'new', owned: [], equipped: {} })?.equipped).toEqual(defaults);
+    expect(normalizeAccount({ playerId: 'new', owned: [], equipped: { board_skin: 'board-castle', figure_skin: 'figures-neon' } })?.equipped).toEqual(defaults);
+    const selected = normalizeAccount({ playerId: 'new', owned: ['board-castle', 'figures-neon'], equipped: { board_skin: 'board-castle', figure_skin: 'figures-neon', site_theme: 'site-light' } })!;
+    expect(selected.equipped).toEqual({ board_skin: 'board-castle', figure_skin: 'figures-neon', site_theme: 'site-light' });
+    expect(selected.owned).not.toContain('site-light');
+  });
+
+  it('слияние не затирает серверную покупку дефолтом нового устройства', () => {
+    const server = { ...createAccount('p_test'), owned: ['board-castle'], equipped: { board_skin: 'board-castle' } };
+    const guest = createAccount('p_test');
+    expect(mergeAccounts(server, guest).equipped.board_skin).toBe('board-castle');
+    // Когда клиент уже знает о покупке, выбор дефолта может быть намеренным.
+    expect(mergeAccounts(server, { ...guest, owned: ['board-castle'] }).equipped.board_skin).toBe('board-graphite');
+  });
+
   it('нормализация отбрасывает мусор, дубли и неизвестные id', () => {
     const account = normalizeAccount({
       playerId: 'p_test',
@@ -408,7 +425,7 @@ describe('нормализация и слияние аккаунтов', () => 
       playerId: 'p_test',
       gold: 501,
       owned: ['board-graphite'],
-      equipped: { board_skin: 'board-graphite' },
+      equipped: { board_skin: 'board-graphite', figure_skin: 'figures-classic' },
       lastDailyBonus: '2026-12-05',
     });
     expect(normalizeAccount(null)).toBeNull();
@@ -434,6 +451,7 @@ describe('нормализация и слияние аккаунтов', () => 
     expect(merged.equipped).toEqual({
       board_skin: 'board-graphite',
       capture_effect: 'effect-particles',
+      figure_skin: 'figures-classic',
     });
     expect(merged.lastDailyBonus).toBe('2026-12-05');
   });

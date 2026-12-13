@@ -20,7 +20,7 @@ export class CosmeticsService {
 
   sync(playerId: string, input: unknown): CosmeticAccount {
     const base = this.account(playerId);
-    const local = normalizeAccount(input, playerId);
+    const local = normalizeAccount(input, playerId, { defaults: false });
     if (!local) return base;
     const merged = mergeAccounts(base, local);
     this.accounts.set(playerId, merged);

@@ -10,7 +10,7 @@ import {
   type Glicko2PlayerData,
   type League,
 } from "@arsenal/rating";
-import { createAccount, mergeAccounts, normalizeAccount } from "@arsenal/cosmetics";
+import { createAccount, DEFAULT_EQUIPPED, isFreeItem, mergeAccounts, normalizeAccount } from "@arsenal/cosmetics";
 import type { CosmeticAccount, CosmeticType, Equipped } from "@arsenal/cosmetics";
 import { COSMETIC_ITEMS_BY_ID } from "@arsenal/cosmetics";
 import type { LeaderboardEntryView, ProfileMsg } from "./protocol";
@@ -813,7 +813,10 @@ export class D1Store {
       };
     }
 
-    const local = normalizeAccount(input, playerId);
+    base = normalizeAccount(base, playerId)!;
+    // Сначала сохраняем отсутствие входного слота, чтобы дефолт не затёр
+    // валидный серверный выбор при объединении.
+    const local = normalizeAccount(input, playerId, { defaults: false });
     if (!local) return base;
     const merged = mergeAccounts(base, local);
 
@@ -834,8 +837,23 @@ export class D1Store {
       this.db.prepare("DELETE FROM UserCosmetic WHERE userId = ?").bind(merged.playerId),
     ];
 
-    for (const itemId of merged.owned) {
-      if (!COSMETIC_ITEMS_BY_ID.has(itemId)) continue;
+    // Дефолты вычисляются при загрузке, без записей D1. Другие бесплатные
+    // выбранные предметы сохраняем как экипировку, иначе их нельзя восстановить.
+    const storedIds = new Set(merged.owned);
+    for (const [type, id] of Object.entries(merged.equipped)) {
+      const item = id ? COSMETIC_ITEMS_BY_ID.get(id) : undefined;
+      if (item && isFreeItem(item) && DEFAULT_EQUIPPED[type as CosmeticType] !== id) {
+        storedIds.add(item.id);
+      }
+    }
+    for (const itemId of storedIds) {
+      const item = COSMETIC_ITEMS_BY_ID.get(itemId);
+      if (!item) continue;
+      // В исходной схеме itemId — внешний ключ на CosmeticItem; новые
+      // предметы из пакета каталога могли не попасть в первоначальные сиды.
+      stmts.push(this.db.prepare(
+        `INSERT OR IGNORE INTO CosmeticItem (id, type, name, price, rarity) VALUES (?, ?, ?, ?, ?)`,
+      ).bind(item.id, item.type, item.name, item.price, item.rarity));
       stmts.push(
         this.db
           .prepare(

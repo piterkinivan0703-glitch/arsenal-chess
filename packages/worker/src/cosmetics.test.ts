@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { CosmeticsService } from "./cosmeticsService";
+import { D1Store } from "./d1";
 import { parseClientMessage } from "./protocol";
 import { connect } from "./testHelpers";
 
@@ -109,6 +110,39 @@ describe("протокол косметики", () => {
 });
 
 describe("интеграция: синхронизация и удаление аккаунта (D1)", () => {
+  it("дефолты вычисляются без записей в D1, платный выбор и free-тема переживают sync", async () => {
+    const playerId = "p_defaults_sync";
+    const store = new D1Store(env.DB);
+    const sync = (owned: string[], equipped: Record<string, string>) =>
+      store.syncCosmetics(playerId, { playerId, gold: 200, owned, equipped });
+    const first = await sync([], { board_skin: "board-graphite", figure_skin: "figures-classic", site_theme: "site-light" });
+    expect(first.owned).toEqual([]);
+    expect(first.equipped).toMatchObject({ board_skin: "board-graphite", figure_skin: "figures-classic", site_theme: "site-light" });
+    const rows = await env.DB.prepare("SELECT itemId FROM UserCosmetic WHERE userId = ?").bind(playerId).all<{ itemId: string }>();
+    expect(rows.results.map(row => row.itemId)).toEqual(["site-light"]);
+    const loaded = await sync([], {});
+    expect(loaded.equipped).toMatchObject({ board_skin: "board-graphite", figure_skin: "figures-classic", site_theme: "site-light" });
+    const paid = await sync(["board-castle"], { board_skin: "board-castle" });
+    expect(paid.equipped.board_skin).toBe("board-castle");
+    const reloaded = await sync([], {});
+    expect(reloaded.equipped.board_skin).toBe("board-castle");
+    expect(reloaded.owned).toContain("board-castle");
+    const newDevice = await sync([], { board_skin: "board-graphite", figure_skin: "figures-classic" });
+    expect(newDevice.equipped.board_skin).toBe("board-castle");
+    const explicitReset = await sync(["board-castle"], { board_skin: "board-graphite" });
+    expect(explicitReset.equipped.board_skin).toBe("board-graphite");
+  });
+
+  it("cosmetics_sync принимает бесплатные дефолты без owned", async () => {
+    const client = await connect();
+    await client.next("season_state", 20000);
+    client.send({ type: "cosmetics_sync", playerId: "p_wire_free", gold: 0, owned: [], equipped: { board_skin: "board-graphite", figure_skin: "figures-classic" } });
+    const response = await client.next("cosmetics", 20000);
+    expect(response.owned).toEqual([]);
+    expect(response.equipped).toMatchObject({ board_skin: "board-graphite", figure_skin: "figures-classic" });
+    client.close();
+  }, 30000);
+
   it("синхронизирует коллекцию и удаляет User со всеми данными в D1", async () => {
     const client = await connect();
     await client.next("season_state");

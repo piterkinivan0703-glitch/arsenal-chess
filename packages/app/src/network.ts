@@ -7,7 +7,7 @@ import type {
   GameState,
 } from "@arsenal/rules-engine";
 import type { BotLevel } from "@arsenal/bot";
-import type { CosmeticAccount, CosmeticType, Equipped } from "@arsenal/cosmetics";
+import type { CosmeticAccount, Equipped } from "@arsenal/cosmetics";
 import { trackEvent } from "./analytics";
 
 /**
@@ -690,12 +690,16 @@ export class ArsenalClient {
 
   /** Слить локальный earn-only прогресс с серверной копией. */
   syncCosmetics(account: CosmeticAccount): void {
+    // Текущий протокол пока не принимает типы тем. Не отправляем их,
+    // чтобы выбранная тема не блокировала синхронизацию остальных слотов.
+    // Локальная экипировка тем при этом не меняется.
+    const { board_skin, figure_skin, capture_effect, emoji_pack } = account.equipped;
     this.rawSend({
       type: "cosmetics_sync",
       playerId: account.playerId,
       gold: account.gold,
       owned: account.owned,
-      equipped: account.equipped as Partial<Record<CosmeticType, string>>,
+      equipped: Object.fromEntries(Object.entries({ board_skin, figure_skin, capture_effect, emoji_pack }).filter(([, id]) => id !== undefined)),
       lastDailyBonus: account.lastDailyBonus,
     });
   }
