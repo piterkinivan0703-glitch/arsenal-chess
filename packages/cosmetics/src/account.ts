@@ -21,6 +21,7 @@ import type {
   FigureSet,
   GameOutcome,
   GameRewardResult,
+  SiteTheme,
 } from './types';
 import { COSMETIC_TYPES } from './types';
 
@@ -287,12 +288,34 @@ export function gameCosmetics(account: CosmeticAccount | null): GameCosmetics {
   };
 }
 
+/**
+ * Экипированная глобальная тема сайта (или null — оформление по умолчанию).
+ * Бесплатные темы доступны без покупки.
+ */
+export function equippedSiteTheme(account: CosmeticAccount | null): CosmeticItem | null {
+  if (!account) return null;
+  return equippedOf(account, 'site_theme') ?? null;
+}
+
+/** CSS-переменные глобальной темы: применяются на <html data-theme>. */
+export function siteThemeVars(theme: SiteTheme): Record<string, string> {
+  return {
+    '--bg-primary': theme.bgPrimary,
+    '--bg-secondary': theme.bgSecondary,
+    '--text-primary': theme.textPrimary,
+    '--text-secondary': theme.textSecondary,
+    '--accent': theme.accent,
+    '--border': theme.border,
+  };
+}
+
 /** Сколько предметов каждого типа продаётся (для вкладок «Коллекции»). */
 export function catalogCounts(): Record<CosmeticType, number> {
   const counts: Record<CosmeticType, number> = {
     board_skin: 0,
     figure_skin: 0,
     color_theme: 0,
+    site_theme: 0,
     capture_effect: 0,
     emoji_pack: 0,
   };

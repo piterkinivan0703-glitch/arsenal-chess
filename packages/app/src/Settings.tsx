@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { itemsOfType, isFreeItem } from '@arsenal/cosmetics';
+import type { CosmeticAccount, CosmeticItem } from '@arsenal/cosmetics';
 import { useI18n } from './i18n';
 
 /**
@@ -10,6 +12,10 @@ type Props = {
   mute: boolean;
   title: string;
   gold: number;
+  /** Аккаунт косметики: какие глобальные темы куплены/экипированы. */
+  account?: CosmeticAccount;
+  /** Выбор глобальной темы сайта (null — оформление по умолчанию). */
+  onPickTheme?: (item: CosmeticItem | null) => void;
   toggleMute: () => void;
   onBack: () => void;
   onReplayTutorial: () => void;
@@ -26,6 +32,8 @@ export default function Settings({
   mute,
   title,
   gold,
+  account,
+  onPickTheme,
   toggleMute,
   onBack,
   onReplayTutorial,
@@ -112,6 +120,70 @@ export default function Settings({
           </div>
           <b className="settings-gold">◉ {gold}</b>
         </div>
+
+        {onPickTheme && (
+          <section className="settings-themes" aria-label={t("settings.theme")}>
+            <div className="settings-themes-head">
+              <strong>{t("settings.theme")}</strong>
+              <small>{t("settings.themeDesc")}</small>
+            </div>
+            <div className="theme-grid" role="listbox" aria-label={t("settings.theme")}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={!account?.equipped.site_theme}
+                data-theme-option="default"
+                className={`theme-option${!account?.equipped.site_theme ? ' active' : ''}`}
+                onClick={() => onPickTheme(null)}
+              >
+                <span className="theme-thumb theme-thumb-default" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <strong>{t("settings.themeDefault")}</strong>
+                <small>{t("collection.free")}</small>
+              </button>
+              {itemsOfType('site_theme').map((item) => {
+                const free = isFreeItem(item);
+                const owned = free || (account?.owned.includes(item.id) ?? false);
+                const active = account?.equipped.site_theme === item.id;
+                const name = lang === 'en' ? item.nameEn : item.name;
+                const theme = item.siteTheme!;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    data-theme-option={item.id}
+                    data-theme-owned={owned ? 'true' : 'false'}
+                    className={`theme-option${active ? ' active' : ''}${owned ? '' : ' locked'}`}
+                    disabled={!owned}
+                    title={owned ? name : t('settings.themeLocked', { name })}
+                    onClick={() => onPickTheme(item)}
+                  >
+                    <span
+                      className="theme-thumb"
+                      aria-hidden="true"
+                      style={{
+                        background: theme.bgPrimary,
+                        borderColor: theme.border,
+                        color: theme.textPrimary,
+                      }}
+                    >
+                      <i style={{ background: theme.textPrimary }} />
+                      <i style={{ background: theme.accent }} />
+                      <i style={{ background: theme.bgSecondary }} />
+                    </span>
+                    <strong>{name}</strong>
+                    <small>{free ? t('collection.free') : `◉ ${item.price}`}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <div className="settings-row settings-row-links">
           <div>

@@ -19,6 +19,7 @@ import Collection from './Collection';
 import Legal from './Legal';
 import type { LegalKind } from './Legal';
 import { clearCosmeticAccount, loadCosmeticAccount, saveCosmeticAccount } from './cosmeticsStore';
+import { applySiteTheme, resolveStartupTheme, setSiteTheme } from './themeStore';
 import { t, useI18n } from './i18n';
 import { trackEvent } from './analytics';
 import Tutorial from './Tutorial';
@@ -640,12 +641,34 @@ export default function App() {
   const [cosmetics, setCosmetics] = useState<CosmeticAccount>(() => loadCosmeticAccount(playerId));
   const cosmeticsRef = useRef(cosmetics);
   cosmeticsRef.current = cosmetics;
+  /**
+   * Глобальная тема сайта синхронизирована с аккаунтом: экипированная
+   * `site_theme` применяется к <html> и запоминается в localStorage
+   * (мгновенный старт до загрузки аккаунта).
+   */
   const applyCosmetics = (next: CosmeticAccount): void => {
     cosmeticsRef.current = next;
     saveCosmeticAccount(next);
     setCosmetics(next);
+    setSiteTheme(next.equipped.site_theme ?? null);
     if (client.getStatus() === 'open') client.syncCosmetics(next);
   };
+
+  // Старт: тема из localStorage (после аккаунта — с проверкой владения).
+  useEffect(() => {
+    const startup = resolveStartupTheme(cosmeticsRef.current.owned);
+    if (startup) {
+      applySiteTheme(startup);
+      return;
+    }
+    // Тема не сохранена, но в аккаунте есть экипированная — берём её.
+    const equipped = cosmeticsRef.current.equipped.site_theme ?? null;
+    if (equipped) {
+      setSiteTheme(equipped);
+      return;
+    }
+    applySiteTheme(null);
+  }, []);
 
   /**
    * Глобальный слушатель возврата в партию.
@@ -1435,6 +1458,26 @@ export default function App() {
           mute={s.mute}
           title={s.title || DEFAULT_TITLE}
           gold={cosmetics.gold}
+          account={cosmetics}
+          onPickTheme={(item) => {
+            /*
+             * Глобальная тема: бесплатные доступны сразу, платные — только
+             * после покупки в «Коллекции» (кнопка заблокирована). Выбор
+             * экипируется в аккаунт и применяется к <html> через themeStore.
+             */
+            const next = item
+              ? equipItem(cosmeticsRef.current, item.id)
+              : { ok: true as const, account: unequipItem(cosmeticsRef.current, 'site_theme') };
+            if (next.ok) {
+              applyCosmetics(next.account);
+              dispatch({
+                type: 'toast',
+                value: t('toasts.themePicked', { name: item ? (lang === 'en' ? item.nameEn : item.name) : t('settings.themeDefault') }),
+              });
+            } else {
+              dispatch({ type: 'toast', value: next.message });
+            }
+          }}
           toggleMute={() => dispatch({ type: 'mute' })}
           onBack={() => dispatch({ type: 'screen', value: 'menu' })}
           onReplayTutorial={() => dispatch({ type: 'screen', value: 'tutorial' })}

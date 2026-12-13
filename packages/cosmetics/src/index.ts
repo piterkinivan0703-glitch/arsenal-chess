@@ -15,6 +15,7 @@ export type {
   FigureShades,
   GameOutcome,
   GameRewardResult,
+  SiteTheme,
 } from './types';
 export { COSMETIC_TYPES } from './types';
 
@@ -43,11 +44,13 @@ export {
   createAccount,
   equipItem,
   equippedOf,
+  equippedSiteTheme,
   gameCosmetics,
   goldForOutcome,
   mergeAccounts,
   normalizeAccount,
   owns,
+  siteThemeVars,
   unequipItem,
   utcDay,
 } from './account';

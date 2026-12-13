@@ -1688,3 +1688,65 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
   font-size: 10.5px;
   color: #8f968b;
 }
+
+/* ── Глобальные темы сайта (Коллекция → Темы) ──────────────────────────────
+   Перекрашивают весь интерфейс через `data-theme` на <html>. Переменные
+   имеют дефолты (:root) и перекрываются темой аккаунта. Доска не входит:
+   её цвет задают доски-скины и цветовые темы партии. */
+:root{--bg-primary:#101213;--bg-secondary:#1c1f1d;--text-primary:#f1f1eb;--text-secondary:#949a90;--accent:#d5ab70;--border:#303231;--accent-contrast:#1c1c18}
+[data-theme="site-dark"]{--bg-primary:#1a1a1a;--bg-secondary:#2a2a2a;--text-primary:#e0e0e0;--text-secondary:#a0a0a0;--accent:#ffd700;--border:#404040;}
+[data-theme="site-light"]{--bg-primary:#f5f5dc;--bg-secondary:#ffffff;--text-primary:#333333;--text-secondary:#6b6b6b;--accent:#2f6fd0;--border:#d8d4bd;--accent-contrast:#ffffff}
+[data-theme="site-mono"]{--bg-primary:#111111;--bg-secondary:#222222;--text-primary:#f0f0f0;--text-secondary:#9a9a9a;--accent:#ffffff;--border:#3a3a3a;}
+[data-theme="site-ocean"]{--bg-primary:#0a1929;--bg-secondary:#10263c;--text-primary:#e3f2fd;--text-secondary:#8fb3cc;--accent:#00bcd4;--border:#1e3a52;--accent-contrast:#06202b}
+[data-theme="site-forest"]{--bg-primary:#1b3a1b;--bg-secondary:#224622;--text-primary:#e7f0d8;--text-secondary:#a9c196;--accent:#8b4513;--border:#2f522b;--accent-contrast:#fdf7e9}
+[data-theme="site-cosmos"]{--bg-primary:#1a0a2e;--bg-secondary:#241041;--text-primary:#ece3ff;--text-secondary:#a894c9;--accent:#9c27b0;--border:#3d2260;}
+[data-theme="site-sakura"]{--bg-primary:#fff0f5;--bg-secondary:#ffe4ee;--text-primary:#4a2a35;--text-secondary:#8a6472;--accent:#d4487f;--border:#f2c9d8;--accent-contrast:#ffffff}
+
+/* База: всё приложение на переменных темы. */
+html{background:var(--bg-primary);color:var(--text-primary)}
+body{background:var(--bg-primary);color:var(--text-primary)}
+#root{background:var(--bg-primary);min-height:100vh;color:var(--text-primary)}
+[data-theme] .header{background:var(--bg-secondary);border-color:var(--border);color:var(--text-primary)}
+[data-theme] .brand small,[data-theme] .header-right,[data-theme] .eyebrow.muted,[data-theme] small,[data-theme] .meter-note,[data-theme] .board-hint,[data-theme] .file-labels,[data-theme] .rank-labels{color:var(--text-secondary)}
+[data-theme] .eyebrow,[data-theme] h1 em,[data-theme] .slash,[data-theme] .brand>span,[data-theme] .meter-title strong,[data-theme] .turn-meta b,[data-theme] .weight-badge{color:var(--accent)}
+[data-theme] h1,[data-theme] h2,[data-theme] h3,[data-theme] .brand,[data-theme] .intro p,[data-theme] .bottom-bar,[data-theme] .text-button{color:var(--text-primary)}
+[data-theme] .text-button{color:var(--text-secondary)}
+[data-theme] .card,.army-card,[data-theme] .turn-card,[data-theme] .selected-panel,[data-theme] .pending-panel,[data-theme] .modal,[data-theme] .cosmetic-card,[data-theme] .unit-card,[data-theme] .chart-card,[data-theme] .army-presets-grid>*{background:var(--bg-secondary);border-color:var(--border);color:var(--text-primary)}
+[data-theme] .side-switch,[data-theme] .limit-switch,[data-theme] .filters select,[data-theme] .preset-row button,[data-theme] .board-actions button{background:var(--bg-secondary);border-color:var(--border);color:var(--text-primary)}
+[data-theme] .primary{background:var(--accent);color:var(--accent-contrast,#1c1c18)}
+[data-theme] .primary:hover{filter:brightness(1.08)}
+[data-theme] .meter{background:var(--border)}
+[data-theme] .meter i{background:var(--accent)}
+[data-theme] .bottom-bar,[data-theme] .validation,[data-theme] .preset-row,[data-theme] .turn-meta,[data-theme] .end-stat,[data-theme] .wallet-bar,[data-theme] .collection-tabs{border-color:var(--border)}
+[data-theme] .overlay{background:color-mix(in srgb,var(--bg-primary) 88%,transparent)}
+[data-theme] .modal{border-color:var(--border)}
+[data-theme] .intro-mark{color:var(--accent);opacity:.35}
+/* Светлые темы: инверсия акцентов на тёмных плашках не нужна, но яркость
+   текста на вторичном фоне сохраняем читаемой. */
+[data-theme="site-light"] .unit-card,[data-theme="site-light"] .cosmetic-card,[data-theme="site-light"] .modal{box-shadow:0 6px 20px #0001}
+[data-theme="site-sakura"] .unit-card,[data-theme="site-sakura"] .cosmetic-card,[data-theme="site-sakura"] .modal{box-shadow:0 6px 20px #d4487f14}
+
+/* ── Выбор глобальной темы: миниатюры в «Настройках» и «Коллекции» ───────── */
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin-top:14px}
+.theme-option{display:flex;flex-direction:column;gap:7px;align-items:flex-start;text-align:left;background:var(--bg-secondary,#1b1e1c);border:1px solid var(--border,#343831);color:var(--text-primary,#ebece4);padding:10px;border-radius:4px}
+.theme-option.active{border-color:var(--accent,#c7a26b);box-shadow:0 0 0 1px var(--accent,#c7a26b)55}
+.theme-option.locked{opacity:.55}
+.theme-option strong{font-size:12px}
+.theme-option small{font-size:10px;color:var(--text-secondary,#949a90)}
+.theme-thumb{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;width:100%;height:56px;padding:7px;border:1px solid #3a3a3a;border-radius:3px;background:#1a1a1a}
+.theme-thumb i{display:block;height:5px;border-radius:1px;width:70%}
+.theme-thumb i:nth-child(2){width:40%}
+.theme-thumb i:nth-child(3){width:100%;height:10px;opacity:.9}
+.theme-thumb-default{background:linear-gradient(160deg,#24221c,#101213);border-color:#3a3d39}
+.theme-thumb-default i{background:#d5ab70}
+.theme-thumb-default i:nth-child(2){background:#f1f1eb}
+.theme-thumb-default i:nth-child(3){background:#1c1f1d}
+.settings-themes{border-top:1px solid var(--border,#33383a);padding:22px 0}
+.settings-themes-head strong{display:block;font-size:13px}
+.settings-themes-head small{color:var(--text-secondary,#949a90);font-size:11px}
+.site-theme-preview{position:relative;display:flex;flex-direction:column;gap:5px;justify-content:flex-end;width:92px;height:74px;padding:8px;border:1px solid #3a3a3a;border-radius:4px;overflow:hidden}
+.site-theme-preview i{display:block;border-radius:1px}
+.site-theme-bar{position:absolute;left:0;right:0;top:0;height:16px;border-bottom:1px solid}
+.site-theme-text{height:5px;width:76%;background:#fff}
+.site-theme-text.short{width:48%}
+.site-theme-button{height:11px;width:56%;margin-top:2px}
