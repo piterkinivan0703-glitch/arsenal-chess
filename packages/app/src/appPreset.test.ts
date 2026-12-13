@@ -52,17 +52,16 @@ describe("App: пресеты армий в редьюсере", () => {
     expect(state.armies[state.side]).toEqual([]);
   });
 
-  it("hotseatStart подставляет выбранную колоду обеим сторонам", () => {
+  it("hotseatStart открывает пустые независимые армии и Янтарь", () => {
     savePresets([getStandardArmy()]);
-    const opened = appReducer(initialAppState, { type: "selectPreset", id: STANDARD_PRESET_ID });
+    const opened = appReducer({...initialAppState, side: 'black'}, { type: "selectPreset", id: STANDARD_PRESET_ID });
     const state = appReducer(opened, { type: "hotseatStart" });
     expect(state.screen).toBe("builder");
     expect(state.mode).toBe("hotseat");
-    expect(state.builderPresetId).toBe(STANDARD_PRESET_ID);
-    expect(state.armies.white.length).toBeGreaterThanOrEqual(8);
-    expect(state.armies.black.length).toBeGreaterThanOrEqual(8);
-    // Чёрные зеркалены по вертикали.
-    expect(state.armies.black.every((unit) => Number(unit.square[1]) >= 5)).toBe(true);
+    expect(state.builderSource).toBe("hotseat");
+    expect(state.builderPresetId).toBeNull();
+    expect(state.side).toBe('white');
+    expect(state.armies).toEqual({white: [], black: []});
   });
 
   it("botStart с выбранным пресетом берёт армию игрока из колоды", () => {

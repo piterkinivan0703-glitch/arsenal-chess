@@ -88,26 +88,22 @@ describe("Menu: «Мои армии»", () => {
     expect(text(el.querySelector('[data-testid="menu-army-presets"]')!)).toContain(`2 из ${MAX_PRESETS}`);
   });
 
-  it("хотсит с единственным пресетом стартует сразу (без модалки) и выбирает стандарт", () => {
+  it("хотсит с единственным пресетом стартует без модалки", () => {
     const onHotseat = vi.fn();
     const el = mountMenu({ onHotseat });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
     expect(onHotseat).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem("selectedPresetId")).toBe(STANDARD_PRESET_ID);
+    expect(window.localStorage.getItem("selectedPresetId")).toBeNull();
     expect(el.querySelector('[data-testid="preset-picker-card"]')).toBeNull();
   });
 
-  it("при нескольких пресетах показывает быстрый выбор перед игрой", () => {
+  it("при нескольких пресетах хотсит открывается сразу без выбора колоды", () => {
     savePresets([getStandardArmy(), createPreset("Вторая", [{ id: "commander", position: "e1" }])]);
     const onHotseat = vi.fn();
     const el = mountMenu({ onHotseat });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
-    expect(onHotseat).not.toHaveBeenCalled();
-    expect(el.querySelectorAll('[data-testid="preset-picker-card"]').length).toBe(2);
-    // «Играть с последней» → запускает режим с последним выбранным пресетом.
-    const play = [...el.querySelectorAll<HTMLButtonElement>(".preset-picker-actions .primary")][0]!;
-    act(() => play.click());
     expect(onHotseat).toHaveBeenCalledTimes(1);
+    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
   });
 
   it("«Игра с ботом» сразу открывает выбор режима — без выбора колоды", () => {
@@ -118,22 +114,6 @@ describe("Menu: «Мои армии»", () => {
     // Первый шаг — режим (24/36/50). Быстрого выбора колоды здесь быть не должно.
     expect(el.querySelector('[data-testid="bot-mode-modal"]')).not.toBeNull();
     expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
-  });
-
-  it("хотсит с несколькими колодами по-прежнему спрашивает колоду", () => {
-    const custom = createPreset("Моя", [{ id: "commander", position: "e1" }]);
-    savePresets([getStandardArmy(), custom]);
-    const onHotseat = vi.fn();
-    const el = mountMenu({ onHotseat });
-    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
-    expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(2);
-    act(() =>
-      el
-        .querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${custom.id}"]`)!
-        .click(),
-    );
-    expect(onHotseat).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
   });
 
   /*
@@ -183,35 +163,14 @@ describe("Menu: «Мои армии»", () => {
     expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
   });
 
-  it("selectedPresetId из пропсов имеет приоритет над сохранённым", () => {
-    setSelectedPresetId(STANDARD_PRESET_ID);
-    const custom = createPreset("Проп", [{ id: "commander", position: "e1" }]);
-    savePresets([getStandardArmy(), custom]);
-    const onHotseat = vi.fn();
-    const el = mountMenu({ onHotseat, selectedPresetId: custom.id });
-    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
-    const play = [...el.querySelectorAll<HTMLButtonElement>(".preset-picker-actions .primary")][0]!;
-    act(() => play.click());
-    expect(onHotseat).toHaveBeenCalled();
-    expect(window.localStorage.getItem("selectedPresetId")).toBe(custom.id);
-  });
-
-  it("onSelectPreset вызывается при выборе колоды (hotseat)", () => {
-    /*
-     * Быстрый выбор колоды остался только у офлайн-режимов. Онлайн-вход
-     * модалку не показывает (армия выбирается в фазе армии лобби), поэтому
-     * сценарий проверяем на хотсите.
-     */
+  it("хотсит не меняет выбранный пресет и не вызывает onSelectPreset", () => {
     const custom = createPreset("ПП", [{ id: "commander", position: "e1" }]);
     savePresets([getStandardArmy(), custom]);
+    setSelectedPresetId(STANDARD_PRESET_ID);
     const onSelectPreset = vi.fn();
-    const el = mountMenu({ onSelectPreset });
+    const el = mountMenu({ onSelectPreset, selectedPresetId: custom.id });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
-    act(() =>
-      el
-        .querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${custom.id}"]`)!
-        .click(),
-    );
-    expect(onSelectPreset).toHaveBeenCalledWith(custom.id);
+    expect(onSelectPreset).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("selectedPresetId")).toBe(STANDARD_PRESET_ID);
   });
 });

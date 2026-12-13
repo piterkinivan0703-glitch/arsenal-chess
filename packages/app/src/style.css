@@ -1769,3 +1769,11 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 .site-theme-text{height:5px;width:76%;background:#fff}
 .site-theme-text.short{width:48%}
 .site-theme-button{height:11px;width:56%;margin-top:2px}
+
+/* Локальный выбор колоды хотсита: не позволяем содержимому растягивать модалку за экран. */
+@media (max-width: 480px) {
+  .hotseat-preset-picker .preset-picker-modal { min-width: 0; padding: 24px 16px; }
+  .hotseat-preset-picker .preset-picker-list { min-width: 0; }
+  .hotseat-preset-picker .preset-picker-card { min-width: 0; }
+  .hotseat-preset-picker .preset-picker-head { flex-wrap: wrap; }
+}

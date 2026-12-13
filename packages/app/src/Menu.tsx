@@ -41,7 +41,6 @@ import CodexDialog from "./CodexDialog";
 import CodexIcon from "./CodexIcon";
 import { useI18n } from "./i18n";
 import { WEIGHT_LIMITS, type WeightLimit } from "./armyPresetsStore";
-import { PresetPicker } from "./ArmyPresets";
 import {
   MAX_PRESETS,
   type ArmyPreset,
@@ -219,35 +218,14 @@ export default function Menu({
   const [chosenMode, setChosenMode] = useState<BotMode | null>(null);
   const [codexOpen, setCodexOpen] = useState(false);
   // Колоды: список и текущий выбор (localStorage, ключ selectedPresetId).
-  const [presets, setPresets] = useState<ArmyPreset[]>(() => loadPresets());
+  const [presets] = useState<ArmyPreset[]>(() => loadPresets());
   const [selectedPresetId, setLocalSelected] = useState<string | null>(
     () => selectedPresetIdProp ?? getSelectedPresetId(),
   );
-  // Быстрый выбор перед игрой: { presetId, run } — что запустить после выбора.
-  const [quickPick, setQuickPick] = useState<{ presetId: string; run: () => void } | null>(null);
-
   const choosePreset = (id: string): void => {
     setSelectedPresetId(id);
     setLocalSelected(id);
     onSelectPreset?.(id);
-  };
-
-  /**
-   * Старт локального режима: нет выбора → автоматически стандартная армия.
-   * Если армий несколько — быстрый выбор («Играть с последней» / «Сменить»).
-   *
-   * Только для офлайн-режимов (hotseat). В онлайн-режимах армия выбирается
-   * в фазе армии лобби по лимиту комнаты, поэтому модалка там не нужна —
-   * см. `enterMode`.
-   */
-  const startWithPreset = (presetId: string | null, run: () => void): void => {
-    const current = presetId ?? ensureSelectedPreset().id;
-    choosePreset(current);
-    if (presets.length > 1) {
-      setQuickPick({ presetId: current, run });
-      return;
-    }
-    run();
   };
 
   /**
@@ -346,7 +324,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={() => startWithPreset(selectedPresetId, onHotseat)}>
+        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={onHotseat}>
           <span className="menu-icon" aria-hidden="true">
             ⇄
           </span>
@@ -544,33 +522,6 @@ export default function Menu({
             </button>
           </div>
         </div>
-      )}
-      {quickPick && (
-        <PresetPicker
-          presets={presets}
-          selectedPresetId={quickPick.presetId}
-          onPick={(preset) => {
-            choosePreset(preset.id);
-            setQuickPick(null);
-            quickPick.run();
-          }}
-          onClose={() => setQuickPick(null)}
-          title={t("army_presets.quickTitle")}
-          playWithLastLabel={t("army_presets.playWithLast")}
-          onPlayWithLast={() => {
-            choosePreset(quickPick.presetId);
-            setQuickPick(null);
-            quickPick.run();
-          }}
-          onOpenFullList={
-            onArmyPresets
-              ? () => {
-                  setQuickPick(null);
-                  onArmyPresets();
-                }
-              : undefined
-          }
-        />
       )}
       <MainMenuCodexDialog open={codexOpen} onClose={() => setCodexOpen(false)} />
     </main>
