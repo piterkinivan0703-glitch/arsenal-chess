@@ -5,6 +5,9 @@ import { createTestState } from '@arsenal/rules-engine';
 import type { GameState } from '@arsenal/rules-engine';
 import {
   DEFAULT_GAME_COSMETICS,
+  createAccount,
+  equipItem,
+  gameCosmetics,
   getCosmeticItem,
   type GameCosmetics,
 } from '@arsenal/cosmetics';
@@ -133,5 +136,21 @@ describe('Task 34: новая косметика на доске партии', 
     expect(html).toContain('skin-neon');
     // У старого набора палитры нет — глиф не помечен как skinned.
     expect(html).toContain('data-skinned="false"');
+  });
+
+  it('регрессия: color_theme убрана из витрины, но экипированная тема доски работает', () => {
+    // Экипировка «как раньше»: тема доски бесплатная, покупать не нужно.
+    const account = createAccount('p_test', 0);
+    const equipped = equipItem(account, 'theme-forest');
+    expect(equipped.ok).toBe(true);
+    if (!equipped.ok) return;
+
+    // Аккаунт → GameCosmetics → доска Game: тема доски применяется.
+    const view = gameCosmetics(equipped.account);
+    expect(view.themeId).toBe('theme-forest');
+    const html = renderGame(view);
+    const style = boardStyle(html);
+    expect(style).toContain(equipped.item.theme!.light);
+    expect(style).toContain(equipped.item.theme!.dark);
   });
 });

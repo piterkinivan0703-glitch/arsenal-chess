@@ -37,11 +37,16 @@ type Tab = {
   icon: string;
 };
 
+/**
+ * Витрина магазина. `color_theme` (темы доски) намеренно НЕ вкладка:
+ * это внутренняя категория, которая применяется к доске, если экипирована
+ * (в «Настройках» или старым сохранением) — логика в Game/account не тронута.
+ * Чтобы не было двух «Тем», в магазине остаётся одна вкладка `site_theme`.
+ */
 const TABS: Tab[] = [
   { type: 'board_skin', labelKey: 'collection.boards', icon: '▦' },
   { type: 'figure_skin', labelKey: 'collection.figures', icon: '✦' },
-  { type: 'color_theme', labelKey: 'collection.themes', icon: '🎨' },
-  { type: 'site_theme', labelKey: 'collection.siteThemes', icon: '🖌️' },
+  { type: 'site_theme', labelKey: 'collection.themes', icon: '🖌️' },
   { type: 'capture_effect', labelKey: 'collection.effects', icon: '💥' },
   { type: 'emoji_pack', labelKey: 'collection.emoji', icon: '🙂' },
 ];

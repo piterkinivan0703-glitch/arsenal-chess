@@ -7,7 +7,6 @@ import Collection from "./Collection";
 import {
   COSMETIC_ITEMS,
   createAccount,
-  isFreeItem,
 } from "@arsenal/cosmetics";
 import type { CosmeticAccount, CosmeticItem, CosmeticType } from "@arsenal/cosmetics";
 import { setLanguage } from "./i18n";
@@ -121,44 +120,45 @@ describe("Коллекция: новые наборы фигур", () => {
   });
 });
 
-describe("Коллекция: бесплатные цветовые темы", () => {
-  it("вкладка «Темы» показывает 5 бесплатных тем с бейджем", () => {
+describe("Коллекция: вкладка «Темы» = только глобальные темы сайта", () => {
+  it("«Темы» показывают 7 тем сайта (site_theme), а не темы доски", () => {
     const el = mountCollection(createAccount("p_test", 0));
     const themesTab = tab(el, "Темы");
+    expect(themesTab.textContent).toContain("7");
     act(() => themesTab.click());
-    const themes = COSMETIC_ITEMS.filter((item) => item.type === "color_theme");
-    expect(themes).toHaveLength(5);
-    for (const theme of themes) {
-      const item = card(el, theme.id);
-      expect(item, theme.id).not.toBeNull();
-      expect(item!.textContent).toContain("Бесплатно");
-      expect(item!.querySelector(".theme-preview")).not.toBeNull();
+    const siteThemes = COSMETIC_ITEMS.filter((item) => item.type === "site_theme");
+    expect(siteThemes).toHaveLength(7);
+    for (const theme of siteThemes) {
+      expect(card(el, theme.id), theme.id).not.toBeNull();
     }
   });
 
-  it("бесплатную тему нельзя «купить» кнопкой: сразу «Экипировать», даже с 0 золота", () => {
-    const el = mountCollection(createAccount("p_test", 0));
+  it("темы доски (color_theme) больше НЕ выведены в витрину магазина", () => {
+    const el = mountCollection(createAccount("p_test", 1000));
     act(() => tab(el, "Темы").click());
-    const item = card(el, "theme-crimson")!;
-    // Без золота карточка всё равно даёт «Экипировать», а не «Мало золота».
-    expect(item.textContent).toContain("Экипировать");
-    expect(item.textContent).not.toContain("Мало золота");
-    const buyButtons = [...item.querySelectorAll("button")].filter((button) =>
-      (button.textContent ?? "").includes("Купить"),
-    );
-    expect(buyButtons).toHaveLength(0);
+    // Ни одной карточки темы доски: их витрина убрана, чтобы не было двух «Тем».
+    for (const item of COSMETIC_ITEMS.filter((entry) => entry.type === "color_theme")) {
+      expect(card(el, item.id), item.id).toBeNull();
+    }
+    // Глобальные темы сайта на месте.
+    expect(card(el, "site-dark")).not.toBeNull();
   });
 
-  it("экипировка бесплатной темы доступна сразу (owns без покупки)", () => {
-    const account = createAccount("p_test", 0);
-    expect(isFreeItem(COSMETIC_ITEMS.find((item) => item.id === "theme-mono")!)).toBe(true);
-    // Аккаунт без покупок: вкладка показывает кнопку «Экипировать».
-    const el = mountCollection(account);
-    act(() => tab(el, "Темы").click());
-    const item = card(el, "theme-mono")!;
-    expect(item.textContent).toContain("Экипировать");
-    // В owned темы нет — они бесплатны по каталогу.
-    expect(account.owned).toHaveLength(0);
+  it("название вкладки переведено: никаких сырых i18n-ключей", () => {
+    const el = mountCollection(createAccount("p_test", 0));
+    const labels = [...el.querySelectorAll('[role="tab"]')].map((entry) => entry.textContent ?? "");
+    expect(labels.join(" | ")).not.toContain("collection.");
+    expect(labels.join(" | ")).not.toContain("siteThemes");
+    expect(labels.some((label) => label.includes("Темы"))).toBe(true);
+  });
+
+  it("перевод вкладки работает и на английском", () => {
+    setLanguage("en");
+    const el = mountCollection(createAccount("p_test", 0));
+    const labels = [...el.querySelectorAll('[role="tab"]')].map((entry) => entry.textContent ?? "");
+    expect(labels.join(" | ")).not.toContain("collection.");
+    expect(labels.some((label) => label.includes("Themes"))).toBe(true);
+    setLanguage("ru");
   });
 });
 
@@ -172,17 +172,19 @@ describe("Коллекция: регрессия старых предметов
     expect(card(el, "figures-neon")!.textContent).toContain("200");
   });
 
-  it("тип вкладки color_theme не ломает остальные вкладки", () => {
+  it("в магазине пять вкладок и среди них нет color_theme", () => {
     const types: CosmeticType[] = [
       "board_skin",
       "figure_skin",
-      "color_theme",
       "site_theme",
       "capture_effect",
       "emoji_pack",
     ];
     const el = mountCollection(createAccount("p_test", 1000));
     expect([...el.querySelectorAll('[role="tab"]')]).toHaveLength(types.length);
+    // Вкладки «5» с темами доски нет — есть только «7» с темами сайта.
+    const tabTexts = [...el.querySelectorAll('[role="tab"]')].map((entry) => entry.textContent ?? "");
+    expect(tabTexts.filter((text) => text.includes("Темы"))).toHaveLength(1);
     act(() => tab(el, "Эффекты").click());
     expect(card(el, "effect-wave")).not.toBeNull();
     act(() => tab(el, "Эмодзи").click());
