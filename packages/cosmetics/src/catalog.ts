@@ -128,6 +128,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Драконы и маги: золото, изумруд и огненное свечение.',
     descriptionEn: 'Dragons and mages: gold, emerald and fiery glow.',
     figures: 'fantasy',
+    shapes: 'fantasy',
     figurePalette: {
       amber: {
         bodyStart: '#f7d08a',
@@ -157,6 +158,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Стальные корпуса и плазменное ядро: металл и неон.',
     descriptionEn: 'Steel hulls and a plasma core: metal and neon.',
     figures: 'robots',
+    shapes: 'robots',
     figurePalette: {
       amber: {
         bodyStart: '#e3e8ee',
@@ -186,6 +188,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Зомби и скелеты: болотный металл и ядовитая зелень.',
     descriptionEn: 'Zombies and skeletons: swamp metal and toxic green.',
     figures: 'undead',
+    shapes: 'undead',
     figurePalette: {
       amber: {
         bodyStart: '#b7c08a',
@@ -215,6 +218,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Полированное серебро и багровые мантии.',
     descriptionEn: 'Polished silver and crimson cloaks.',
     figures: 'royal',
+    shapes: 'royal',
     figurePalette: {
       amber: {
         bodyStart: '#fff3d6',
@@ -244,6 +248,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Тёмная сталь и алый шнур — бесшумные клинки.',
     descriptionEn: 'Dark steel and a scarlet cord — silent blades.',
     figures: 'ninja',
+    shapes: 'ninja',
     figurePalette: {
       amber: {
         bodyStart: '#6b6f78',
@@ -273,6 +278,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Бронза, порох и морская бирюза на пряжках.',
     descriptionEn: 'Bronze, gunpowder and sea turquoise on the buckles.',
     figures: 'pirates',
+    shapes: 'pirates',
     figurePalette: {
       amber: {
         bodyStart: '#f0c894',
@@ -302,6 +308,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     description: 'Тёплый янтарь и охра — королевство зверей.',
     descriptionEn: 'Warm amber and ochre — the animal kingdom.',
     figures: 'animals',
+    shapes: 'animals',
     figurePalette: {
       amber: {
         bodyStart: '#ffd9a3',
@@ -452,6 +459,149 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
       cyan: '#2b2b2b',
     },
     free: true,
+  },
+  /*
+   * Глобальные темы сайта: перекрашивают весь интерфейс через
+   * `data-theme` на <html>. Три бесплатные (доступны сразу) и четыре платные.
+   * Доску не трогают — её цвет задают доски-скины и цветовые темы.
+   */
+  {
+    id: 'site-dark',
+    type: 'site_theme',
+    name: 'Тёмная',
+    nameEn: 'Dark',
+    price: 0,
+    rarity: 'common',
+    description: 'Тёмно-серый фон, светлый текст, золотые акценты.',
+    descriptionEn: 'Charcoal background, light text, golden accents.',
+    siteTheme: {
+      bgPrimary: '#1a1a1a',
+      bgSecondary: '#2a2a2a',
+      textPrimary: '#e0e0e0',
+      textSecondary: '#a0a0a0',
+      accent: '#ffd700',
+      border: '#404040',
+      mode: 'dark',
+    },
+    free: true,
+  },
+  {
+    id: 'site-light',
+    type: 'site_theme',
+    name: 'Светлая',
+    nameEn: 'Light',
+    price: 0,
+    rarity: 'common',
+    description: 'Бежево-белый фон, тёмный текст, синие акценты.',
+    descriptionEn: 'Creamy white background, dark text, blue accents.',
+    siteTheme: {
+      bgPrimary: '#f5f5dc',
+      bgSecondary: '#ffffff',
+      textPrimary: '#333333',
+      textSecondary: '#6b6b6b',
+      accent: '#2f6fd0',
+      border: '#d8d4bd',
+      mode: 'light',
+    },
+    free: true,
+  },
+  {
+    id: 'site-mono',
+    type: 'site_theme',
+    name: 'Монохром',
+    nameEn: 'Monochrome',
+    price: 0,
+    rarity: 'common',
+    description: 'Чистый чёрно-белый интерфейс без цвета.',
+    descriptionEn: 'Pure black-and-white interface, no colour.',
+    siteTheme: {
+      bgPrimary: '#111111',
+      bgSecondary: '#222222',
+      textPrimary: '#f0f0f0',
+      textSecondary: '#9a9a9a',
+      accent: '#ffffff',
+      border: '#3a3a3a',
+      mode: 'dark',
+    },
+    free: true,
+  },
+  {
+    id: 'site-ocean',
+    type: 'site_theme',
+    name: 'Морская',
+    nameEn: 'Ocean',
+    price: 100,
+    rarity: 'rare',
+    description: 'Глубокий синий фон и голубые акценты.',
+    descriptionEn: 'Deep blue background and cyan accents.',
+    siteTheme: {
+      bgPrimary: '#0a1929',
+      bgSecondary: '#10263c',
+      textPrimary: '#e3f2fd',
+      textSecondary: '#8fb3cc',
+      accent: '#00bcd4',
+      border: '#1e3a52',
+      mode: 'dark',
+    },
+  },
+  {
+    id: 'site-forest',
+    type: 'site_theme',
+    name: 'Лесная',
+    nameEn: 'Forest',
+    price: 80,
+    rarity: 'common',
+    description: 'Тёмно-зелёный фон и коричневые акценты.',
+    descriptionEn: 'Dark green background and brown accents.',
+    siteTheme: {
+      bgPrimary: '#1b3a1b',
+      bgSecondary: '#224622',
+      textPrimary: '#e7f0d8',
+      textSecondary: '#a9c196',
+      accent: '#8b4513',
+      border: '#2f522b',
+      mode: 'dark',
+    },
+  },
+  {
+    id: 'site-cosmos',
+    type: 'site_theme',
+    name: 'Космос',
+    nameEn: 'Cosmos',
+    price: 120,
+    rarity: 'epic',
+    description: 'Тёмно-фиолетовая бездна, звёзды и фиолетовые акценты.',
+    descriptionEn: 'Deep violet void, stars and purple accents.',
+    siteTheme: {
+      bgPrimary: '#1a0a2e',
+      bgSecondary: '#241041',
+      textPrimary: '#ece3ff',
+      textSecondary: '#a894c9',
+      accent: '#9c27b0',
+      border: '#3d2260',
+      mode: 'dark',
+    },
+  },
+  {
+    id: 'site-sakura',
+    type: 'site_theme',
+    name: 'Сакура',
+    nameEn: 'Sakura',
+    price: 90,
+    rarity: 'rare',
+    description: 'Розовый фон, белые акценты, лепестки.',
+    descriptionEn: 'Pink background, white accents, petals.',
+    siteTheme: {
+      bgPrimary: '#fff0f5',
+      bgSecondary: '#ffe4ee',
+      textPrimary: '#4a2a35',
+      textSecondary: '#8a6472',
+      // Акцент должен читаться на розовом фоне: насыщенный розовый.
+      // «Белые акценты» из ТЗ — это bg-secondary и подсветки, см. CSS.
+      accent: '#d4487f',
+      border: '#f2c9d8',
+      mode: 'light',
+    },
   },
   {
     id: 'emoji-classic',

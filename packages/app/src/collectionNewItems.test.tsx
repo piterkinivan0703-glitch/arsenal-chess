@@ -173,7 +173,14 @@ describe("Коллекция: регрессия старых предметов
   });
 
   it("тип вкладки color_theme не ломает остальные вкладки", () => {
-    const types: CosmeticType[] = ["board_skin", "figure_skin", "color_theme", "capture_effect", "emoji_pack"];
+    const types: CosmeticType[] = [
+      "board_skin",
+      "figure_skin",
+      "color_theme",
+      "site_theme",
+      "capture_effect",
+      "emoji_pack",
+    ];
     const el = mountCollection(createAccount("p_test", 1000));
     expect([...el.querySelectorAll('[role="tab"]')]).toHaveLength(types.length);
     act(() => tab(el, "Эффекты").click());

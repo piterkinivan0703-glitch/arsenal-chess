@@ -21,6 +21,7 @@ import type {
   FigureSet,
   GameOutcome,
   GameRewardResult,
+  SiteTheme,
 } from './types';
 import { COSMETIC_TYPES } from './types';
 
@@ -244,6 +245,8 @@ export interface GameCosmetics {
   figureId: string | null;
   /** Палитра набора фигур (null — стандартные металлы армий). */
   figurePalette: FigurePalette | null;
+  /** Геометрия набора фигур (null — классические силуэты). */
+  figureShapes: string | null;
   /** Экипированная цветовая тема (бесплатная категория). */
   theme: ColorTheme | null;
   themeId: string | null;
@@ -257,6 +260,7 @@ export const DEFAULT_GAME_COSMETICS: GameCosmetics = {
   figures: 'classic',
   figureId: null,
   figurePalette: null,
+  figureShapes: null,
   theme: null,
   themeId: null,
   effect: 'particles',
@@ -276,10 +280,32 @@ export function gameCosmetics(account: CosmeticAccount | null): GameCosmetics {
     figures: figures?.figures ?? 'classic',
     figureId: figures?.id ?? null,
     figurePalette: figures?.figurePalette ?? null,
+    figureShapes: figures?.shapes ?? null,
     theme: theme?.theme ?? null,
     themeId: theme?.id ?? null,
     effect: effect?.effect ?? 'particles',
     effectId: effect?.id ?? null,
+  };
+}
+
+/**
+ * Экипированная глобальная тема сайта (или null — оформление по умолчанию).
+ * Бесплатные темы доступны без покупки.
+ */
+export function equippedSiteTheme(account: CosmeticAccount | null): CosmeticItem | null {
+  if (!account) return null;
+  return equippedOf(account, 'site_theme') ?? null;
+}
+
+/** CSS-переменные глобальной темы: применяются на <html data-theme>. */
+export function siteThemeVars(theme: SiteTheme): Record<string, string> {
+  return {
+    '--bg-primary': theme.bgPrimary,
+    '--bg-secondary': theme.bgSecondary,
+    '--text-primary': theme.textPrimary,
+    '--text-secondary': theme.textSecondary,
+    '--accent': theme.accent,
+    '--border': theme.border,
   };
 }
 
@@ -289,6 +315,7 @@ export function catalogCounts(): Record<CosmeticType, number> {
     board_skin: 0,
     figure_skin: 0,
     color_theme: 0,
+    site_theme: 0,
     capture_effect: 0,
     emoji_pack: 0,
   };

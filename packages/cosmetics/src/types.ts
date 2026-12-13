@@ -9,6 +9,7 @@ export type CosmeticType =
   | 'board_skin'
   | 'figure_skin'
   | 'color_theme'
+  | 'site_theme'
   | 'capture_effect'
   | 'emoji_pack';
 
@@ -18,6 +19,7 @@ export const COSMETIC_TYPES: readonly CosmeticType[] = [
   'board_skin',
   'figure_skin',
   'color_theme',
+  'site_theme',
   'capture_effect',
   'emoji_pack',
 ] as const;
@@ -31,8 +33,9 @@ export interface BoardPalette {
 }
 
 /**
- * Набор фигур. Меняет только оформление глифа (палитра, металл, свечение),
- * never — силуэт и правила: фигуру всегда можно опознать по форме.
+ * Набор фигур. `classic`, `neon` — прежние силуэты (перекраска/свечение);
+ * fantasy…animals — НОВЫЕ формы (см. `./figures`), у них своя геометрия,
+ * а палитра армии по-прежнему задаётся `figurePalette`.
  */
 export type FigureSet =
   /** Текущие силуэты (по умолчанию, бесплатный). */
@@ -73,6 +76,28 @@ export interface FigureShades {
 }
 
 /**
+ * Глобальная тема сайта: перекрашивает ВЕСЬ интерфейс (фон, панели, кнопки,
+ * текст, границы) через CSS-переменные на `<html data-theme>`. Доска при этом
+ * не перекрашивается — для неё есть отдельные доски-скины и цветовые темы.
+ */
+export interface SiteTheme {
+  /** Базовый фон страницы. */
+  bgPrimary: string;
+  /** Панели, карточки, вторичные поверхности. */
+  bgSecondary: string;
+  /** Основной текст. */
+  textPrimary: string;
+  /** Подписи, подсказки, вторичный текст. */
+  textSecondary: string;
+  /** Акценты: кнопки, ссылки, рамки активного. */
+  accent: string;
+  /** Границы, разделители. */
+  border: string;
+  /** Схема браузера (meta color-scheme / системные контролы). */
+  mode: 'dark' | 'light';
+}
+
+/**
  * Цветовая тема: перекрашивает стороны (светлые/тёмные клетки и подсветку).
  * Бесплатная категория — темы не продаются и доступны сразу.
  */
@@ -110,7 +135,14 @@ export interface CosmeticItem {
   figures?: FigureSet;
   /** Палитра набора фигур (для figure_skin). */
   figurePalette?: FigurePalette;
+  /**
+   * Геометрия набора: какой рендер SVG форм использовать.
+   * `undefined` — прежние силуэты (classic/neon).
+   */
+  shapes?: 'fantasy' | 'robots' | 'undead' | 'royal' | 'ninja' | 'pirates' | 'animals';
   theme?: ColorTheme;
+  /** Глобальная тема интерфейса (для site_theme). */
+  siteTheme?: SiteTheme;
   effect?: CaptureEffect;
   emojis?: readonly string[];
   /**

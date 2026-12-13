@@ -26,11 +26,12 @@ import {
 const day = (iso: string): number => new Date(`${iso}T12:00:00Z`).getTime();
 
 describe('каталог косметики', () => {
-  it('содержит все пять типов в нужном количестве', () => {
+  it('содержит все шесть типов в нужном количестве', () => {
     expect(catalogCounts()).toEqual({
       board_skin: 8,
       figure_skin: 9,
       color_theme: 5,
+      site_theme: 7,
       capture_effect: 3,
       emoji_pack: 3,
     });

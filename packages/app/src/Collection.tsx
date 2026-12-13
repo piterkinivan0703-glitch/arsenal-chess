@@ -41,6 +41,7 @@ const TABS: Tab[] = [
   { type: 'board_skin', labelKey: 'collection.boards', icon: '▦' },
   { type: 'figure_skin', labelKey: 'collection.figures', icon: '✦' },
   { type: 'color_theme', labelKey: 'collection.themes', icon: '🎨' },
+  { type: 'site_theme', labelKey: 'collection.siteThemes', icon: '🖌️' },
   { type: 'capture_effect', labelKey: 'collection.effects', icon: '💥' },
   { type: 'emoji_pack', labelKey: 'collection.emoji', icon: '🙂' },
 ];
@@ -103,6 +104,25 @@ function ThemePreview({ item }: { item: CosmeticItem }) {
   );
 }
 
+/** Предпросмотр глобальной темы: мини-интерфейс с фоном, панелью и акцентом. */
+function SiteThemePreview({ item }: { item: CosmeticItem }) {
+  const theme = item.siteTheme;
+  if (!theme) return null;
+  return (
+    <span
+      className="site-theme-preview"
+      aria-hidden="true"
+      data-preview-theme={item.id}
+      style={{ background: theme.bgPrimary, borderColor: theme.border }}
+    >
+      <i className="site-theme-bar" style={{ background: theme.bgSecondary, borderColor: theme.border }} />
+      <i className="site-theme-text" style={{ background: theme.textPrimary }} />
+      <i className="site-theme-text short" style={{ background: theme.textSecondary }} />
+      <i className="site-theme-button" style={{ background: theme.accent }} />
+    </span>
+  );
+}
+
 function EffectPreview({ item }: { item: CosmeticItem }) {
   return (
     <span className={`effect-preview effect-${item.effect ?? 'particles'}`} aria-hidden="true">
@@ -128,12 +148,14 @@ function Preview({ item }: { item: CosmeticItem }) {
     case 'figure_skin':
       return (
         <span className="figure-preview" aria-hidden="true">
-          <Glyph type="commander" skin={item.figures} palette={item.figurePalette} />
-          <Glyph type="knight" color="black" skin={item.figures} palette={item.figurePalette} />
+          <Glyph type="commander" skin={item.figures} shapes={item.shapes} palette={item.figurePalette} />
+          <Glyph type="knight" color="black" skin={item.figures} shapes={item.shapes} palette={item.figurePalette} />
         </span>
       );
     case 'color_theme':
       return <ThemePreview item={item} />;
+    case 'site_theme':
+      return <SiteThemePreview item={item} />;
     case 'capture_effect':
       return <EffectPreview item={item} />;
     case 'emoji_pack':
