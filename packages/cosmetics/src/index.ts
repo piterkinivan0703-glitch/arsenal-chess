@@ -34,6 +34,7 @@ export {
 } from './catalog';
 
 export {
+  DEFAULT_EQUIPPED,
   DEFAULT_GAME_COSMETICS,
   MAX_GOLD,
   awardGameGold,

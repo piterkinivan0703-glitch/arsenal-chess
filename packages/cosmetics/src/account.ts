@@ -29,6 +29,13 @@ import { COSMETIC_TYPES } from './types';
 export const MAX_GOLD = 1_000_000;
 
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
+/** Вычисляемые базовые слоты. У site_theme нет предмета по умолчанию:
+ * null означает штатное оформление сайта, а не site-dark. */
+export const DEFAULT_EQUIPPED: Readonly<Equipped> = {
+  board_skin: 'board-graphite',
+  figure_skin: 'figures-classic',
+};
+
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** UTC-день в формате YYYY-MM-DD (единый «сброс» ежедневного бонуса). */
@@ -41,7 +48,7 @@ export function createAccount(playerId: string, gold: number = STARTING_GOLD): C
     playerId,
     gold: clampGold(gold),
     owned: [],
-    equipped: { board_skin: 'board-graphite', figure_skin: 'figures-classic' },
+    equipped: { ...DEFAULT_EQUIPPED },
     lastDailyBonus: null,
   };
 }
@@ -154,6 +161,8 @@ export function equipItem(account: CosmeticAccount, itemId: string): CosmeticRes
 export function unequipItem(account: CosmeticAccount, type: CosmeticType): CosmeticAccount {
   const equipped: Equipped = { ...account.equipped };
   delete equipped[type];
+  const fallback = DEFAULT_EQUIPPED[type];
+  if (fallback) equipped[type] = fallback;
   return { ...account, equipped };
 }
 
@@ -164,6 +173,7 @@ export function unequipItem(account: CosmeticAccount, type: CosmeticType): Cosme
 export function normalizeAccount(
   raw: unknown,
   fallbackPlayerId?: string,
+  options: { defaults?: boolean } = {},
 ): CosmeticAccount | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
@@ -199,6 +209,13 @@ export function normalizeAccount(
     }
   }
 
+  if (options.defaults !== false) {
+    for (const [type, id] of Object.entries(DEFAULT_EQUIPPED)) {
+      const slot = type as CosmeticType;
+      if (!equipped[slot]) equipped[slot] = id;
+    }
+  }
+
   const lastDailyBonus =
     typeof obj.lastDailyBonus === 'string' && DAY_RE.test(obj.lastDailyBonus)
       ? obj.lastDailyBonus
@@ -221,6 +238,13 @@ export function mergeAccounts(server: CosmeticAccount, local: CosmeticAccount): 
     if (!candidate) continue;
     const item = getCosmeticItem(candidate);
     if (item && item.type === type && (owned.includes(candidate) || isFreeItem(item))) {
+      // Пустая локальная коллекция на новом устройстве не должна затирать
+      // купленный серверный выбор автоматически созданным дефолтом.
+      const serverId = equipped[type];
+      const serverItem = serverId ? getCosmeticItem(serverId) : undefined;
+      if (candidate === DEFAULT_EQUIPPED[type] && serverItem && serverItem.type === type &&
+          !isFreeItem(serverItem) && server.owned.includes(serverItem.id) &&
+          !local.owned.includes(serverItem.id)) continue;
       equipped[type] = candidate;
     }
   }
@@ -228,13 +252,13 @@ export function mergeAccounts(server: CosmeticAccount, local: CosmeticAccount): 
     (server.lastDailyBonus ?? '') >= (local.lastDailyBonus ?? '')
       ? server.lastDailyBonus
       : local.lastDailyBonus;
-  return {
+  return normalizeAccount({
     playerId: server.playerId,
     gold: Math.max(server.gold, local.gold),
     owned,
     equipped,
     lastDailyBonus,
-  };
+  })!;
 }
 
 /** Косметика, которую понимает экран партии (Game.tsx). */
