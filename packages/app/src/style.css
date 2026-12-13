@@ -163,8 +163,14 @@
 
 /* ═══ Этап 5: рейтинг (меню, лобби, профиль, лидерборд, реплей) ═══════════ */
 .menu-rating{display:flex;flex-direction:column;gap:10px;margin-top:22px;max-width:430px}
-.menu-rating-links{display:flex;gap:16px;flex-wrap:wrap}
-.menu-rating-links .text-button{color:#c7a26b;font-size:11px}
+.menu-rating-links{display:flex;flex-direction:column;gap:8px}
+.menu-rating-links .menu-rating-card{width:100%;min-width:0;gap:10px;padding:10px 12px;background:var(--bg-secondary);border-color:var(--border);color:var(--text-primary)}
+.menu-rating-links .menu-rating-card:hover{background:var(--bg-primary);border-color:var(--accent)}
+.menu-rating-links .menu-rating-card:active{background:var(--bg-secondary);border-color:var(--text-primary)}
+.menu-rating-links .menu-rating-card:focus-visible{outline:2px solid var(--text-primary);outline-offset:3px}
+.menu-rating-card .menu-icon{width:32px;height:32px;font-size:17px;background:var(--bg-primary);color:var(--text-primary)}
+.menu-rating-card .menu-copy strong{font-size:12px;line-height:1.35}
+.menu-rating-card .menu-arrow{color:var(--text-primary)}
 .league-meter{background:#191c1a;border:1px solid #333831;padding:14px 16px}
 .league-meter-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .league-meter-value{font:600 14px Unbounded,sans-serif;color:#d8ac70}
