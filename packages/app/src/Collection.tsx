@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   COSMETIC_ITEMS,
   DAILY_BONUS_GOLD,
+  isFreeItem,
   itemsOfType,
   utcDay,
 } from '@arsenal/cosmetics';
@@ -39,6 +40,7 @@ type Tab = {
 const TABS: Tab[] = [
   { type: 'board_skin', labelKey: 'collection.boards', icon: '▦' },
   { type: 'figure_skin', labelKey: 'collection.figures', icon: '✦' },
+  { type: 'color_theme', labelKey: 'collection.themes', icon: '🎨' },
   { type: 'capture_effect', labelKey: 'collection.effects', icon: '💥' },
   { type: 'emoji_pack', labelKey: 'collection.emoji', icon: '🙂' },
 ];
@@ -73,6 +75,34 @@ function BoardPreview({ item }: { item: CosmeticItem }) {
   );
 }
 
+/** Предпросмотр цветовой темы: доска + два цвета армий. */
+function ThemePreview({ item }: { item: CosmeticItem }) {
+  const theme = item.theme;
+  if (!theme) return null;
+  return (
+    <span className="theme-preview" aria-hidden="true">
+      <span className="theme-board" style={{ borderColor: theme.border }}>
+        {Array.from({ length: 16 }, (_, i) => {
+          const dark = (Math.floor(i / 4) + (i % 4)) % 2 === 1;
+          return (
+            <i
+              key={i}
+              style={{
+                background: dark ? theme.dark : theme.light,
+                boxShadow: i === 5 ? `inset 0 0 0 2px ${theme.accent}` : undefined,
+              }}
+            />
+          );
+        })}
+      </span>
+      <span className="theme-sides">
+        <i style={{ background: theme.amber }} />
+        <i style={{ background: theme.cyan }} />
+      </span>
+    </span>
+  );
+}
+
 function EffectPreview({ item }: { item: CosmeticItem }) {
   return (
     <span className={`effect-preview effect-${item.effect ?? 'particles'}`} aria-hidden="true">
@@ -98,10 +128,12 @@ function Preview({ item }: { item: CosmeticItem }) {
     case 'figure_skin':
       return (
         <span className="figure-preview" aria-hidden="true">
-          <Glyph type="commander" skin={item.figures} />
-          <Glyph type="knight" color="black" skin={item.figures} />
+          <Glyph type="commander" skin={item.figures} palette={item.figurePalette} />
+          <Glyph type="knight" color="black" skin={item.figures} palette={item.figurePalette} />
         </span>
       );
+    case 'color_theme':
+      return <ThemePreview item={item} />;
     case 'capture_effect':
       return <EffectPreview item={item} />;
     case 'emoji_pack':
@@ -183,7 +215,9 @@ export default function Collection({
         aria-label={t(TABS.find((entry) => entry.type === tab)?.labelKey ?? 'collection.tabs')}
       >
         {items.map((item) => {
-          const owned = account.owned.includes(item.id);
+          const free = isFreeItem(item);
+          // Бесплатные темы доступны сразу: «куплены» = доступны.
+          const owned = free || account.owned.includes(item.id);
           const equipped = account.equipped[item.type] === item.id;
           const rarity = RARITY[item.rarity];
           const rarityLabel = t(rarity.labelKey);
@@ -201,6 +235,7 @@ export default function Collection({
               </div>
               <div className="cosmetic-body">
                 <span className={`cosmetic-rarity ${rarity.className}`}>{rarityLabel}</span>
+                {free && <span className="cosmetic-free">{t("collection.free")}</span>}
                 <strong className="cosmetic-name">{itemName}</strong>
                 <small className="cosmetic-description">{itemDescription}</small>
                 <div className="cosmetic-foot">

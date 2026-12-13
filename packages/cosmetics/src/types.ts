@@ -5,13 +5,19 @@
  * Единственная валюта — «золото», которое начисляется за партии и вход.
  */
 
-export type CosmeticType = 'board_skin' | 'figure_skin' | 'capture_effect' | 'emoji_pack';
+export type CosmeticType =
+  | 'board_skin'
+  | 'figure_skin'
+  | 'color_theme'
+  | 'capture_effect'
+  | 'emoji_pack';
 
 export type CosmeticRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export const COSMETIC_TYPES: readonly CosmeticType[] = [
   'board_skin',
   'figure_skin',
+  'color_theme',
   'capture_effect',
   'emoji_pack',
 ] as const;
@@ -24,8 +30,63 @@ export interface BoardPalette {
   border: string;
 }
 
-/** Набор фигур: classic — текущие силуэты, neon — контурное свечение. */
-export type FigureSet = 'classic' | 'neon';
+/**
+ * Набор фигур. Меняет только оформление глифа (палитра, металл, свечение),
+ * never — силуэт и правила: фигуру всегда можно опознать по форме.
+ */
+export type FigureSet =
+  /** Текущие силуэты (по умолчанию, бесплатный). */
+  | 'classic'
+  /** Контурное свечение. */
+  | 'neon'
+  /** Фэнтези: драконы, маги — золото и изумруд. */
+  | 'fantasy'
+  /** Роботы/мехи: сталь и плазменный синий. */
+  | 'robots'
+  /** Зомби/нежить: болотный металл, ядовитая зелень. */
+  | 'undead'
+  /** Королевская стража: полированное серебро и багрянец. */
+  | 'royal'
+  /** Ниндзя: тёмная сталь и алый шнур. */
+  | 'ninja'
+  /** Пираты: бронза и морская бирюза. */
+  | 'pirates'
+  /** Животные: тёплый янтарь и охра. */
+  | 'animals';
+
+/** Палитра набора фигур: в каждой теме армии читаются по-своему. */
+export interface FigurePalette {
+  /** Слева: тёплый металл «Янтаря». */
+  amber: FigureShades;
+  /** Справа: холодный металл «Циана». */
+  cyan: FigureShades;
+}
+
+/** Оттенки одного набора для одной армии (градиент тела и самоцвета). */
+export interface FigureShades {
+  bodyStart: string;
+  bodyEnd: string;
+  gemStart: string;
+  gemMiddle: string;
+  gemEnd: string;
+  glow: string;
+}
+
+/**
+ * Цветовая тема: перекрашивает стороны (светлые/тёмные клетки и подсветку).
+ * Бесплатная категория — темы не продаются и доступны сразу.
+ */
+export interface ColorTheme {
+  /** Светлая клетка «Янтаря»/базовая светлая. */
+  light: string;
+  dark: string;
+  accent: string;
+  border: string;
+  /** Цвет армии «Янтарь» (светлая сторона). */
+  amber: string;
+  /** Цвет армии «Циан» (тёмная сторона). */
+  cyan: string;
+}
 
 /** Анимация взятия: частицы / вспышка / волна. */
 export type CaptureEffect = 'particles' | 'flash' | 'wave';
@@ -47,8 +108,16 @@ export interface CosmeticItem {
   /** Превью: для доски — два цвета, для фигур — «classic»/«neon», для эффекта — тип, для эмодзи — список. */
   board?: BoardPalette;
   figures?: FigureSet;
+  /** Палитра набора фигур (для figure_skin). */
+  figurePalette?: FigurePalette;
+  theme?: ColorTheme;
   effect?: CaptureEffect;
   emojis?: readonly string[];
+  /**
+   * Бесплатный предмет: доступен без покупки и не списывает золото.
+   * Используется цветовыми темами (и базовыми наборами фигур).
+   */
+  free?: boolean;
 }
 
 /** Экипировка игрока: не больше одного предмета каждого типа. */

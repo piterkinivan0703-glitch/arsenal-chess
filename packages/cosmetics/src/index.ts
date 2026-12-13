@@ -1,6 +1,7 @@
 export type {
   BoardPalette,
   CaptureEffect,
+  ColorTheme,
   CosmeticAccount,
   CosmeticErrorCode,
   CosmeticItem,
@@ -9,7 +10,9 @@ export type {
   CosmeticType,
   DailyBonusResult,
   Equipped,
+  FigurePalette,
   FigureSet,
+  FigureShades,
   GameOutcome,
   GameRewardResult,
 } from './types';
@@ -19,11 +22,13 @@ export {
   COSMETIC_ITEMS,
   COSMETIC_ITEMS_BY_ID,
   DAILY_BONUS_GOLD,
+  FREE_COSMETIC_ITEMS,
   GAME_GOLD_REWARDS,
   MAX_COSMETIC_PRICE,
   MIN_COSMETIC_PRICE,
   STARTING_GOLD,
   getCosmeticItem,
+  isFreeItem,
   itemsOfType,
 } from './catalog';
 

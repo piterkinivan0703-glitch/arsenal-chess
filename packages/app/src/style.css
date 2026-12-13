@@ -365,6 +365,12 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .cosmetic-status{font-size:11px;font-weight:800;color:#9ed387;letter-spacing:.04em}
 .cosmetic-foot .text-button{color:#c7a26b;font-size:10px;padding:4px}
 .collection-footnote{margin-top:22px;color:#949a90;font-size:11px;line-height:1.7}
+.theme-preview{display:flex;flex-direction:column;align-items:center;gap:8px}
+.theme-board{display:grid;grid-template-columns:repeat(4,26px);grid-template-rows:repeat(4,26px);border:1px solid #565a52}
+.theme-board i{display:block}
+.theme-sides{display:flex;gap:10px}
+.theme-sides i{display:block;width:34px;height:12px;border-radius:2px;box-shadow:0 0 0 1px #0006 inset}
+.cosmetic-free{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:1px 6px;border:1px solid #6f9a5c;border-radius:3px;color:#a9d69a;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
 .board-preview{display:grid;grid-template-columns:repeat(4,26px);grid-template-rows:repeat(4,26px);position:relative;border:1px solid #565a52}
 .board-preview i{display:block}
 .board-preview b{position:absolute;inset:0;display:grid;place-items:center;font-size:29px;text-shadow:0 2px 4px #0008;pointer-events:none}

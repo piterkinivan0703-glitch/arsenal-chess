@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COSMETIC_ITEMS,
   DAILY_BONUS_GOLD,
+  FREE_COSMETIC_ITEMS,
   MAX_COSMETIC_PRICE,
   MIN_COSMETIC_PRICE,
   STARTING_GOLD,
@@ -14,6 +15,7 @@ import {
   equippedOf,
   gameCosmetics,
   getCosmeticItem,
+  isFreeItem,
   mergeAccounts,
   normalizeAccount,
   owns,
@@ -24,21 +26,80 @@ import {
 const day = (iso: string): number => new Date(`${iso}T12:00:00Z`).getTime();
 
 describe('каталог косметики', () => {
-  it('содержит все четыре типа в нужном количестве', () => {
+  it('содержит все пять типов в нужном количестве', () => {
     expect(catalogCounts()).toEqual({
-      board_skin: 3,
-      figure_skin: 2,
+      board_skin: 8,
+      figure_skin: 9,
+      color_theme: 5,
       capture_effect: 3,
       emoji_pack: 3,
     });
   });
 
-  it('цены в границах 50..300 золота', () => {
+  it('цены платных предметов в границах 50..300 золота', () => {
     expect(MIN_COSMETIC_PRICE).toBe(50);
     expect(MAX_COSMETIC_PRICE).toBe(300);
     for (const item of COSMETIC_ITEMS) {
+      if (isFreeItem(item)) {
+        expect(item.price).toBe(0);
+        continue;
+      }
       expect(item.price).toBeGreaterThanOrEqual(50);
       expect(item.price).toBeLessThanOrEqual(300);
+    }
+  });
+
+  it('новые доски: поляна, замок, море, космос, сакура — с ценами из ТЗ', () => {
+    const expected: Record<string, number> = {
+      'board-forest': 75,
+      'board-castle': 100,
+      'board-ocean': 80,
+      'board-cosmos': 120,
+      'board-sakura': 90,
+    };
+    for (const [id, price] of Object.entries(expected)) {
+      const item = getCosmeticItem(id);
+      expect(item, id).toBeDefined();
+      expect(item!.type).toBe('board_skin');
+      expect(item!.price).toBe(price);
+      expect(item!.board).toBeDefined();
+      expect(item!.name.length).toBeGreaterThan(0);
+      expect(item!.nameEn.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('новые наборы фигур: 7 тем, у каждой палитра обеих армий', () => {
+    const expected: Record<string, number> = {
+      'figures-fantasy': 200,
+      'figures-robots': 250,
+      'figures-undead': 180,
+      'figures-royal': 150,
+      'figures-ninja': 220,
+      'figures-pirates': 170,
+      'figures-animals': 130,
+    };
+    for (const [id, price] of Object.entries(expected)) {
+      const item = getCosmeticItem(id);
+      expect(item, id).toBeDefined();
+      expect(item!.type).toBe('figure_skin');
+      expect(item!.price).toBe(price);
+      expect(item!.figures).toBeDefined();
+      expect(item!.figurePalette?.amber.bodyStart).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(item!.figurePalette?.cyan.bodyStart).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  it('цветовые темы бесплатны и доступны сразу: 5 штук', () => {
+    const themes = COSMETIC_ITEMS.filter((item) => item.type === 'color_theme');
+    expect(themes).toHaveLength(5);
+    expect(FREE_COSMETIC_ITEMS.filter((item) => item.type === 'color_theme')).toHaveLength(5);
+    for (const theme of themes) {
+      expect(theme.price).toBe(0);
+      expect(isFreeItem(theme)).toBe(true);
+      expect(theme.theme).toBeDefined();
+      for (const key of ['light', 'dark', 'accent', 'border', 'amber', 'cyan'] as const) {
+        expect(theme.theme![key]).toMatch(/^#[0-9a-f]{6}$/i);
+      }
     }
   });
 
@@ -168,6 +229,46 @@ describe('покупка и экипировка', () => {
     expect(equippedOf(cleared, 'board_skin')).toBeUndefined();
   });
 
+  it('бесплатные темы не покупаются и не списывают золото', () => {
+    const account = createAccount('p_test', 100);
+    const attempt = buyItem(account, 'theme-crimson');
+    expect(attempt.ok).toBe(false);
+    if (!attempt.ok) expect(attempt.code).toBe('ALREADY_OWNED');
+    expect(attempt.account.gold).toBe(100);
+    // Но доступны без покупки.
+    expect(owns(account, 'theme-crimson')).toBe(true);
+    expect(owns(account, 'theme-mono')).toBe(true);
+  });
+
+  it('бесплатную тему можно экипировать сразу, платную — только после покупки', () => {
+    const account = createAccount('p_test', 500);
+    const themed = equipItem(account, 'theme-ocean');
+    expect(themed.ok).toBe(true);
+    if (!themed.ok) return;
+    expect(equippedOf(themed.account, 'color_theme')?.id).toBe('theme-ocean');
+
+    const paidTheme = equipItem(account, 'figures-fantasy');
+    expect(paidTheme.ok).toBe(false);
+    if (!paidTheme.ok) expect(paidTheme.code).toBe('NOT_OWNED');
+  });
+
+  it('новые платные наборы фигур покупаются по цене из ТЗ', () => {
+    let account = createAccount('p_test', 500);
+    for (const [id, price] of Object.entries({
+      'figures-animals': 130,
+      'figures-royal': 150,
+      'figures-pirates': 170,
+    })) {
+      const before = account.gold;
+      const result = buyItem(account, id);
+      expect(result.ok, id).toBe(true);
+      if (!result.ok) return;
+      expect(result.account.gold).toBe(before - price);
+      account = result.account;
+    }
+    expect(account.gold).toBe(500 - 130 - 150 - 170);
+  });
+
   it('на 100 стартовых золота можно купить 1–2 предмета', () => {
     let account = createAccount('p_test');
     const cheapA = buyItem(account, 'board-graphite');
@@ -212,6 +313,30 @@ describe('gameCosmetics: применение в партии', () => {
     expect(view.boardId).toBe('board-marble');
     expect(view.figureId).toBe('figures-neon');
     expect(view.effectId).toBe('effect-wave');
+  });
+
+  it('бесплатная цветовая тема и палитра фигур попадают в Game', () => {
+    let account = createAccount('p_test', 400);
+    const theme = equipItem(account, 'theme-mono');
+    expect(theme.ok).toBe(true);
+    if (!theme.ok) return;
+    account = theme.account;
+    const skin = buyItem(account, 'figures-fantasy');
+    expect(skin.ok).toBe(true);
+    if (!skin.ok) return;
+    account = equipItem(skin.account, 'figures-fantasy').account as typeof account;
+    const view = gameCosmetics(account);
+    expect(view.themeId).toBe('theme-mono');
+    expect(view.theme).toEqual(getCosmeticItem('theme-mono')?.theme);
+    expect(view.figures).toBe('fantasy');
+    expect(view.figurePalette?.amber.bodyStart).toBe(
+      getCosmeticItem('figures-fantasy')?.figurePalette?.amber.bodyStart,
+    );
+  });
+
+  it('без скина фигур палитра не задана (стандартные металлы)', () => {
+    expect(gameCosmetics(createAccount('p_test')).figurePalette).toBeNull();
+    expect(gameCosmetics(createAccount('p_test')).theme).toBeNull();
   });
 
   it('чужая экипировка без владения игнорируется', () => {
