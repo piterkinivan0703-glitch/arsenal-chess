@@ -41,7 +41,7 @@ export function createAccount(playerId: string, gold: number = STARTING_GOLD): C
     playerId,
     gold: clampGold(gold),
     owned: [],
-    equipped: {},
+    equipped: { board_skin: 'board-graphite', figure_skin: 'figures-classic' },
     lastDailyBonus: null,
   };
 }

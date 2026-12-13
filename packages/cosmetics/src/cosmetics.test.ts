@@ -134,7 +134,7 @@ describe('золото', () => {
     const account = createAccount('p_test');
     expect(account.gold).toBe(STARTING_GOLD);
     expect(account.owned).toEqual([]);
-    expect(account.equipped).toEqual({});
+    expect(account.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic' });
     expect(account.lastDailyBonus).toBeNull();
   });
 
@@ -167,13 +167,49 @@ describe('золото', () => {
 });
 
 describe('покупка и экипировка', () => {
+  it('базовая доска и фигуры бесплатны и экипируются без owned', () => {
+    const account = createAccount('p_test', 0);
+    for (const [id, type] of [['board-graphite', 'board_skin'], ['figures-classic', 'figure_skin']] as const) {
+      const item = getCosmeticItem(id)!;
+      expect(item.type).toBe(type);
+      expect(item.free).toBe(true);
+      expect(item.price).toBe(0);
+      expect(isFreeItem(item)).toBe(true);
+      expect(FREE_COSMETIC_ITEMS).toContain(item);
+      expect(owns(account, id)).toBe(true);
+      expect(account.owned).not.toContain(id);
+      expect(account.equipped[type]).toBe(id);
+      const attempt = buyItem(account, id);
+      expect(attempt.ok).toBe(false);
+      expect(attempt.account.gold).toBe(0);
+      expect(equipItem({ ...account, equipped: {} }, id).ok).toBe(true);
+    }
+    const normalized = normalizeAccount({ ...account, owned: [] })!;
+    expect(normalized.owned).toEqual([]);
+    expect(normalized.equipped).toEqual(account.equipped);
+    expect(mergeAccounts({ ...account, equipped: {} }, normalized).equipped).toEqual(account.equipped);
+  });
+
+  it('платные доски и фигуры требуют покупки и списывают цену', () => {
+    for (const [id, price] of [['board-marble', 150], ['board-neon', 300], ['figures-neon', 200], ['figures-fantasy', 200]] as const) {
+      const account = createAccount('p_test', 500);
+      expect(owns(account, id)).toBe(false);
+      expect(equipItem(account, id).ok).toBe(false);
+      const bought = buyItem(account, id);
+      expect(bought.ok).toBe(true);
+      expect(bought.account.gold).toBe(500 - price);
+      expect(bought.account.owned).toContain(id);
+      expect(equipItem(bought.account, id).ok).toBe(true);
+    }
+  });
+
   it('покупка списывает золото и добавляет предмет в коллекцию', () => {
     const account = createAccount('p_test');
-    const result = buyItem(account, 'board-graphite');
+    const result = buyItem(account, 'effect-particles');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.account.gold).toBe(50);
-    expect(owns(result.account, 'board-graphite')).toBe(true);
+    expect(owns(result.account, 'effect-particles')).toBe(true);
     expect(account.gold).toBe(100); // старый объект не мутирован
   });
 
@@ -187,10 +223,10 @@ describe('покупка и экипировка', () => {
   });
 
   it('нельзя купить предмет дважды или неизвестный предмет', () => {
-    const bought = buyItem(createAccount('p_test'), 'figures-classic');
+    const bought = buyItem(createAccount('p_test'), 'effect-particles');
     expect(bought.ok).toBe(true);
     if (!bought.ok) return;
-    const duplicate = buyItem(bought.account, 'figures-classic');
+    const duplicate = buyItem(bought.account, 'effect-particles');
     expect(duplicate.ok).toBe(false);
     if (!duplicate.ok) expect(duplicate.code).toBe('ALREADY_OWNED');
 
@@ -201,19 +237,19 @@ describe('покупка и экипировка', () => {
 
   it('экипировать можно только купленный предмет', () => {
     const account = createAccount('p_test');
-    const notOwned = equipItem(account, 'board-graphite');
+    const notOwned = equipItem(account, 'board-marble');
     expect(notOwned.ok).toBe(false);
     if (!notOwned.ok) expect(notOwned.code).toBe('NOT_OWNED');
   });
 
   it('экипировка переключается внутри типа, покупки сохраняются', () => {
     let account = createAccount('p_test', 500);
-    for (const id of ['board-graphite', 'board-marble', 'board-neon']) {
+    for (const id of ['board-marble', 'board-neon']) {
       const result = buyItem(account, id);
       expect(result.ok).toBe(true);
       if (result.ok) account = result.account;
     }
-    expect(account.owned).toHaveLength(3);
+    expect(account.owned).toHaveLength(2);
 
     const first = equipItem(account, 'board-graphite');
     expect(first.ok).toBe(true);
@@ -224,7 +260,7 @@ describe('покупка и экипировка', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(equippedOf(second.account, 'board_skin')?.id).toBe('board-neon');
-    expect(second.account.owned).toHaveLength(3);
+    expect(second.account.owned).toHaveLength(2);
 
     const cleared = unequipItem(second.account, 'board_skin');
     expect(equippedOf(cleared, 'board_skin')).toBeUndefined();
@@ -272,7 +308,7 @@ describe('покупка и экипировка', () => {
 
   it('на 100 стартовых золота можно купить 1–2 предмета', () => {
     let account = createAccount('p_test');
-    const cheapA = buyItem(account, 'board-graphite');
+    const cheapA = buyItem(account, 'emoji-classic');
     expect(cheapA.ok).toBe(true);
     if (!cheapA.ok) return;
     account = cheapA.account;
@@ -281,7 +317,7 @@ describe('покупка и экипировка', () => {
     if (!cheapB.ok) return;
     expect(cheapB.account.gold).toBe(0);
     expect(cheapB.account.owned).toHaveLength(2);
-    const third = buyItem(cheapB.account, 'emoji-classic');
+    const third = buyItem(cheapB.account, 'board-marble');
     expect(third.ok).toBe(false);
   });
 });

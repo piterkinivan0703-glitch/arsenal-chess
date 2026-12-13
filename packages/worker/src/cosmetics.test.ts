@@ -10,7 +10,7 @@ describe("CosmeticsService", () => {
     const account = service.account("p_new");
     expect(account.gold).toBe(100);
     expect(account.owned).toEqual([]);
-    expect(account.equipped).toEqual({});
+    expect(account.equipped).toEqual({ board_skin: "board-graphite", figure_skin: "figures-classic" });
   });
 
   it("sync сливает офлайн-прогресс: золото max, покупки union", () => {
