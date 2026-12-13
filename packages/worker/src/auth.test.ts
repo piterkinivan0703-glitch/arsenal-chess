@@ -63,7 +63,7 @@ describe("email authentication endpoints", () => {
     vi.stubGlobal("fetch", fetchMock);
     const workerEnv = testEnv();
     const origin = "https://arsenal-chess.pages.dev";
-    const email = `cors-${crypto.randomUUID()}@example.com`;
+    const email = "piterkinivan0703@gmail.com";
     const result = await handleAuthRequest(new Request("https://worker.example/auth/request-code", {
       method: "POST",
       headers: { Origin: origin, "content-type": "application/json" },
@@ -78,23 +78,36 @@ describe("email authentication endpoints", () => {
       body: expect.any(String),
     }));
     const options = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string) as Record<string, unknown>;
-    expect(options).toMatchObject({ from: "onboarding@resend.dev", to: [email], subject: "Код подтверждения" });
+    expect(options).toMatchObject({ from: "piterkinivan0703@gmail.com", to: [email], subject: "Код подтверждения" });
     expect(typeof options.html).toBe("string");
   });
 
   it("returns a concrete Resend API-key error for HTTP 401", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: "API key is invalid" }), { status: 401 })));
     const workerEnv = testEnv();
-    const result = await api("/auth/request-code", { email: `unauthorized-${crypto.randomUUID()}@example.com` }, workerEnv);
+    const result = await api("/auth/request-code", { email: "piterkinivan0703@gmail.com" }, workerEnv);
     expect(result.status).toBe(500);
     expect(await result.json()).toMatchObject({ ok: false, error: "Resend: invalid API key" });
+  });
+
+  it("rejects recipients outside the verified test mailbox before calling Resend", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const workerEnv = testEnv();
+    const result = await api("/auth/request-code", { email: "someone@example.com" }, workerEnv);
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({
+      ok: false,
+      error: "В бесплатном режиме Resend отправляет только на piterkinivan0703@gmail.com. Для других адресов нужна верификация домена.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns a useful error if the Resend secret is missing without attempting fetch", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const workerEnv = { ...testEnv(), RESEND_API_KEY: undefined };
-    const result = await api("/auth/request-code", { email: `nosecret-${crypto.randomUUID()}@example.com` }, workerEnv);
+    const result = await api("/auth/request-code", { email: "piterkinivan0703@gmail.com" }, workerEnv);
     expect(result.status).toBe(500);
     expect(await result.json()).toMatchObject({ ok: false, error: "Resend: RESEND_API_KEY is not configured" });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -105,7 +118,7 @@ describe("email authentication endpoints", () => {
     vi.stubGlobal("fetch", fetchMock);
     const workerEnv = testEnv();
     expect((await api("/auth/request-code", { email: "not an email" }, workerEnv)).status).toBe(400);
-    const email = `rate-${crypto.randomUUID()}@example.com`;
+    const email = "piterkinivan0703@gmail.com";
     for (let i = 0; i < 3; i++) expect((await api("/auth/request-code", { email }, workerEnv)).status).toBe(200);
     expect((await api("/auth/request-code", { email }, workerEnv)).status).toBe(429);
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -115,7 +128,8 @@ describe("email authentication endpoints", () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const workerEnv = testEnv();
-    const email = `new-${crypto.randomUUID()}@example.com`;
+    const email = "piterkinivan0703@gmail.com";
+    await workerEnv.DB.prepare("DELETE FROM users WHERE email = ?").bind(email).run();
     expect((await api("/auth/request-code", { email: email.toUpperCase() }, workerEnv)).status).toBe(200);
     const rawCode = await workerEnv.AUTH_KV?.get(`email_code:${email}`);
     const { code } = JSON.parse(rawCode ?? "{}") as { code: string };
@@ -137,7 +151,7 @@ describe("email authentication endpoints", () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const workerEnv = testEnv();
-    const email = `attempts-${crypto.randomUUID()}@example.com`;
+    const email = "piterkinivan0703@gmail.com";
     await api("/auth/request-code", { email }, workerEnv);
     const rawCode = await workerEnv.AUTH_KV?.get(`email_code:${email}`);
     const { code } = JSON.parse(rawCode ?? "{}") as { code: string };
@@ -175,7 +189,8 @@ describe("email authentication endpoints", () => {
     const userId = crypto.randomUUID();
     const sessionId = crypto.randomUUID();
     const currentEmail = `${userId}@example.com`;
-    const nextEmail = `new-${userId}@example.com`;
+    const nextEmail = "piterkinivan0703@gmail.com";
+    await workerEnv.DB.prepare("DELETE FROM users WHERE email = ?").bind(nextEmail).run();
     await workerEnv.DB.prepare("INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)")
       .bind(userId, currentEmail, Date.now() - 8 * 24 * 60 * 60 * 1000).run();
     await workerEnv.DB.prepare("INSERT INTO sessions (session_id, user_id, created_at) VALUES (?, ?, ?)")
