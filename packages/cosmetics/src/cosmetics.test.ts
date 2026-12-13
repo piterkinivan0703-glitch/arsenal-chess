@@ -31,7 +31,7 @@ describe('каталог косметики', () => {
       board_skin: 8,
       figure_skin: 9,
       color_theme: 5,
-      site_theme: 7,
+      site_theme: 8,
       capture_effect: 3,
       emoji_pack: 3,
     });
@@ -134,7 +134,7 @@ describe('золото', () => {
     const account = createAccount('p_test');
     expect(account.gold).toBe(STARTING_GOLD);
     expect(account.owned).toEqual([]);
-    expect(account.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic' });
+    expect(account.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic', site_theme: 'site-default' });
     expect(account.lastDailyBonus).toBeNull();
   });
 
@@ -386,19 +386,30 @@ describe('gameCosmetics: применение в партии', () => {
     };
     const account = normalizeAccount(raw);
     expect(account).not.toBeNull();
-    expect(account?.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic' });
+    expect(account?.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic', site_theme: 'site-default' });
     expect(gameCosmetics(account).boardId).toBe('board-graphite');
   });
 });
 
 describe('нормализация и слияние аккаунтов', () => {
   it('пустые и невалидные слоты получают дефолты, валидные остаются', () => {
-    const defaults = { board_skin: 'board-graphite', figure_skin: 'figures-classic' };
+    const defaults = { board_skin: 'board-graphite', figure_skin: 'figures-classic', site_theme: 'site-default' };
     expect(normalizeAccount({ playerId: 'new', owned: [], equipped: {} })?.equipped).toEqual(defaults);
     expect(normalizeAccount({ playerId: 'new', owned: [], equipped: { board_skin: 'board-castle', figure_skin: 'figures-neon' } })?.equipped).toEqual(defaults);
     const selected = normalizeAccount({ playerId: 'new', owned: ['board-castle', 'figures-neon'], equipped: { board_skin: 'board-castle', figure_skin: 'figures-neon', site_theme: 'site-light' } })!;
     expect(selected.equipped).toEqual({ board_skin: 'board-castle', figure_skin: 'figures-neon', site_theme: 'site-light' });
     expect(selected.owned).not.toContain('site-light');
+  });
+
+  it('стандартная тема бесплатна, заполняет пустой слот и не заменяет купленную', () => {
+    const account = normalizeAccount({ playerId: 'p_test', owned: [], equipped: {} })!;
+    expect(account.equipped.site_theme).toBe('site-default');
+    expect(owns(account, 'site-default')).toBe(true);
+    expect(buyItem(account, 'site-default').ok).toBe(false);
+    expect(account.owned).not.toContain('site-default');
+    expect(normalizeAccount({ ...account, equipped: { site_theme: 'site-cosmos' } })!.equipped.site_theme).toBe('site-default');
+    expect(normalizeAccount({ ...account, owned: ['site-cosmos'], equipped: { site_theme: 'site-cosmos' } })!.equipped.site_theme).toBe('site-cosmos');
+    expect(unequipItem(account, 'site_theme').equipped.site_theme).toBe('site-default');
   });
 
   it('слияние не затирает серверную покупку дефолтом нового устройства', () => {
@@ -425,7 +436,7 @@ describe('нормализация и слияние аккаунтов', () => 
       playerId: 'p_test',
       gold: 501,
       owned: ['board-graphite'],
-      equipped: { board_skin: 'board-graphite', figure_skin: 'figures-classic' },
+      equipped: { board_skin: 'board-graphite', figure_skin: 'figures-classic', site_theme: 'site-default' },
       lastDailyBonus: '2026-12-05',
     });
     expect(normalizeAccount(null)).toBeNull();
@@ -452,6 +463,7 @@ describe('нормализация и слияние аккаунтов', () => 
       board_skin: 'board-graphite',
       capture_effect: 'effect-particles',
       figure_skin: 'figures-classic',
+      site_theme: 'site-default',
     });
     expect(merged.lastDailyBonus).toBe('2026-12-05');
   });

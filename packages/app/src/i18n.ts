@@ -369,6 +369,7 @@ const RU = {
   },
   ability: { shot: 'Выстрел', shield: 'Щит', freeze: 'Заморозка', breath: 'Дыхание', awakening: 'Пробуждение', transformation: 'Превращение' },
   collection: {
+    siteDefault: 'Стандартная',
     eyebrow: 'КОЛЛЕКЦИЯ · ТОЛЬКО КОСМЕТИКА',
     headline1: 'Стиль',
     headline2: 'без преимуществ.',
@@ -926,6 +927,7 @@ const EN: Resource = {
   },
   ability: { shot: 'Shot', shield: 'Shield', freeze: 'Freeze', breath: 'Breath', awakening: 'Awakening', transformation: 'Transformation' },
   collection: {
+    siteDefault: 'Default',
     eyebrow: 'COLLECTION · COSMETICS ONLY',
     headline1: 'Style',
     headline2: 'without advantages.',

@@ -71,11 +71,12 @@ afterEach(() => {
 });
 
 describe("Настройки: выбор глобальной темы", () => {
-  it("показывает все 7 тем плюс вариант «По умолчанию»", () => {
+  it("показывает восемь тем без дублирования стандартной", () => {
     const el = mountSettings(createAccount("p_test", 0));
     const options = [...el.querySelectorAll("[data-theme-option]")];
-    expect(options).toHaveLength(1 + itemsOfType("site_theme").length);
-    expect(option(el, "default")).not.toBeNull();
+    expect(options).toHaveLength(8);
+    expect(option(el, "default")).toBeNull();
+    expect(option(el, "site-default")?.getAttribute("aria-selected")).toBe("true");
     for (const item of itemsOfType("site_theme")) {
       expect(option(el, item.id), item.id).not.toBeNull();
     }
@@ -115,15 +116,15 @@ describe("Настройки: выбор глобальной темы", () => {
     expect(picked[0]?.id).toBe("site-dark");
   });
 
-  it("«По умолчанию» передаёт null (сброс темы)", () => {
+  it("«Стандартная» выбирает тот же site-default, что и Коллекция", () => {
     let account = createAccount("p_test", 0);
     account = equipItem(account, "site-light").account as typeof account;
     const picked: Array<CosmeticItem | null | undefined> = [];
     const el = mountSettings(account, (item) => picked.push(item));
     // Сейчас активна светлая тема.
     expect(option(el, "site-light")!.getAttribute("aria-selected")).toBe("true");
-    act(() => option(el, "default")!.click());
-    expect(picked[0]).toBeNull();
+    act(() => option(el, "site-default")!.click());
+    expect(picked[0]?.id).toBe("site-default");
   });
 
   it("без onPickTheme секция тем не показывается (регрессия экрана)", () => {

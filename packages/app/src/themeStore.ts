@@ -2,8 +2,8 @@
  * Глобальная тема сайта: `<html data-theme="...">` + localStorage.
  *
  * Ключ `arsenal.theme.v1`. Хранится id предмета `site_theme` из каталога
- * косметики (`site-dark`, `site-light`, …) либо `null` — оформление по
- * умолчанию (текущий «неон-графит»). Тема не влияет на правила партии.
+ * косметики (`site-default`, `site-dark`, `site-light`, …) либо `null`
+ * для совместимости со старыми сбросами. Тема не влияет на правила партии.
  *
  * Источник истины для магазина — аккаунт косметики (`equipped.site_theme`):
  * при экипировке в «Коллекции» вызывается `applySiteTheme`, и выбор
@@ -58,7 +58,9 @@ export function applySiteTheme(id: SiteThemeId): void {
   const root = document.documentElement;
   if (!root) return;
   const item = siteThemeItem(id);
-  if (!item?.siteTheme) {
+  // Стандартная тема сохраняет исходный CSS без [data-theme]: общие
+  // селекторы тем иначе меняют оформление даже при совпадении переменных.
+  if (!item?.siteTheme || item.id === 'site-default') {
     delete root.dataset.theme;
     root.style.removeProperty('color-scheme');
     for (const key of [

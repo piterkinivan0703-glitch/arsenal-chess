@@ -9,12 +9,12 @@ describe('гостевой аккаунт косметики', () => {
   it('при первом заходе экипирует дефолты без покупок', () => {
     const guest = loadCosmeticAccount('guest');
     expect(guest.owned).toEqual([]);
-    expect(guest.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic' });
+    expect(guest.equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic', site_theme: 'site-default' });
     expect(gameCosmetics(guest)).toMatchObject({ boardId: 'board-graphite', figureId: 'figures-classic' });
   });
 
   it('старое локальное сохранение с пустыми слотами восстанавливает дефолты', () => {
     window.localStorage.setItem(COSMETICS_KEY, JSON.stringify({ playerId: 'guest', owned: [], equipped: {} }));
-    expect(loadCosmeticAccount('guest').equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic' });
+    expect(loadCosmeticAccount('guest').equipped).toEqual({ board_skin: 'board-graphite', figure_skin: 'figures-classic', site_theme: 'site-default' });
   });
 });

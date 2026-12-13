@@ -248,7 +248,7 @@ export default function Collection({
           const equipped = account.equipped[item.type] === item.id;
           const rarity = RARITY[item.rarity];
           const rarityLabel = t(rarity.labelKey);
-          const itemName = lang === 'en' ? item.nameEn : item.name;
+          const itemName = item.id === 'site-default' ? t('collection.siteDefault') : lang === 'en' ? item.nameEn : item.name;
           const itemDescription = lang === 'en' ? item.descriptionEn : item.description;
           const affordable = account.gold >= item.price;
           return (
