@@ -59,17 +59,45 @@ describe("email authentication endpoints", () => {
     }
   });
   it("valid request-code response includes the allowed cross-origin header", async () => {
-    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const workerEnv = testEnv();
     const origin = "https://arsenal-chess.pages.dev";
+    const email = `cors-${crypto.randomUUID()}@example.com`;
     const result = await handleAuthRequest(new Request("https://worker.example/auth/request-code", {
       method: "POST",
       headers: { Origin: origin, "content-type": "application/json" },
-      body: JSON.stringify({ email: `cors-${crypto.randomUUID()}@example.com` }),
+      body: JSON.stringify({ email }),
     }), workerEnv);
     expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ ok: true, message: expect.stringContaining("Код отправлен") });
     expect(result.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(fetchMock).toHaveBeenCalledWith("https://api.resend.com/emails", expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ authorization: "Bearer test-resend-key", "content-type": "application/json" }),
+      body: expect.any(String),
+    }));
+    const options = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string) as Record<string, unknown>;
+    expect(options).toMatchObject({ from: "onboarding@resend.dev", to: [email], subject: "Код подтверждения" });
+    expect(typeof options.html).toBe("string");
+  });
+
+  it("returns a concrete Resend API-key error for HTTP 401", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: "API key is invalid" }), { status: 401 })));
+    const workerEnv = testEnv();
+    const result = await api("/auth/request-code", { email: `unauthorized-${crypto.randomUUID()}@example.com` }, workerEnv);
+    expect(result.status).toBe(500);
+    expect(await result.json()).toMatchObject({ ok: false, error: "Resend: invalid API key" });
+  });
+
+  it("returns a useful error if the Resend secret is missing without attempting fetch", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const workerEnv = { ...testEnv(), RESEND_API_KEY: undefined };
+    const result = await api("/auth/request-code", { email: `nosecret-${crypto.randomUUID()}@example.com` }, workerEnv);
+    expect(result.status).toBe(500);
+    expect(await result.json()).toMatchObject({ ok: false, error: "Resend: RESEND_API_KEY is not configured" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("validates addresses before sending and enforces the three-code hourly cap", async () => {
