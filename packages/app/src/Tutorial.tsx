@@ -420,6 +420,13 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
             setMove(null);
           }}
           chooseMove={handleChooseMove}
+          // Финальный сценарий обучает комбинации: каст мага, затем ход
+          // дракона. Не сбрасываем учебный каст и фазу при смене фигуры.
+          retainCastsOnSwitch
+          resetDraftForSwitch={() => {
+            setMove(null);
+            setTargeting(false);
+          }}
           clear={() => {
             setPending([]);
             setMove(null);
