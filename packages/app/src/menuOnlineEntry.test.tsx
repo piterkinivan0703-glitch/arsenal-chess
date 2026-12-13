@@ -135,7 +135,14 @@ describe('Хотсит: независимые армии и пресеты в �
     savePresets([presetWhite, presetBlack]);
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    const bar = el.querySelector('[data-testid="builder-actionbar"]')!;
+    expect(bar).not.toBeNull();
+    expect(bar.contains(play(el))).toBe(true);
+    expect(bar.querySelector('[data-testid="builder-readiness"]')?.textContent).toContain('Есть ошибки расстановки');
     expect(play(el).disabled).toBe(true);
+    expect(play(el).getAttribute('aria-disabled')).toBe('true');
+    click(play(el));
+    expect(el.querySelector('.game-page')).toBeNull();
     load(el, presetWhite.id);
     const white = board(el);
     expect(white.length).toBeGreaterThanOrEqual(8);
@@ -172,6 +179,7 @@ describe('Хотсит: независимые армии и пресеты в �
     side(el, 0);
     expect(board(el)).toEqual(editedWhite);
     expect(play(el).disabled).toBe(false);
+    expect(play(el).getAttribute('aria-disabled')).toBe('false');
     expect(play(el).dataset.entrySource).toBe('hotseat');
     click(play(el));
     expect(el.querySelector('.game-page')).not.toBeNull();
