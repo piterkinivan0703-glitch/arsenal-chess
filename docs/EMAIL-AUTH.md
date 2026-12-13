@@ -11,11 +11,11 @@ Email login is optional. Guest play continues to work without an email. The acco
    npx wrangler kv namespace create AUTH_KV --preview
    ```
 2. Replace the placeholder `id` and `preview_id` in `wrangler.toml` with the returned IDs.
-3. Set the Resend API key and sender address:
+3. Set the Resend API key:
    ```sh
    npx wrangler secret put RESEND_API_KEY
    ```
-   The temporary test sender and only permitted recipient are `piterkinivan0703@gmail.com`. This free-tier restriction must be removed after a sending domain is verified in Resend.
+   During the temporary testing restriction, the sender and only allowed recipient are `piterkinivan0703@gmail.com`.
 4. Apply the D1 migration:
    ```sh
    npx wrangler d1 migrations apply arsenal-db --remote
@@ -31,3 +31,17 @@ Email login is optional. Guest play continues to work without an email. The acco
 - `POST /auth/change-email` — requires `{ "userId": "...", "email": "new@example.com" }` and the session header. Sends a verification code to the new address. Email changes are allowed once every seven days, measured from account creation or the previous email change; the address changes only after code verification.
 - `PUT /auth/armies` — session-authenticated army sync used by first-login migration and subsequent builder saves.
 - `POST /auth/logout` — removes the current D1 session.
+
+## Восстановление email-аутентификации
+
+После верификации домена в Resend:
+
+1. `packages/app/src/Profile.tsx`: раскомментировать импорт и секцию с кнопкой «Войти через email».
+2. `packages/app/src/EmailAccount.tsx`: вернуть `EmailAccountDisabled` в default export вместо временного пустого компонента.
+3. `packages/worker/src/index.ts`: раскомментировать импорт `handleAuthRequest` и ветку маршрутов `/auth/*`.
+4. `packages/worker/src/auth.ts`: обработчики сохранены; временное ограничение на единственный адрес снимается переменной `AUTH_EMAIL_ALLOW_ALL = "true"`.
+5. В Cloudflare Worker установить `AUTH_EMAIL_ALLOW_ALL = "true"`, чтобы разрешить любые email.
+6. Установить `AUTH_EMAIL_FROM = "auth@твой-домен.ru"` (адрес домена, верифицированного в Resend).
+7. Выполнить `npm run deploy:worker`, затем `npm run build` и деплой `packages/app/dist` на Pages.
+
+Тесты email-аутентификации временно помечены `.skip`; после восстановления их нужно включить.

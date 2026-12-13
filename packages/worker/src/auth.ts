@@ -1,3 +1,4 @@
+/* ЗАКОММЕНТИРОВАНО: email-аутентификация временно отключена. Раскомментировать после верификации домена в Resend. */
 import { jsonResponse } from "./admin";
 import type { Env } from "./env";
 import { originAllowed } from "./originGuard";
@@ -101,7 +102,7 @@ async function sendCode(env: Env, email: string, code: string, purpose: AuthPurp
     authLog("error", `${action}: Resend skipped, missing API key`, { to: maskEmail(email) });
     return { ok: false, status: 500, message: "Resend: RESEND_API_KEY is not configured" };
   }
-  const from = RESEND_TEST_EMAIL;
+  const from = env.AUTH_EMAIL_FROM?.trim() || RESEND_TEST_EMAIL;
   authLog("log", `${action}: calling Resend`, { to: maskEmail(email), from });
   try {
     const result = await fetch("https://api.resend.com/emails", {
@@ -136,7 +137,7 @@ async function sendCode(env: Env, email: string, code: string, purpose: AuthPurp
 
 async function issueCode(request: Request, env: Env, email: string, purpose: AuthPurpose, userId?: string): Promise<Response> {
   const action = purpose === "change-email" ? "change-email" : "request-code";
-  if (email !== RESEND_TEST_EMAIL) {
+  if (env.AUTH_EMAIL_ALLOW_ALL?.trim().toLowerCase() !== "true" && email !== RESEND_TEST_EMAIL) {
     return response(400, {
       ok: false,
       error: `В бесплатном режиме Resend отправляет только на ${RESEND_TEST_EMAIL}. Для других адресов нужна верификация домена.`,
