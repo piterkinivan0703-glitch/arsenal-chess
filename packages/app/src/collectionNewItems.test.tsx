@@ -256,3 +256,56 @@ describe("Коллекция: регрессия старых предметов
     expect(card(el, "emoji-gold")).not.toBeNull();
   });
 });
+
+describe('бесплатный предпросмотр косметики', () => {
+  it('некупленный набор: 11 фигур в двух палитрах, без покупки и изменения аккаунта; Esc и фокус', () => {
+    const account = createAccount('p_test', 0);
+    const before = JSON.stringify(account);
+    let buys = 0;
+    const el = mountCollection(account, () => { buys++; });
+    expect(el.querySelector('[data-testid="collection-preview"]')).toBeNull(); // доски без отдельной кнопки
+    act(() => tab(el, 'Фигуры').click());
+    const item = card(el, 'figures-fantasy')!;
+    expect(account.owned).not.toContain('figures-fantasy');
+    const trigger = item.querySelector<HTMLButtonElement>('[data-testid="collection-preview"]')!;
+    expect(trigger).not.toBeNull();
+    act(() => {trigger.focus(); trigger.click();});
+    const dialog = el.querySelector<HTMLElement>('[data-testid="preview-modal"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.querySelectorAll('[data-testid="preview-figure"]')).toHaveLength(11);
+    expect(dialog.querySelectorAll('.glyph[data-shapes="fantasy"]')).toHaveLength(22);
+    expect(dialog.innerHTML).toContain('#f7d08a');
+    expect(dialog.innerHTML).toContain('#a9d8c4');
+    expect(dialog.textContent).toContain('Кристалл маны');
+    expect(buys).toBe(0);
+    expect(JSON.stringify(account)).toBe(before);
+    const close = dialog.querySelector<HTMLButtonElement>('[data-testid="preview-close"]')!;
+    expect(document.activeElement).toBe(close);
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true})));
+    expect(document.activeElement).toBe(close);
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+    expect(el.querySelector('[data-testid="preview-modal"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('некупленная тема показывает локальные переменные и закрывается кнопкой, не экипируя', () => {
+    const account = createAccount('p_test', 0);
+    const before = JSON.stringify(account);
+    let buys = 0;
+    const el = mountCollection(account, () => {buys++;});
+    act(() => tab(el, 'Темы').click());
+    const item = COSMETIC_ITEMS.find(x => x.type === 'site_theme' && !x.free && !account.owned.includes(x.id))!;
+    expect(item).toBeDefined();
+    const trigger = card(el,item.id)!.querySelector<HTMLButtonElement>('[data-testid="collection-preview"]')!;
+    act(() => {trigger.focus(); trigger.click();});
+    const sample = el.querySelector<HTMLElement>('[data-testid="preview-theme"]')!;
+    expect(sample.dataset.previewTheme).toBe(item.id);
+    expect(sample.style.getPropertyValue('--bg-primary')).toBe(item.siteTheme!.bgPrimary);
+    expect(sample.style.getPropertyValue('--accent')).toBe(item.siteTheme!.accent);
+    expect(document.documentElement.dataset.theme).not.toBe(item.id);
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="preview-close"]')!.click());
+    expect(document.activeElement).toBe(trigger);
+    expect(JSON.stringify(account)).toBe(before);
+    expect(buys).toBe(0);
+  });
+});

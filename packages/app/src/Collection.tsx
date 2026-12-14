@@ -12,6 +12,7 @@ import type {
   CosmeticType,
 } from '@arsenal/cosmetics';
 import Glyph from './Glyph';
+import PreviewModal, { figurePreviewFromItem } from './PreviewModal';
 import { useI18n } from './i18n';
 
 /**
@@ -178,6 +179,7 @@ export default function Collection({
 }: Props) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<CosmeticType>('board_skin');
+  const [previewItem, setPreviewItem] = useState<CosmeticItem | null>(null);
   const items = itemsOfType(tab);
   const dailyReady = account.lastDailyBonus !== utcDay();
 
@@ -266,6 +268,7 @@ export default function Collection({
                 <strong className="cosmetic-name">{itemName}</strong>
                 <small className="cosmetic-description">{itemDescription}</small>
                 <div className="cosmetic-foot">
+                  {(item.type === 'figure_skin' || item.type === 'site_theme') && <button type="button" className="cosmetic-preview-open" data-testid="collection-preview" aria-label={t('preview.item', {name: itemName})} onClick={() => setPreviewItem(item)}><span aria-hidden="true">◉</span> {t('preview.open')}</button>}
                   {equipped ? (
                     <>
                       <span className="cosmetic-status">{t("collection.equipped")}</span>
@@ -309,6 +312,7 @@ export default function Collection({
         })}
       </section>
 
+      {previewItem && <PreviewModal title={lang === 'en' ? previewItem.nameEn : previewItem.name} figures={previewItem.type === 'figure_skin' ? figurePreviewFromItem(previewItem) : undefined} theme={previewItem.type === 'site_theme' ? previewItem.siteTheme : undefined} themeId={previewItem.id} onClose={() => setPreviewItem(null)} />}
       <p className="collection-footnote">
         {t("collection.footnote", { count: COSMETIC_ITEMS.length })}
       </p>

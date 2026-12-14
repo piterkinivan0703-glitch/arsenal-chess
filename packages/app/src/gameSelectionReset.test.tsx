@@ -5,6 +5,8 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestState } from '@arsenal/rules-engine';
 import type { GameState } from '@arsenal/rules-engine';
+import { DEFAULT_GAME_COSMETICS, getCosmeticItem } from '@arsenal/cosmetics';
+import type { GameCosmetics } from '@arsenal/cosmetics';
 import { appReducer, initialAppState } from './App';
 import Game from './Game';
 import { setLanguage } from './i18n';
@@ -21,14 +23,14 @@ const game = () => createTestState([
   { id: 'bc', type: 'commander', color: 'black', square: 'h8' },
 ], { turn: 'white', mana: { white: 5, black: 0 } });
 
-function mount(state: GameState = game()): HTMLElement {
+function mount(state: GameState = game(), cosmetics?: GameCosmetics): HTMLElement {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   function Harness() {
     const [s, dispatch] = useReducer(appReducer, { ...initialAppState, screen: 'game' as const, game: state, pending: [], move: null, selected: null, targeting: false });
     return createElement(Game, {
-      game: s.game!, pending: s.pending, move: s.move, selected: s.selected, targeting: s.targeting,
+      game: s.game!, pending: s.pending, move: s.move, selected: s.selected, targeting: s.targeting, cosmetics,
       lastEvents: [], previous: null, captures: 0, castCount: 0, handoff: false, passEnabled: false,
       select: value => dispatch({ type: 'select', value }),
       setTargeting: value => dispatch({ type: 'target', value }),
@@ -58,6 +60,38 @@ afterEach(() => {
   host?.remove();
   root = null;
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+});
+
+describe('предпросмотр во время партии', () => {
+  it('использует экипированные формы и текущую применённую тему', () => {
+    const item = getCosmeticItem('figures-fantasy')!;
+    const theme = getCosmeticItem('site-ocean')!;
+    document.documentElement.dataset.theme = theme.id;
+    try {
+      mount(game(), {...DEFAULT_GAME_COSMETICS, figures:item.figures!, figureShapes:item.shapes!, figurePalette:item.figurePalette!});
+      click(host.querySelector<HTMLButtonElement>('[data-testid="game-preview-open"]')!);
+      const dialog = host.querySelector('[data-testid="preview-modal"]')!;
+      expect(dialog.querySelectorAll('.glyph[data-shapes="fantasy"]')).toHaveLength(22);
+      expect(dialog.innerHTML).toContain(item.figurePalette!.amber.bodyStart);
+      expect(dialog.querySelector<HTMLElement>('[data-testid="preview-theme"]')!.style.getPropertyValue('--accent')).toBe(theme.siteTheme!.accent);
+    } finally { delete document.documentElement.dataset.theme; }
+  });
+
+  it('в шапке открывает фигуры и тему, закрывает без изменения хода', () => {
+    mount();
+    const trigger = host.querySelector<HTMLButtonElement>('[data-testid="game-preview-open"]')!;
+    expect(trigger.closest('.game-heading')).not.toBeNull();
+    const before = host.querySelector('.game-board')!.innerHTML;
+    act(() => {trigger.focus(); trigger.click();});
+    const dialog = host.querySelector('[data-testid="preview-modal"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.querySelectorAll('[data-testid="preview-figure"]')).toHaveLength(11);
+    expect(dialog.querySelector('[data-testid="preview-theme"]')).not.toBeNull();
+    click(host.querySelector<HTMLButtonElement>('[data-testid="preview-close"]')!);
+    expect(document.activeElement).toBe(trigger);
+    expect(host.querySelector('.game-board')!.innerHTML).toBe(before);
+    expect(confirm().disabled).toBe(true);
+  });
 });
 
 describe('мобильная панель хода: DOM и управление', () => {
