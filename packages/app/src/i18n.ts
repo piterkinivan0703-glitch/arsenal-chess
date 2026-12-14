@@ -118,6 +118,9 @@ const RU = {
     againstWhom: 'Против кого играем?',
     difficulty: 'Сложность {{n}} из 5',
   },
+  preview: {
+    open: 'Предпросмотр', item: 'Предпросмотр: {{name}}', close: 'Закрыть предпросмотр', current: 'Текущая кастомизация', figures: 'Фигуры', theme: 'Тема сайта', game: 'Арсенал', turn: 'Текущий ход', selected: 'Выбранная фигура', move: 'Сборка хода', hint: 'Выберите действие', confirm: 'Подтвердить ход',
+  },
   builder: {
     modeLimit: 'Лимит: {{weight}}/{{limit}}',
     hotseatModeLimit: 'Лимит режима',
@@ -687,6 +690,9 @@ const EN: Resource = {
     chooseDifficulty: 'CHOOSE DIFFICULTY',
     againstWhom: 'Who are we playing?',
     difficulty: 'Difficulty {{n}} of 5',
+  },
+  preview: {
+    open: 'Preview', item: 'Preview: {{name}}', close: 'Close preview', current: 'Current customization', figures: 'Pieces', theme: 'Site theme', game: 'Arsenal', turn: 'Current turn', selected: 'Selected piece', move: 'Move builder', hint: 'Choose an action', confirm: 'Confirm move',
   },
   builder: {
     modeLimit: 'Limit: {{weight}}/{{limit}}',
