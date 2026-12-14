@@ -1849,3 +1849,20 @@ body{background:var(--bg-primary);color:var(--text-primary)}
   .builder-preset-actions { width: 100%; }
   .builder-preset-actions .builder-load-preset { flex: 1 1 auto; min-width: 0; }
 }
+
+/* Выбор общего лимита хотсита; стили изолированы от режимов бота. */
+.hotseat-mode-modal { animation: hotseat-mode-enter .18s ease-out; }
+@keyframes hotseat-mode-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.hotseat-mode-card { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border); border-left: 4px solid var(--mode-color); }
+.hotseat-mode-card.class-light { --mode-color: #51a86a; }
+.hotseat-mode-card.class-medium { --mode-color: #d29935; }
+.hotseat-mode-card.class-heavy { --mode-color: #db655b; }
+.hotseat-mode-card .bot-mode-icon { color: var(--mode-color); }
+.hotseat-mode-card .bot-mode-copy small { color: var(--text-secondary); }
+.hotseat-mode-card:hover { background: var(--bg-primary); border-color: var(--mode-color); }
+.hotseat-mode-card:active { transform: translateY(1px); }
+.hotseat-mode-card:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.hotseat-mode-modal .bot-mode-limit { color: var(--text-primary); background: var(--bg-primary); border-color: var(--mode-color); }
+.hotseat-mode-modal { min-width: 0; max-height: calc(100dvh - 40px); overflow-y: auto; }
+@media(max-width:480px) { .hotseat-mode-modal { padding: 24px 16px; } .hotseat-mode-modal .bot-modes { flex-direction: column; } }
+@media(prefers-reduced-motion:reduce) { .hotseat-mode-modal { animation: none; } }

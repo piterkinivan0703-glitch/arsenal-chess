@@ -55,7 +55,7 @@ describe("App: пресеты армий в редьюсере", () => {
   it("hotseatStart открывает пустые независимые армии и Янтарь", () => {
     savePresets([getStandardArmy()]);
     const opened = appReducer({...initialAppState, side: 'black'}, { type: "selectPreset", id: STANDARD_PRESET_ID });
-    const state = appReducer(opened, { type: "hotseatStart" });
+    const state = appReducer(opened, { type: "hotseatStart", weightLimit: 50 });
     expect(state.screen).toBe("builder");
     expect(state.mode).toBe("hotseat");
     expect(state.builderSource).toBe("hotseat");

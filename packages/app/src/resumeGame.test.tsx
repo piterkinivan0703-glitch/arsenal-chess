@@ -64,7 +64,7 @@ describe("редьюсер: exit не стирает онлайн-мету", () 
   });
 
   it("hotseat/bot: выход по-прежнему не трогает online (его и нет)", () => {
-    const hotseat = appReducer(initialAppState, { type: "hotseatStart" });
+    const hotseat = appReducer(initialAppState, { type: "hotseatStart", weightLimit: 50 });
     const exited = appReducer(hotseat, { type: "exit" });
     expect(exited.online).toBeNull();
     expect(exited.screen).toBe("builder");
