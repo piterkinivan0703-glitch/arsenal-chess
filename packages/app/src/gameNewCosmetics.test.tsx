@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { createTestState } from '@arsenal/rules-engine';
+import { applyTurn, createTestState } from '@arsenal/rules-engine';
 import type { GameState } from '@arsenal/rules-engine';
 import {
   DEFAULT_GAME_COSMETICS,
@@ -26,7 +26,7 @@ function testGame(): GameState {
   );
 }
 
-function renderGame(cosmetics: GameCosmetics): string {
+function renderGame(cosmetics: GameCosmetics, override?: Partial<Parameters<typeof Game>[0]>): string {
   return renderToStaticMarkup(
     createElement(Game, {
       game: testGame(),
@@ -52,6 +52,7 @@ function renderGame(cosmetics: GameCosmetics): string {
       exit: noop,
       rematch: noop,
       cosmetics,
+      ...override,
     }),
   );
 }
@@ -152,5 +153,29 @@ describe('Task 34: новая косметика на доске партии', 
     const style = boardStyle(html);
     expect(style).toContain(equipped.item.theme!.light);
     expect(style).toContain(equipped.item.theme!.dark);
+  });
+});
+
+
+describe('эффекты реального взятия', () => {
+  it.each(['particles','flash','wave','lightning','fire','ice','burst'])('экипированный %s отображается на клетке взятия', effect => {
+    const previous = createTestState([
+      {id:'wc',type:'commander',color:'white',square:'a1'},
+      {id:'wr',type:'queen',color:'white',square:'c3'},
+      {id:'bp',type:'pawn',color:'black',square:'c5'},
+      {id:'bc',type:'commander',color:'black',square:'h8'},
+    ], {turn:'white'});
+    const result = applyTurn(previous, {casts:[], move:{pieceId:'wr',to:'c5'}});
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.events.some(e => e.type === 'capture' && e.pieceId === 'bp')).toBe(true);
+    const account = {...createAccount('p',1000),owned:[`effect-${effect}`]};
+    const equipped = equipItem(account, `effect-${effect}`);
+    expect(equipped.ok).toBe(true);
+    const html = renderGame(gameCosmetics(equipped.account), {game:result.state,previous,lastEvents:result.events});
+    const cell = html.split('data-square="c5"')[1]!.split('</button>')[0]!;
+    if (effect === 'particles') expect(cell).toContain('data-testid="capture-particles"');
+    else expect(cell).toContain(`fx-${effect}`);
+    if (effect === 'lightning') expect(cell).toContain('fill="#FFD700"');
   });
 });

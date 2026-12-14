@@ -265,7 +265,7 @@ export default function Collection({
                 <strong className="cosmetic-name">{itemName}</strong>
                 <small className="cosmetic-description">{itemDescription}</small>
                 <div className="cosmetic-foot">
-                  {(item.type === 'figure_skin' || item.type === 'site_theme') && <button type="button" className="cosmetic-preview-open" data-testid="collection-preview" aria-label={t('preview.item', {name: itemName})} onClick={() => setPreviewItem(item)}><span aria-hidden="true">◉</span> {t('preview.open')}</button>}
+                  {(item.type === 'figure_skin' || item.type === 'site_theme' || item.type === 'capture_effect') && <button type="button" className="cosmetic-preview-open" data-testid="collection-preview" aria-label={t('preview.item', {name: itemName})} onClick={() => setPreviewItem(item)}><span aria-hidden="true">◉</span> {t('preview.open')}</button>}
                   {equipped ? (
                     <>
                       <span className="cosmetic-status">{t("collection.equipped")}</span>
@@ -309,7 +309,7 @@ export default function Collection({
         })}
       </section>
 
-      {previewItem && <PreviewModal title={lang === 'en' ? previewItem.nameEn : previewItem.name} figures={previewItem.type === 'figure_skin' ? figurePreviewFromItem(previewItem) : undefined} theme={previewItem.type === 'site_theme' ? previewItem.siteTheme : undefined} themeId={previewItem.id} onClose={() => setPreviewItem(null)} />}
+      {previewItem && <PreviewModal title={lang === 'en' ? previewItem.nameEn : previewItem.name} figures={previewItem.type === 'figure_skin' ? figurePreviewFromItem(previewItem) : undefined} theme={previewItem.type === 'site_theme' ? previewItem.siteTheme : undefined} themeId={previewItem.id} effect={previewItem.type === 'capture_effect' ? previewItem.effect : undefined} onClose={() => setPreviewItem(null)} />}
       <p className="collection-footnote">
         {t("collection.footnote", { count: COSMETIC_ITEMS.length })}
       </p>

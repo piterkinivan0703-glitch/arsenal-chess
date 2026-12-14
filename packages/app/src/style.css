@@ -1902,10 +1902,22 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 
 /* Эффекты используются и на поле, и в карточке коллекции. */
 .fx-element{position:absolute;inset:0;z-index:4;pointer-events:none;animation:elementCapture 650ms ease-out forwards}
-.fx-lightning,.effect-preview.effect-lightning i{background:linear-gradient(115deg,transparent 35%,#fff 36%,#fffaa0 47%,transparent 48%,transparent 55%,#fff76d 56%,transparent 65%);filter:drop-shadow(0 0 7px #ffe75c)}
+.fx-lightning{display:grid;place-items:center;filter:drop-shadow(0 0 7px #ffd700)}
+.fx-lightning svg{width:58%;height:75%;overflow:visible}
+.effect-preview.effect-lightning i{background:#ffd700;clip-path:polygon(55% 0,10% 56%,42% 56%,36% 100%,90% 35%,55% 35%);filter:drop-shadow(0 0 7px #ffd700)}
 .fx-fire,.effect-preview.effect-fire i{background:radial-gradient(circle at 50% 70%,#fff4a0 0%,#ff8a00 30%,#e32900 55%,transparent 75%);box-shadow:0 -14px 0 -9px #ff8a00,16px -10px 0 -11px #f53,-16px -12px 0 -11px #ffbd30}
 .fx-ice,.effect-preview.effect-ice i{background:repeating-conic-gradient(from 0deg,#eaffff 0deg 10deg,transparent 11deg 45deg,#83dfff 46deg 55deg,transparent 56deg 90deg);filter:drop-shadow(0 0 6px #7cdfff)}
 .fx-burst,.effect-preview.effect-burst i{border-radius:50%;background:radial-gradient(circle,#fff 0%,#ffca64 20%,#ff7200 36%,transparent 60%);box-shadow:0 -20px 0 -14px #ff9a29,18px -13px 0 -13px #ffb24c,-18px 12px 0 -13px #ffb24c,18px 15px 0 -13px #ff7200}
 .effect-preview.effect-lightning i,.effect-preview.effect-fire i,.effect-preview.effect-ice i,.effect-preview.effect-burst i{width:60px;height:60px;border:0;animation:elementPreview 1.8s ease-out infinite}
 @keyframes elementCapture{0%{opacity:1;transform:scale(.35)}55%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1.45)}}
 @keyframes elementPreview{0%,100%{opacity:.2;transform:scale(.6)}50%{opacity:1;transform:scale(1)}}
+
+/* Расходящиеся искры: координаты ограничены размером клетки. */
+.particles{inset:0;display:grid;place-items:center;animation:none}
+.particles i{position:absolute;font-style:normal;font-size:clamp(16px,3vw,28px);color:#ffe7a0;text-shadow:0 0 8px #ffac39;animation:particleScatter 600ms ease-out forwards}
+.particles i:nth-child(1){--px:-.33;--py:-.30}.particles i:nth-child(2){--px:.32;--py:-.28}.particles i:nth-child(3){--px:.38;--py:.12}.particles i:nth-child(4){--px:-.35;--py:.19}.particles i:nth-child(5){--px:0;--py:.38}.particles i:nth-child(6){--px:.04;--py:-.39}
+@keyframes particleScatter{0%{opacity:1;transform:translate(0,0) scale(.65)}60%{opacity:1}100%{opacity:0;transform:translate(calc(var(--px) * 100cqw),calc(var(--py) * 100cqw)) scale(1.15)}}
+.square:has(>.particles){container-type:inline-size}
+.preview-effect{display:grid;justify-items:center;gap:14px}.preview-effect h3{justify-self:start;margin:0}.preview-effect-board{padding:8px;background:#252b27;border:1px solid var(--border,#565a52)}
+.preview-effect-square{width:min(220px,65vw);height:min(220px,65vw);overflow:hidden}.preview-effect-piece{width:75%;height:75%;display:grid;place-items:center}.preview-effect-piece .glyph{width:100%;height:100%}.preview-effect-piece.captured{animation:previewCaptured 250ms ease-in forwards}
+@keyframes previewCaptured{to{opacity:0;transform:scale(.65)}}

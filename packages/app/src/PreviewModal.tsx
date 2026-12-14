@@ -1,12 +1,13 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { SHAPE_IDS, siteThemeVars } from '@arsenal/cosmetics';
-import type { CosmeticItem, FigurePalette, FigureSet, SiteTheme } from '@arsenal/cosmetics';
+import type { CaptureEffect as CaptureEffectType, CosmeticItem, FigurePalette, FigureSet, SiteTheme } from '@arsenal/cosmetics';
 import Glyph from './Glyph';
+import CaptureEffect from './CaptureEffect';
 import { useI18n } from './i18n';
 
 export type FigurePreviewData = { skin?: FigureSet; shapes?: string | null; palette?: FigurePalette | null };
-type Props = { title: string; figures?: FigurePreviewData; theme?: SiteTheme; themeId?: string; onClose: () => void };
+type Props = { title: string; figures?: FigurePreviewData; theme?: SiteTheme; themeId?: string; effect?: CaptureEffectType; onClose: () => void };
 
 function themePreviewStyle(theme: SiteTheme): CSSProperties {
   const hex = theme.accent.replace('#', '');
@@ -17,8 +18,9 @@ function themePreviewStyle(theme: SiteTheme): CSSProperties {
 }
 
 /** A read-only preview: no account, purchase, equip or game callbacks. */
-export default function PreviewModal({title, figures, theme, themeId, onClose}: Props) {
+export default function PreviewModal({title, figures, theme, themeId, effect, onClose}: Props) {
   const {t} = useI18n();
+  const [play, setPlay] = useState(0);
   const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -41,6 +43,16 @@ export default function PreviewModal({title, figures, theme, themeId, onClose}: 
   return <div className="cosmetic-preview-overlay" role="presentation">
     <div ref={dialog} className="cosmetic-preview-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-testid="preview-modal">
       <header className="cosmetic-preview-header"><h2 id={titleId}>{title}</h2><button type="button" data-testid="preview-close" className="cosmetic-preview-close" aria-label={t('preview.close')} onClick={onClose}>×</button></header>
+      {effect && <section className="preview-effect" aria-label={t('preview.effect')}>
+        <h3>{t('preview.effect')}</h3>
+        <div className="preview-effect-board game-board" data-testid="effect-preview-cell">
+          <div className="square dark preview-effect-square">
+            <span className={play ? 'preview-effect-piece captured' : 'preview-effect-piece'} key={`piece-${play}`}><Glyph type="knight" color="black" detail="board"/></span>
+            {play > 0 && <CaptureEffect key={`effect-${play}`} effect={effect}/>}
+          </div>
+        </div>
+        <button type="button" className="primary preview-effect-play" data-testid="effect-preview-play" onClick={() => setPlay(n => n + 1)}>{t('preview.playCapture')}</button>
+      </section>}
       {figures && <section className="preview-figures" aria-label={t('preview.figures')}><h3>{t('preview.figures')}</h3><div className="preview-figure-grid">
         {SHAPE_IDS.map(id => <div className="preview-figure" key={id} data-testid="preview-figure" data-piece-id={id}>
           <div className="preview-glyph-pair"><Glyph type={id} color="white" skin={figures.skin} shapes={figures.shapes} palette={figures.palette} detail="full"/><Glyph type={id} color="black" skin={figures.skin} shapes={figures.shapes} palette={figures.palette} detail="full"/></div><span>{t(`piece.${id}`)}</span>

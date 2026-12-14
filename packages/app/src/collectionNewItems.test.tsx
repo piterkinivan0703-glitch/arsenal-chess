@@ -348,3 +348,35 @@ describe('новые эффекты в коллекции', () => {
     expect(ids.indexOf('effect-lightning')).toBeLessThan(ids.indexOf('effect-burst'));
   });
 });
+
+describe('предпросмотр взятия', () => {
+  it.each(['particles','flash','wave','lightning','fire','ice','burst'])('%s: некупленный эффект, повтор и фокус', effect => {
+    const account = createAccount('p_test', 0);
+    const before = JSON.stringify(account);
+    let buys = 0;
+    const el = mountCollection(account, () => buys++);
+    act(() => tab(el, 'Эффекты').click());
+    const trigger = card(el,`effect-${effect}`)!.querySelector<HTMLButtonElement>('[data-testid="collection-preview"]')!;
+    act(() => {trigger.focus(); trigger.click();});
+    const dialog = el.querySelector<HTMLElement>('[data-testid="preview-modal"]')!;
+    const cell = dialog.querySelector<HTMLElement>('[data-testid="effect-preview-cell"]')!;
+    expect(cell.querySelector('.glyph[data-piece="knight"]')).not.toBeNull();
+    const play = dialog.querySelector<HTMLButtonElement>('[data-testid="effect-preview-play"]')!;
+    act(() => play.click());
+    const selector = effect === 'particles' ? '.particles' : effect === 'flash' || effect === 'wave' ? `.fx-${effect}` : `.fx-element.fx-${effect}`;
+    const first = cell.querySelector(selector);
+    expect(first).not.toBeNull();
+    expect(cell.querySelector('.preview-effect-piece.captured')).not.toBeNull();
+    act(() => play.click());
+    expect(cell.querySelector(selector)).not.toBe(first);
+    if (effect === 'lightning') expect(cell.querySelector('svg path[fill="#FFD700"]')).not.toBeNull();
+    const close = dialog.querySelector<HTMLButtonElement>('[data-testid="preview-close"]')!;
+    act(() => {close.focus(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true}));});
+    expect(document.activeElement).toBe(play);
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+    expect(el.querySelector('[data-testid="preview-modal"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(JSON.stringify(account)).toBe(before);
+    expect(buys).toBe(0);
+  });
+});
