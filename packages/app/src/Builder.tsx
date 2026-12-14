@@ -234,11 +234,12 @@ export default function Builder({armies,limit,side,setSide,setLimit,setArmy,star
    {overLimit&&<span className="preset-badge danger" data-testid="builder-over-limit">{t('builder.overLimitBadge')}</span>}
   </div>
   <div className="builder-preset-actions">
-   {hotseatPresetControls&&<button type="button" className="text-button" data-testid="builder-load-preset" onClick={()=>{setPresets(loadPresets());setPresetPickerOpen(true)}}>{lang==='ru'?'Загрузить пресет':'Load preset'}</button>}
+   {hotseatPresetControls&&<button type="button" className="primary builder-load-preset" data-testid="builder-load-preset" disabled={presets.length===0} aria-disabled={presets.length===0} aria-describedby={presets.length===0?'builder-no-presets-hint':undefined} onClick={()=>{setPresets(loadPresets());setPresetPickerOpen(true)}}><span className="builder-load-icon" aria-hidden="true">↓</span>{t('army_presets.loadPreset')}</button>}
    {(hotseatPresetControls||onSavePreset)&&activePreset&&<button type="button" className="primary builder-save-preset" data-testid="builder-save-preset" disabled={overLimit} title={overLimit?t('builder.overLimitLabel'):undefined} onClick={saveToActivePreset}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveToPreset')}</button>}
    {canCreateAnother&&(hotseatPresetControls||onCreatePreset||onSavePreset)&&<button type="button" className={activePreset?'text-button':'primary'} data-testid="builder-save-new" disabled={overLimit} onClick={()=>{setPresetName(activePreset?`${activePreset.name} 2`:'');setNewOpen(true);}}>{overLimit?t('builder.overLimitLabel'):t('army_presets.saveAsNew')}</button>}
    {!canCreateAnother&&<span className="lobby-note small-note">{t('army_presets.limit_reached',{max:MAX_PRESETS})}</span>}
   </div>
+  {hotseatPresetControls&&presets.length===0&&<p className="builder-no-presets-hint" id="builder-no-presets-hint" data-testid="builder-no-presets-hint">{t('army_presets.noSavedPresetsHint')}</p>}
  </div>}
  <div className="board-actions"><button onClick={()=>setArmy(side,makePreset('Классика',side))}>✦ Автозаполнение</button><button onClick={randomArmy}>⤨ Случайно</button><button onClick={()=>{setUndo({side,units});setArmy(side,[]);setPicked(null);setSource(null)}}>⌫ Очистить</button><button data-tutorial-target="mirror" onClick={()=>hotseatPresetControls?setArmy(side,mirror(armies[side==='white'?'black':'white'])):setArmy(side==='white'?'black':'white',mirror(units))}>⇄ Зеркалить</button>{source&&<button onClick={()=>{setArmy(side,units.filter(u=>u.square!==source));setSource(null);setPicked(null)}}>× Удалить</button>}</div>
  <div className="preset-row"><span>ПРЕСЕТЫ</span>{presetNames.map(p=><button key={p} onClick={()=>setArmy(side,makePreset(p,side))}>{p}</button>)}</div>

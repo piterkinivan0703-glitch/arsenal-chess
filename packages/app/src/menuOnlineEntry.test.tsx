@@ -129,6 +129,46 @@ describe('Хотсит: независимые армии и пресеты в �
   };
   const play = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[data-testid="builder-play"]')!;
 
+  it('крупная кнопка загрузки недоступна без сохранённых пресетов и включается после создания', () => {
+    savePresets([]);
+    const el = mountApp();
+    click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    const button = el.querySelector<HTMLButtonElement>('[data-testid="builder-load-preset"]')!;
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.classList.contains('builder-load-preset')).toBe(true);
+    expect(button.classList.contains('primary')).toBe(true);
+    expect(button.classList.contains('text-button')).toBe(false);
+    expect(button.textContent).toContain('Загрузить пресет');
+    expect(button.querySelector('[aria-hidden="true"]')?.textContent).toBe('↓');
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    const hint = el.querySelector<HTMLElement>('[data-testid="builder-no-presets-hint"]')!;
+    expect(hint.textContent).toContain('Нет сохранённых пресетов');
+    expect(hint.textContent).toContain('Сохранить как новый');
+    expect(button.getAttribute('aria-describedby')).toBe(hint.id);
+    click(button);
+    expect(el.querySelector('.preset-picker-modal')).toBeNull();
+    click(el.querySelectorAll('.board-actions button')[0]);
+    const white = board(el);
+    click(el.querySelector('[data-testid="builder-save-new"]'));
+    const input = el.querySelector<HTMLInputElement>('[data-testid="builder-new-preset-name"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Новая армия');
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    click(el.querySelector('[data-testid="builder-new-preset-confirm"]'));
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('false');
+    expect(el.querySelector('[data-testid="builder-no-presets-hint"]')).toBeNull();
+    const saved = loadPresets().find(p => p.name === 'Новая армия')!;
+    expect(saved).toBeDefined();
+    click(el.querySelectorAll('.board-actions button')[2]);
+    load(el, saved.id);
+    expect(board(el)).toEqual(white);
+    side(el, 1);
+    expect(board(el)).toEqual([]);
+  });
+
   it('обе стороны независимы при загрузке, ручной расстановке, сохранении и старте', () => {
     const presetWhite = getStandardArmy();
     const presetBlack = createPreset('Циан', armyToPieces(makePreset('Орда', 'white')));
