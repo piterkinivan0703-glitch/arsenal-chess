@@ -119,6 +119,7 @@ const RU = {
     difficulty: 'Сложность {{n}} из 5',
   },
   preview: {
+    effect: 'Эффект взятия', playCapture: 'Показать взятие',
     open: 'Предпросмотр', item: 'Предпросмотр: {{name}}', close: 'Закрыть предпросмотр', current: 'Текущая кастомизация', figures: 'Фигуры', theme: 'Тема сайта', game: 'Арсенал', turn: 'Текущий ход', selected: 'Выбранная фигура', move: 'Сборка хода', hint: 'Выберите действие', confirm: 'Подтвердить ход',
   },
   builder: {
@@ -691,6 +692,7 @@ const EN: Resource = {
     difficulty: 'Difficulty {{n}} of 5',
   },
   preview: {
+    effect: 'Capture effect', playCapture: 'Play capture',
     open: 'Preview', item: 'Preview: {{name}}', close: 'Close preview', current: 'Current customization', figures: 'Pieces', theme: 'Site theme', game: 'Arsenal', turn: 'Current turn', selected: 'Selected piece', move: 'Move builder', hint: 'Choose an action', confirm: 'Confirm move',
   },
   builder: {
