@@ -1819,3 +1819,33 @@ body{background:var(--bg-primary);color:var(--text-primary)}
   .builder .builder-readiness small { display: block; margin-left: 0; font-size: 10px; }
   .builder .builder-actionbar .builder-play { flex: 1 1 45%; min-width: 0; padding: 14px 12px; }
 }
+
+/* Крупная загрузка пресета в хотсите; остальные действия и sticky-панель не меняются. */
+.builder-preset-actions .builder-load-preset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 12px 18px;
+  border: 2px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 13px;
+  font-weight: 800;
+}
+.builder-preset-actions .builder-load-preset .builder-load-icon { float: none; margin: 0; font-size: 19px; line-height: 1; }
+.builder-preset-actions .builder-load-preset:not(:disabled):hover { filter: brightness(1.12); }
+.builder-preset-actions .builder-load-preset:not(:disabled):active { filter: brightness(.9); transform: translateY(1px); }
+.builder-preset-actions .builder-load-preset:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 3px; }
+.builder-preset-actions .builder-load-preset:disabled {
+  opacity: 1;
+  background: var(--bg-primary);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+.builder-no-presets-hint { flex-basis: 100%; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+@media (max-width: 480px) {
+  .builder-preset-actions { width: 100%; }
+  .builder-preset-actions .builder-load-preset { flex: 1 1 auto; min-width: 0; }
+}
