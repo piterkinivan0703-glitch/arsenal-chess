@@ -580,6 +580,7 @@ export function PresetPicker({
   weightLimit = 50,
   recommendedWeightLimit,
   recommendedWeightRange: rangeProp,
+  showTooHeavyReason = false,
   title,
   hint,
   locked = false,
@@ -598,6 +599,7 @@ export function PresetPicker({
   recommendedWeightLimit?: number;
   /** Диапазон рекомендуемого веса режима (иначе выводится из лимита). */
   recommendedWeightRange?: { min: number; max: number };
+  showTooHeavyReason?: boolean;
   title?: string;
   hint?: string;
   locked?: boolean;
@@ -647,7 +649,8 @@ export function PresetPicker({
                 data-too-heavy={tooHeavy ? "true" : undefined}
                 data-weight-class={weightClass}
                 disabled={locked || tooHeavy}
-                title={tooHeavy ? t("army_presets.tooHeavyBlocked") : undefined}
+                aria-disabled={showTooHeavyReason ? locked || tooHeavy : undefined}
+                title={tooHeavy ? t(showTooHeavyReason ? "builder.hotseatPresetTooHeavy" : "army_presets.tooHeavyBlocked") : undefined}
                 onClick={() => onPick(preset)}
               >
                 <span className="preset-picker-head">
@@ -665,6 +668,7 @@ export function PresetPicker({
                     {preset.isDefault && <span className="preset-badge standard">{t("army_presets.standard")}</span>}
                   </span>
                 </span>
+                {showTooHeavyReason && tooHeavy && <span className="hotseat-preset-too-heavy" data-testid="hotseat-preset-too-heavy">{t("builder.hotseatPresetTooHeavy")}</span>}
                 <PresetPreview preset={preset} side={side} />
                 <span className="preset-picker-meta">
                   {t("army_presets.weight", { weight, limit: weightLimit })} ·{" "}
