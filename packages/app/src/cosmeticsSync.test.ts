@@ -37,12 +37,24 @@ describe('очередь покупок и синхронизация', () => {
 });
 
 describe('частичные ответы и отложенные покупки', () => {
-  it('после ответа о недостаточном балансе выполняет повтор через две секунды', () => {
+  it('при недостатке средств показывает ошибку и удаляет pending без повтора', () => {
     vi.useFakeTimers(); let a=queuePurchase(createAccount('p_test',300),getCosmeticItem('effect-wave')!,1)!;
     const send=vi.fn(), failure=vi.fn(); const sync=new CosmeticsSync(()=>a,v=>{a=v},send,()=>true,failure);
     sync.changed(); const id=send.mock.calls[0]![1] as string;
     sync.receive({...a,gold:100,owned:[],pendingBonuses:[],cosmeticsRequestId:id});
-    expect(a.pendingPurchases).toHaveLength(1); expect(send).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(2000); expect(send).toHaveBeenCalledTimes(2); sync.dispose();
+    expect(a.pendingPurchases).toHaveLength(0); expect(failure).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(2000); expect(send).toHaveBeenCalledTimes(1); sync.dispose();
   });
 });
+
+ it('спустя две секунды после подтверждения не восстанавливает старый баланс или владение', () => {
+    vi.useFakeTimers();
+    let a=queuePurchase(createAccount('p_test',100),getCosmeticItem('effect-particles')!,1)!;
+    const send=vi.fn(); const sync=new CosmeticsSync(()=>a,v=>{a=v},send,()=>true,vi.fn());
+    sync.changed(); const id=send.mock.calls[0]![1] as string;
+    sync.receive({...a,gold:50,owned:['effect-particles'],pendingPurchases:[],pendingBonuses:[],cosmeticsRequestId:id});
+    vi.advanceTimersByTime(2000);
+    sync.receive({...a,gold:100,owned:[],pendingPurchases:[],pendingBonuses:[],cosmeticsRequestId:id});
+    expect(a.gold).toBe(50); expect(a.owned).toEqual(['effect-particles']); expect(send).toHaveBeenCalledTimes(1);
+    sync.dispose();
+ });

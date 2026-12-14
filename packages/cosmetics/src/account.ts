@@ -118,16 +118,16 @@ function fail(
   return { ok: false, account, code, message };
 }
 
-/** Покупка: проверяем каталог, дубликат и баланс. Золото списывается атомарно. */
-export function buyItem(account: CosmeticAccount, itemId: string): CosmeticResult {
+/** Платная покупка ожидает серверного подтверждения; баланс и owned не меняются. */
+export function buyItem(account: CosmeticAccount, itemId: string, timestamp: number = Date.now()): CosmeticResult {
   const item = getCosmeticItem(itemId);
   if (!item) return fail(account, 'UNKNOWN_ITEM', `Неизвестный предмет: ${itemId}`);
   // Бесплатные предметы не покупаются: их просто экипируют.
   if (isFreeItem(item)) {
     return fail(account, 'ALREADY_OWNED', 'Этот предмет бесплатный — экипируйте его.');
   }
-  if (owns(account, item.id)) {
-    return fail(account, 'ALREADY_OWNED', 'Этот предмет уже куплен.');
+  if (owns(account, item.id) || account.pendingPurchases?.some(p => p.itemId === item.id)) {
+    return fail(account, 'ALREADY_OWNED', 'Этот предмет уже куплен или ожидает подтверждения.');
   }
   if (account.gold < item.price) {
     return fail(account, 'NOT_ENOUGH_GOLD', 'Недостаточно золота.');
@@ -137,8 +137,7 @@ export function buyItem(account: CosmeticAccount, itemId: string): CosmeticResul
     item,
     account: {
       ...account,
-      gold: clampGold(account.gold - item.price),
-      owned: [...account.owned, item.id],
+      pendingPurchases: [...(account.pendingPurchases ?? []), { itemId: item.id, timestamp }],
     },
   };
 }
@@ -240,7 +239,7 @@ export function normalizeAccount(
 
 /**
  * Слияние локального и серверного аккаунтов (офлайн-прогресс не теряется):
- * золото — максимум, покупки — объединение, экипировка — приоритет `local`,
+ * золото — серверное, покупки — объединение, экипировка — приоритет `local`,
  * бонус — более поздняя дата.
  */
 export function mergeAccounts(server: CosmeticAccount, local: CosmeticAccount): CosmeticAccount {
@@ -268,7 +267,7 @@ export function mergeAccounts(server: CosmeticAccount, local: CosmeticAccount): 
       : local.lastDailyBonus;
   return normalizeAccount({
     playerId: server.playerId,
-    gold: Math.max(server.gold, local.gold),
+    gold: server.gold,
     owned,
     equipped,
     lastDailyBonus,

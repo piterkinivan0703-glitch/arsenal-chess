@@ -3,8 +3,8 @@ import { buyItem, clampGold, mergeAccounts } from '@arsenal/cosmetics';
 
 /** Purchases are not applied optimistically: ownership comes only from D1. */
 export function queuePurchase(account: CosmeticAccount, item: CosmeticItem, timestamp = Date.now()): CosmeticAccount | null {
-  if (item.free || !buyItem(account, item.id).ok || account.pendingPurchases?.some(p => p.itemId === item.id)) return null;
-  return {...account, pendingPurchases:[...(account.pendingPurchases ?? []), {itemId:item.id,timestamp}]};
+  const result = buyItem(account, item.id, timestamp);
+  return result.ok ? result.account : null;
 }
 export function queueBonus(account: CosmeticAccount, id: string, gold: number): CosmeticAccount {
   if (account.pendingBonuses?.some(b => b.id === id)) return account;
@@ -63,27 +63,17 @@ export class CosmeticsSync {
     const current=this.get();
     const remaining = new Set(reply.pendingPurchases.map(p => `${p.itemId}:${p.timestamp}`));
     const sentPurchases = new Set((sent.pendingPurchases ?? []).map(p => `${p.itemId}:${p.timestamp}`));
-    const purchases=(current.pendingPurchases ?? []).filter(p => !sentPurchases.has(`${p.itemId}:${p.timestamp}`) || remaining.has(`${p.itemId}:${p.timestamp}`));
-    const rejected=(sent.pendingPurchases ?? []).some(p => !remaining.has(`${p.itemId}:${p.timestamp}`) && !reply.owned.includes(p.itemId));
+    const purchases=(current.pendingPurchases ?? []).filter(p => !sentPurchases.has(`${p.itemId}:${p.timestamp}`));
+    const rejected=(sent.pendingPurchases ?? []).some(p => remaining.has(`${p.itemId}:${p.timestamp}`) || !reply.owned.includes(p.itemId));
     if (rejected) this.onFailure();
     const acknowledged=reply.processedBonusIds ?? {};
     const bonuses=(current.pendingBonuses ?? []).filter(b => !Object.prototype.hasOwnProperty.call(acknowledged,b.id));
-    const merged=mergeAccounts(reply,current);
-    const account: CosmeticAccount = {...current,gold:clampGold(reply.gold),owned:merged.owned,equipped:merged.equipped,
+    const merged=mergeAccounts(reply,{...current,owned:reply.owned});
+    const account: CosmeticAccount = {...current,gold:clampGold(reply.gold),owned:reply.owned,equipped:merged.equipped,
       lastDailyBonus: current.lastDailyBonus && (!reply.lastDailyBonus || current.lastDailyBonus > reply.lastDailyBonus) ? current.lastDailyBonus : reply.lastDailyBonus,
       pendingPurchases:purchases,pendingBonuses:bonuses};
     this.apply(account);
     this.sent=null;
-    const waiting=reply.pendingPurchases.length > 0;
-    if (waiting) {
-      this.sent=account;
-      const delays=[2000,4000,8000];
-      this.timer=setTimeout(() => {
-        if (this.retries >= delays.length) { this.fail(); return; }
-        this.retries++; this.transmit(this.get());
-      },delays[Math.min(this.retries,delays.length-1)]);
-      return;
-    }
     this.retries=0;
     if (purchases.length || bonuses.length) this.dirty=true;
     this.pump();

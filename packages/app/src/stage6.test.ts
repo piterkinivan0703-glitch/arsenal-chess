@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createGame } from '@arsenal/rules-engine';
 import {
-  buyItem,
   createAccount,
   equipItem,
   gameCosmetics,
@@ -23,12 +22,8 @@ import { makePreset } from './data';
 const noop = () => undefined;
 
 function maxedAccount(): CosmeticAccount {
-  let account = createAccount('p_test', 1000);
-  for (const id of ['board-marble', 'figures-neon', 'effect-wave']) {
-    const bought = buyItem(account, id);
-    expect(bought.ok).toBe(true);
-    if (!bought.ok) continue;
-    account = bought.account;
+  let account = {...createAccount('p_test', 450), owned:['board-marble','figures-neon','effect-wave']};
+  for (const id of account.owned) {
     const equipped = equipItem(account, id);
     expect(equipped.ok).toBe(true);
     if (equipped.ok) account = equipped.account;
