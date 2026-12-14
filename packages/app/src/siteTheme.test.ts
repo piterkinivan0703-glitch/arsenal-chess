@@ -217,7 +217,7 @@ describe('регрессия: темы доски не тронуты', () => {
   });
 
   it('общий каталог не потерял старые предметы', () => {
-    for (const id of ['board-graphite', 'board-neon', 'figures-classic', 'effect-wave', 'emoji-gold']) {
+    for (const id of ['board-graphite', 'board-neon', 'figures-classic', 'effect-wave']) {
       expect(COSMETIC_ITEMS.some((item) => item.id === id), id).toBe(true);
     }
   });

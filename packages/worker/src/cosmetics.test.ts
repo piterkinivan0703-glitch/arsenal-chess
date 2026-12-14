@@ -148,6 +148,24 @@ describe("интеграция: синхронизация и удаление �
     expect((await store.syncCosmetics(playerId, { playerId, owned: [], equipped: {} })).equipped.site_theme).toBe("site-cosmos");
   });
 
+  it("старый emoji id пропускается при реальной синхронизации без потери экипировки", async () => {
+    const client = await connect();
+    await client.next("season_state", 20000);
+    client.send({ type:"cosmetics_sync", playerId:"p_legacy_emoji", gold:150,
+      owned:["emoji-gold","board-neon","effect-fire"],
+      equipped:{ emoji_pack:"emoji-gold", board_skin:"board-neon", capture_effect:"effect-fire" } });
+    const response = await client.next("cosmetics", 20000);
+    expect(response.owned).toContain("board-neon");
+    expect(response.owned).toContain("effect-fire");
+    expect(response.owned).not.toContain("emoji-gold");
+    expect(response.equipped).toMatchObject({board_skin:"board-neon", capture_effect:"effect-fire"});
+    expect(response.equipped.emoji_pack).toBeUndefined();
+    const loaded = await new D1Store(env.DB).syncCosmetics("p_legacy_emoji", {playerId:"p_legacy_emoji",owned:[],equipped:{}});
+    expect(loaded.equipped).toMatchObject({board_skin:"board-neon",capture_effect:"effect-fire"});
+    expect(loaded.owned).not.toContain("emoji-gold");
+    client.close();
+  }, 30000);
+
   it("cosmetics_sync принимает бесплатные дефолты без owned", async () => {
     const client = await connect();
     await client.next("season_state", 20000);

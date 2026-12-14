@@ -237,13 +237,12 @@ describe("Коллекция: регрессия старых предметов
     expect(card(el, "figures-neon")!.textContent).toContain("200");
   });
 
-  it("в магазине пять вкладок и среди них нет color_theme", () => {
+  it("в магазине четыре вкладки и среди них нет color_theme", () => {
     const types: CosmeticType[] = [
       "board_skin",
       "figure_skin",
       "site_theme",
       "capture_effect",
-      "emoji_pack",
     ];
     const el = mountCollection(createAccount("p_test", 1000));
     expect([...el.querySelectorAll('[role="tab"]')]).toHaveLength(types.length);
@@ -252,8 +251,7 @@ describe("Коллекция: регрессия старых предметов
     expect(tabTexts.filter((text) => text.includes("Темы"))).toHaveLength(1);
     act(() => tab(el, "Эффекты").click());
     expect(card(el, "effect-wave")).not.toBeNull();
-    act(() => tab(el, "Эмодзи").click());
-    expect(card(el, "emoji-gold")).not.toBeNull();
+    expect(tabTexts.some(text => text.includes("Эмодзи"))).toBe(false);
   });
 });
 
@@ -321,7 +319,7 @@ describe('бесплатный предпросмотр косметики', () 
 describe('стабильный порядок по редкости во всех вкладках', () => {
   it.each([
     ['Доски', 'board_skin'], ['Фигуры', 'figure_skin'], ['Темы', 'site_theme'],
-    ['Эффекты', 'capture_effect'], ['Эмодзи', 'emoji_pack'],
+    ['Эффекты', 'capture_effect'],
   ] as const)('%s: common, rare, epic, legendary; порядок каталога внутри группы', (label, type) => {
     const el = mountCollection(createAccount('p_test', 0));
     const catalog = COSMETIC_ITEMS.filter(item => item.type === type);
@@ -334,5 +332,19 @@ describe('стабильный порядок по редкости во все�
     expect(cards.map(node => node.dataset.cosmeticId)).toEqual(expected);
     expect(cards.map(node => node.dataset.rarity)).toEqual(rarityOrder.flatMap(rarity => catalog.filter(item => item.rarity === rarity).map(() => rarity)));
     expect(cards).toHaveLength(catalog.length);
+  });
+});
+
+describe('новые эффекты в коллекции', () => {
+  it('показывает все четыре эффекта в порядке редкости с превью', () => {
+    const el = mountCollection(createAccount('p_test', 1000));
+    act(() => tab(el, 'Эффекты').click());
+    const cards = [...el.querySelectorAll<HTMLElement>('[data-cosmetic-id]')];
+    const ids = cards.map(c => c.dataset.cosmeticId);
+    for (const id of ['lightning','fire','ice','burst']) {
+      expect(card(el, `effect-${id}`)?.querySelector(`.effect-preview.effect-${id}`)).not.toBeNull();
+    }
+    expect(ids.indexOf('effect-fire')).toBeLessThan(ids.indexOf('effect-ice'));
+    expect(ids.indexOf('effect-lightning')).toBeLessThan(ids.indexOf('effect-burst'));
   });
 });

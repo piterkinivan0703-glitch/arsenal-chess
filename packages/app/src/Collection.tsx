@@ -49,7 +49,6 @@ const TABS: Tab[] = [
   { type: 'figure_skin', labelKey: 'collection.figures', icon: '✦' },
   { type: 'site_theme', labelKey: 'collection.themes', icon: '🖌️' },
   { type: 'capture_effect', labelKey: 'collection.effects', icon: '💥' },
-  { type: 'emoji_pack', labelKey: 'collection.emoji', icon: '🙂' },
 ];
 
 const RARITY_ORDER: Record<CosmeticItem['rarity'], number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
@@ -146,16 +145,6 @@ function EffectPreview({ item }: { item: CosmeticItem }) {
   );
 }
 
-function EmojiPreview({ item }: { item: CosmeticItem }) {
-  return (
-    <span className="emoji-preview" aria-hidden="true">
-      {(item.emojis ?? []).map((emoji) => (
-        <span key={emoji}>{emoji}</span>
-      ))}
-    </span>
-  );
-}
-
 function Preview({ item }: { item: CosmeticItem }) {
   switch (item.type) {
     case 'board_skin':
@@ -173,8 +162,6 @@ function Preview({ item }: { item: CosmeticItem }) {
       return <SiteThemePreview item={item} />;
     case 'capture_effect':
       return <EffectPreview item={item} />;
-    case 'emoji_pack':
-      return <EmojiPreview item={item} />;
   }
 }
 

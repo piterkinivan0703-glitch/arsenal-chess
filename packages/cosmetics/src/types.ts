@@ -11,7 +11,7 @@ export type CosmeticType =
   | 'color_theme'
   | 'site_theme'
   | 'capture_effect'
-  | 'emoji_pack';
+  | 'emoji_pack'; // Legacy protocol slot; no catalog items.
 
 export type CosmeticRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
@@ -21,7 +21,6 @@ export const COSMETIC_TYPES: readonly CosmeticType[] = [
   'color_theme',
   'site_theme',
   'capture_effect',
-  'emoji_pack',
 ] as const;
 
 /** Палитра доски: цвета полей и акцент (подсветка последнего хода). */
@@ -114,7 +113,7 @@ export interface ColorTheme {
 }
 
 /** Анимация взятия: частицы / вспышка / волна. */
-export type CaptureEffect = 'particles' | 'flash' | 'wave';
+export type CaptureEffect = 'particles' | 'flash' | 'wave' | 'lightning' | 'fire' | 'ice' | 'burst';
 
 export interface CosmeticItem {
   id: string;
@@ -144,7 +143,6 @@ export interface CosmeticItem {
   /** Глобальная тема интерфейса (для site_theme). */
   siteTheme?: SiteTheme;
   effect?: CaptureEffect;
-  emojis?: readonly string[];
   /**
    * Бесплатный предмет: доступен без покупки и не списывает золото.
    * Используется цветовыми темами (и базовыми наборами фигур).
