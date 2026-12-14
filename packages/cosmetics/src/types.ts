@@ -162,6 +162,12 @@ export interface CosmeticAccount {
   equipped: Equipped;
   /** Дата последнего ежедневного бонуса, UTC `YYYY-MM-DD`; null — ещё не получал. */
   lastDailyBonus: string | null;
+  /** Покупки, ожидающие подтверждения сервера. */
+  pendingPurchases?: Array<{ itemId: string; timestamp: number }>;
+  /** Не подтверждённые сервером начисления с устойчивыми идентификаторами. */
+  pendingBonuses?: Array<{ id: string; gold: number }>;
+  /** Идентификаторы начислений, уже учтённых сервером. */
+  processedBonusIds?: Record<string, string>;
 }
 
 export type GameOutcome = 'win' | 'loss' | 'draw';

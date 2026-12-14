@@ -19,6 +19,7 @@ import Collection from './Collection';
 import Legal from './Legal';
 import type { LegalKind } from './Legal';
 import { clearCosmeticAccount, loadCosmeticAccount, saveCosmeticAccount } from './cosmeticsStore';
+import { CosmeticsSync, queueBonus, queuePurchase } from './cosmeticsSync';
 import { applySiteTheme, resolveStartupTheme, setSiteTheme } from './themeStore';
 import { t, useI18n } from './i18n';
 import { trackEvent } from './analytics';
@@ -45,11 +46,9 @@ import type { SeasonBannerData } from './SeasonBanner';
 import type { League } from '@arsenal/rating';
 import {
   awardGameGold,
-  buyItem,
   claimDailyBonus,
   equipItem,
   gameCosmetics,
-  mergeAccounts,
   unequipItem,
 } from '@arsenal/cosmetics';
 import type { CosmeticAccount, CosmeticItem, CosmeticType } from '@arsenal/cosmetics';
@@ -642,13 +641,29 @@ export default function App() {
    * `site_theme` применяется к <html> и запоминается в localStorage
    * (мгновенный старт до загрузки аккаунта).
    */
-  const applyCosmetics = (next: CosmeticAccount): void => {
+  const persistCosmetics = (next: CosmeticAccount): void => {
     cosmeticsRef.current = next;
     saveCosmeticAccount(next);
     setCosmetics(next);
     setSiteTheme(next.equipped.site_theme ?? null);
-    if (client.getStatus() === 'open') client.syncCosmetics(next);
   };
+  const cosmeticSyncRef = useRef<CosmeticsSync | null>(null);
+  if (!cosmeticSyncRef.current) cosmeticSyncRef.current = new CosmeticsSync(
+    () => cosmeticsRef.current, persistCosmetics,
+    (account, id) => client.syncCosmetics(account, id),
+    () => client.getStatus() === 'open',
+    () => dispatch({type:'toast',value: t('toasts.purchaseRetryFailed')}),
+  );
+  const applyCosmetics = (next: CosmeticAccount): void => {
+    persistCosmetics(next);
+    cosmeticSyncRef.current?.changed();
+  };
+  const applyGoldReward = (next: CosmeticAccount, id: string, amount: number): void => {
+    const current = cosmeticsRef.current;
+    applyCosmetics(queueBonus({...next,gold:current.gold}, id, amount));
+  };
+
+  useEffect(() => () => cosmeticSyncRef.current?.dispose(), []);
 
   // Старт: тема из localStorage (после аккаунта — с проверкой владения).
   useEffect(() => {
@@ -920,21 +935,7 @@ export default function App() {
           },
         });
       } else if (msg.type === 'cosmetics' && msg.playerId === playerId) {
-        // Серверная копия + офлайн-прогресс: max золота, union покупок.
-        const merged = mergeAccounts(
-          {
-            playerId: msg.playerId,
-            gold: msg.gold,
-            owned: msg.owned,
-            equipped: msg.equipped,
-            lastDailyBonus: msg.lastDailyBonus,
-          },
-          cosmeticsRef.current,
-        );
-        cosmeticsRef.current = merged;
-        saveCosmeticAccount(merged);
-        setCosmetics(merged);
-        setSiteTheme(merged.equipped.site_theme ?? null);
+        cosmeticSyncRef.current?.receive(msg);
       }
     });
     return off;
@@ -994,7 +995,7 @@ export default function App() {
   useEffect(() => {
     const result = claimDailyBonus(cosmeticsRef.current);
     if (result.amount > 0) {
-      applyCosmetics(result.account);
+      applyGoldReward(result.account, `__bonus:daily-${result.account.lastDailyBonus}`, result.amount);
       dispatch({ type: 'toast', value: t('toasts.dailyBonus', { amount: result.amount }) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1002,7 +1003,7 @@ export default function App() {
 
   // Синхронизация косметики при каждом подключении к серверу.
   useEffect(() => {
-    const send = () => client.syncCosmetics(cosmeticsRef.current);
+    const send = () => cosmeticSyncRef.current?.connected();
     if (client.getStatus() === 'open') send();
     const off = client.onStatus((status) => {
       if (status === 'open') send();
@@ -1020,7 +1021,7 @@ export default function App() {
     const myColor = s.mode === 'online' && s.online ? s.online.color : 'white';
     const outcome = game.winner === null ? 'draw' : game.winner === myColor ? 'win' : 'loss';
     const result = awardGameGold(cosmeticsRef.current, outcome);
-    applyCosmetics(result.account);
+    applyGoldReward(result.account, `__bonus:game-${crypto.randomUUID()}`, result.amount);
     dispatch({ type: 'toast', value: t('toasts.gameReward', { amount: result.amount }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.game, s.mode, s.online]);
@@ -1243,7 +1244,7 @@ export default function App() {
           cosmetics={gameCosmetics(cosmetics)}
           onGameEnd={(outcome) => {
             const result = awardGameGold(cosmeticsRef.current, outcome);
-            applyCosmetics(result.account);
+            applyGoldReward(result.account, `__bonus:game-${crypto.randomUUID()}`, result.amount);
             dispatch({ type: 'toast', value: t('toasts.gameReward', { amount: result.amount }) });
           }}
         />
@@ -1281,7 +1282,7 @@ export default function App() {
           cosmetics={gameCosmetics(cosmetics)}
           onGameEnd={(outcome) => {
             const result = awardGameGold(cosmeticsRef.current, outcome);
-            applyCosmetics(result.account);
+            applyGoldReward(result.account, `__bonus:game-${crypto.randomUUID()}`, result.amount);
             dispatch({ type: 'toast', value: t('toasts.gameReward', { amount: result.amount }) });
           }}
         />
@@ -1391,13 +1392,11 @@ export default function App() {
           account={cosmetics}
           onBack={() => dispatch({ type: 'screen', value: 'menu' })}
           onBuy={(item) => {
-            const result = buyItem(cosmeticsRef.current, item.id);
-            if (result.ok) {
-              applyCosmetics(result.account);
-              trackEvent('purchase', { item: item.id, type: item.type, price: item.price });
-              dispatch({ type: 'toast', value: t('toasts.bought', { name: lang === 'en' ? item.nameEn : item.name }) });
+            const next = queuePurchase(cosmeticsRef.current, item);
+            if (next) {
+              applyCosmetics(next);
             } else {
-              dispatch({ type: 'toast', value: result.message });
+              dispatch({ type: 'toast', value: t('toasts.purchaseUnavailable') });
             }
           }}
           onEquip={(item) => {
@@ -1415,7 +1414,7 @@ export default function App() {
           onClaimDaily={() => {
             const result = claimDailyBonus(cosmeticsRef.current);
             if (result.amount > 0) {
-              applyCosmetics(result.account);
+              applyGoldReward(result.account, `__bonus:daily-${result.account.lastDailyBonus}`, result.amount);
               dispatch({ type: 'toast', value: t('toasts.dailyBonus', { amount: result.amount }) });
             } else {
               dispatch({ type: 'toast', value: t('toasts.dailyClaimed') });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CosmeticAccount, CosmeticResult } from './types';
 import {
   COSMETIC_ITEMS,
   DAILY_BONUS_GOLD,
@@ -7,7 +8,7 @@ import {
   MIN_COSMETIC_PRICE,
   STARTING_GOLD,
   awardGameGold,
-  buyItem,
+  buyItem as queueItem,
   catalogCounts,
   claimDailyBonus,
   createAccount,
@@ -22,6 +23,14 @@ import {
   unequipItem,
   utcDay,
 } from './index';
+
+/** Server-confirmed account fixture for tests of equipment, not purchase logic. */
+function confirmedPurchaseFixture(account: CosmeticAccount, itemId: string): CosmeticResult {
+  const result = queueItem(account, itemId, 1);
+  if (!result.ok) return result;
+  return {...result, account: {...result.account, gold: account.gold - result.item.price,
+    owned: [...account.owned, itemId], pendingPurchases: (account.pendingPurchases ?? [])}};
+}
 
 const day = (iso: string): number => new Date(`${iso}T12:00:00Z`).getTime();
 
@@ -177,7 +186,7 @@ describe('покупка и экипировка', () => {
       expect(owns(account, id)).toBe(true);
       expect(account.owned).not.toContain(id);
       expect(account.equipped[type]).toBe(id);
-      const attempt = buyItem(account, id);
+      const attempt = confirmedPurchaseFixture(account, id);
       expect(attempt.ok).toBe(false);
       expect(attempt.account.gold).toBe(0);
       expect(equipItem({ ...account, equipped: {} }, id).ok).toBe(true);
@@ -188,12 +197,12 @@ describe('покупка и экипировка', () => {
     expect(mergeAccounts({ ...account, equipped: {} }, normalized).equipped).toEqual(account.equipped);
   });
 
-  it('платные доски и фигуры требуют покупки и списывают цену', () => {
+  it('подтверждённые сервером покупки доступны для экипировки', () => {
     for (const [id, price] of [['board-marble', 150], ['board-neon', 300], ['figures-neon', 200], ['figures-fantasy', 200]] as const) {
       const account = createAccount('p_test', 500);
       expect(owns(account, id)).toBe(false);
       expect(equipItem(account, id).ok).toBe(false);
-      const bought = buyItem(account, id);
+      const bought = confirmedPurchaseFixture(account, id);
       expect(bought.ok).toBe(true);
       expect(bought.account.gold).toBe(500 - price);
       expect(bought.account.owned).toContain(id);
@@ -201,9 +210,9 @@ describe('покупка и экипировка', () => {
     }
   });
 
-  it('покупка списывает золото и добавляет предмет в коллекцию', () => {
+  it('подтверждённая сервером покупка меняет баланс и владение', () => {
     const account = createAccount('p_test');
-    const result = buyItem(account, 'effect-particles');
+    const result = confirmedPurchaseFixture(account, 'effect-particles');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.account.gold).toBe(50);
@@ -213,7 +222,7 @@ describe('покупка и экипировка', () => {
 
   it('нельзя купить предмет дороже баланса', () => {
     const account = createAccount('p_test');
-    const result = buyItem(account, 'board-neon');
+    const result = confirmedPurchaseFixture(account, 'board-neon');
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe('NOT_ENOUGH_GOLD');
@@ -221,14 +230,14 @@ describe('покупка и экипировка', () => {
   });
 
   it('нельзя купить предмет дважды или неизвестный предмет', () => {
-    const bought = buyItem(createAccount('p_test'), 'effect-particles');
+    const bought = confirmedPurchaseFixture(createAccount('p_test'), 'effect-particles');
     expect(bought.ok).toBe(true);
     if (!bought.ok) return;
-    const duplicate = buyItem(bought.account, 'effect-particles');
+    const duplicate = confirmedPurchaseFixture(bought.account, 'effect-particles');
     expect(duplicate.ok).toBe(false);
     if (!duplicate.ok) expect(duplicate.code).toBe('ALREADY_OWNED');
 
-    const unknown = buyItem(bought.account, 'board-diamond');
+    const unknown = confirmedPurchaseFixture(bought.account, 'board-diamond');
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) expect(unknown.code).toBe('UNKNOWN_ITEM');
   });
@@ -243,7 +252,7 @@ describe('покупка и экипировка', () => {
   it('экипировка переключается внутри типа, покупки сохраняются', () => {
     let account = createAccount('p_test', 500);
     for (const id of ['board-marble', 'board-neon']) {
-      const result = buyItem(account, id);
+      const result = confirmedPurchaseFixture(account, id);
       expect(result.ok).toBe(true);
       if (result.ok) account = result.account;
     }
@@ -266,7 +275,7 @@ describe('покупка и экипировка', () => {
 
   it('бесплатные темы не покупаются и не списывают золото', () => {
     const account = createAccount('p_test', 100);
-    const attempt = buyItem(account, 'theme-crimson');
+    const attempt = confirmedPurchaseFixture(account, 'theme-crimson');
     expect(attempt.ok).toBe(false);
     if (!attempt.ok) expect(attempt.code).toBe('ALREADY_OWNED');
     expect(attempt.account.gold).toBe(100);
@@ -295,7 +304,7 @@ describe('покупка и экипировка', () => {
       'figures-pirates': 170,
     })) {
       const before = account.gold;
-      const result = buyItem(account, id);
+      const result = confirmedPurchaseFixture(account, id);
       expect(result.ok, id).toBe(true);
       if (!result.ok) return;
       expect(result.account.gold).toBe(before - price);
@@ -305,7 +314,7 @@ describe('покупка и экипировка', () => {
   });
 
   it('на 100 стартовых золота можно купить частицы', () => {
-    const result = buyItem(createAccount('p_test'), 'effect-particles');
+    const result = confirmedPurchaseFixture(createAccount('p_test'), 'effect-particles');
     expect(result.ok).toBe(true);
     expect(result.account.gold).toBe(50);
   });
@@ -324,7 +333,7 @@ describe('gameCosmetics: применение в партии', () => {
   it('экипированные скины попадают в Game', () => {
     let account = createAccount('p_test', 700);
     for (const id of ['board-marble', 'figures-neon', 'effect-wave']) {
-      const bought = buyItem(account, id);
+      const bought = confirmedPurchaseFixture(account, id);
       expect(bought.ok).toBe(true);
       if (!bought.ok) return;
       account = bought.account;
@@ -348,7 +357,7 @@ describe('gameCosmetics: применение в партии', () => {
     expect(theme.ok).toBe(true);
     if (!theme.ok) return;
     account = theme.account;
-    const skin = buyItem(account, 'figures-fantasy');
+    const skin = confirmedPurchaseFixture(account, 'figures-fantasy');
     expect(skin.ok).toBe(true);
     if (!skin.ok) return;
     account = equipItem(skin.account, 'figures-fantasy').account as typeof account;
@@ -395,7 +404,7 @@ describe('нормализация и слияние аккаунтов', () => 
     const account = normalizeAccount({ playerId: 'p_test', owned: [], equipped: {} })!;
     expect(account.equipped.site_theme).toBe('site-default');
     expect(owns(account, 'site-default')).toBe(true);
-    expect(buyItem(account, 'site-default').ok).toBe(false);
+    expect(confirmedPurchaseFixture(account, 'site-default').ok).toBe(false);
     expect(account.owned).not.toContain('site-default');
     expect(normalizeAccount({ ...account, equipped: { site_theme: 'site-cosmos' } })!.equipped.site_theme).toBe('site-default');
     expect(normalizeAccount({ ...account, owned: ['site-cosmos'], equipped: { site_theme: 'site-cosmos' } })!.equipped.site_theme).toBe('site-cosmos');
@@ -433,7 +442,7 @@ describe('нормализация и слияние аккаунтов', () => 
     expect(normalizeAccount({ playerId: '' })).toBeNull();
   });
 
-  it('слияние сохраняет офлайн-прогресс и приоритет локальной экипировки', () => {
+  it('слияние сохраняет серверный баланс и приоритет локальной экипировки', () => {
     const server = {
       ...createAccount('p_test', 40),
       owned: ['board-graphite', 'figures-classic'],
@@ -447,7 +456,7 @@ describe('нормализация и слияние аккаунтов', () => 
       lastDailyBonus: '2026-12-05',
     };
     const merged = mergeAccounts(server, local);
-    expect(merged.gold).toBe(120);
+    expect(merged.gold).toBe(40);
     expect(merged.owned).toEqual(['board-graphite', 'figures-classic', 'effect-particles']);
     expect(merged.equipped).toEqual({
       board_skin: 'board-graphite',
@@ -461,7 +470,7 @@ describe('нормализация и слияние аккаунтов', () => 
   it('золото не уходит в минус и не переполняется', () => {
     const account = normalizeAccount({ playerId: 'p_test', gold: -500 });
     expect(account?.gold).toBe(0);
-    const bought = buyItem(createAccount('p_test', 0), 'board-graphite');
+    const bought = confirmedPurchaseFixture(createAccount('p_test', 0), 'board-graphite');
     expect(bought.ok).toBe(false);
     if (!bought.ok) expect(bought.account.gold).toBe(0);
     const rich = normalizeAccount({ playerId: 'p_test', gold: Number.MAX_SAFE_INTEGER });
@@ -485,9 +494,28 @@ describe('удалённые эмодзи и новые эффекты', () => {
     expect(item).toMatchObject({type:'capture_effect',effect:id,price,rarity,name,nameEn});
     expect(item.description.length).toBeGreaterThan(5);
     expect(item.descriptionEn.length).toBeGreaterThan(5);
-    const bought = buyItem(createAccount('test',1000), item.id);
+    const bought = confirmedPurchaseFixture(createAccount('test',1000), item.id);
     expect(bought.ok).toBe(true);
     expect(owns(bought.account,item.id)).toBe(true);
     expect(bought.account.gold).toBe(1000-price);
+  });
+});
+
+
+describe('платная покупка только через подтверждение сервера', () => {
+  it('buyItem ставит запрос в очередь, не меняя gold и owned', () => {
+    const original=createAccount('pending_test',100);
+    const result=queueItem(original,'effect-particles',123);
+    expect(result.ok).toBe(true);
+    expect(result.account.gold).toBe(100);
+    expect(result.account.owned).toEqual([]);
+    expect(result.account.pendingPurchases).toEqual([{itemId:'effect-particles',timestamp:123}]);
+    expect(queueItem(result.account,'effect-particles',124).ok).toBe(false);
+  });
+  it('mergeAccounts всегда использует серверный баланс даже если локальный выше', () => {
+    const server={...createAccount('p',50),owned:['effect-particles']};
+    const local=createAccount('p',100);
+    expect(mergeAccounts(server,local).gold).toBe(50);
+    expect(mergeAccounts(server,local).owned).toContain('effect-particles');
   });
 });

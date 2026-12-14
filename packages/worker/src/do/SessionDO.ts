@@ -338,8 +338,16 @@ export class SessionDO extends DurableObject<Env> {
       }
 
       case "cosmetics_sync": {
-        const account = await this.store.syncCosmetics(msg.playerId, msg);
-        this.sendMsg(ws, { type: "cosmetics", ...account });
+        // The wire parser intentionally strips unknown fields. Validate the optional
+        // extensions in normalizeAccount while leaving protocol.ts unchanged.
+        const extensions = JSON.parse(raw) as Record<string, unknown>;
+        const account = await this.store.syncCosmetics(msg.playerId, {
+          ...msg,
+          pendingPurchases: Array.isArray(extensions.pendingPurchases) ? extensions.pendingPurchases.slice(0, 64) : undefined,
+          pendingBonuses: Array.isArray(extensions.pendingBonuses) ? extensions.pendingBonuses.slice(0, 64) : undefined,
+        });
+        const requestId = typeof extensions.cosmeticsRequestId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(extensions.cosmeticsRequestId) ? extensions.cosmeticsRequestId : undefined;
+        this.sendMsg(ws, { type: "cosmetics", ...account, ...(requestId ? {cosmeticsRequestId: requestId} : {}) });
         return;
       }
 

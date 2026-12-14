@@ -95,8 +95,10 @@ describe('каталог глобальных тем', () => {
     const bought = buyItem(account, 'site-cosmos');
     expect(bought.ok).toBe(true);
     if (!bought.ok) return;
-    expect(bought.account.gold).toBe(0);
-    expect(equipItem(bought.account, 'site-cosmos').ok).toBe(true);
+    expect(bought.account.gold).toBe(120);
+    expect(equipItem(bought.account, 'site-cosmos').ok).toBe(false);
+    const confirmed = {...bought.account, gold: 0, owned:['site-cosmos'], pendingPurchases:[]};
+    expect(equipItem(confirmed, 'site-cosmos').ok).toBe(true);
   });
 });
 

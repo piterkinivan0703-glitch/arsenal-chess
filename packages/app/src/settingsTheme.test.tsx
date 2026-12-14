@@ -98,7 +98,7 @@ describe("Настройки: выбор глобальной темы", () => {
     const bought = buyItem(account, "site-ocean");
     expect(bought.ok).toBe(true);
     if (!bought.ok) return;
-    account = bought.account;
+    account = {...bought.account, owned:["site-ocean"], pendingPurchases:[]};
 
     const picked: Array<CosmeticItem | null> = [];
     const el = mountSettings(account, (item) => picked.push(item));

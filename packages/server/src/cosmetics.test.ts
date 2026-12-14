@@ -32,7 +32,7 @@ describe("CosmeticsService", () => {
     expect(account.equipped).toEqual({});
   });
 
-  it("sync сливает офлайн-прогресс: золото max, покупки union", () => {
+  it("sync сохраняет серверное золото и объединяет покупки", () => {
     const service = new CosmeticsService();
     const saved: number[] = [];
     service.onSave = (account) => saved.push(account.gold);
@@ -44,7 +44,7 @@ describe("CosmeticsService", () => {
       equipped: { board_skin: "board-graphite" },
       lastDailyBonus: "2026-12-05",
     });
-    expect(first.gold).toBe(150);
+    expect(first.gold).toBe(100);
     expect(first.owned).toEqual(["board-graphite"]);
     expect(first.equipped.board_skin).toBe("board-graphite");
 
@@ -55,7 +55,7 @@ describe("CosmeticsService", () => {
       equipped: { capture_effect: "effect-particles" },
       lastDailyBonus: "2026-12-04",
     });
-    expect(second.gold).toBe(150);
+    expect(second.gold).toBe(100);
     expect(second.owned).toEqual(["board-graphite", "effect-particles"]);
     expect(second.equipped.capture_effect).toBe("effect-particles");
     expect(saved).toHaveLength(2);
@@ -144,7 +144,7 @@ describe("интеграция: синхронизация и удаление �
     });
     const account = await client.next("cosmetics");
     expect(account.playerId).toBe("p_delete_me");
-    expect(account.gold).toBe(175);
+    expect(account.gold).toBe(100);
     expect(account.owned).toEqual(["board-graphite", "figures-neon"]);
     expect(account.equipped.figure_skin).toBe("figures-neon");
 
