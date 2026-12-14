@@ -1866,3 +1866,6 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 .hotseat-mode-modal { min-width: 0; max-height: calc(100dvh - 40px); overflow-y: auto; }
 @media(max-width:480px) { .hotseat-mode-modal { padding: 24px 16px; } .hotseat-mode-modal .bot-modes { flex-direction: column; } }
 @media(prefers-reduced-motion:reduce) { .hotseat-mode-modal { animation: none; } }
+
+.builder-weight-error { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #c2695d; color: var(--text-primary); background: var(--bg-secondary); font-size: 12px; line-height: 1.45; }
+.hotseat-preset-too-heavy { font-size: 11px; font-weight: 700; color: #f0a794; }

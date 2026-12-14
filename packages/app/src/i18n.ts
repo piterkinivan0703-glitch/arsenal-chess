@@ -120,6 +120,10 @@ const RU = {
   },
   builder: {
     modeLimit: 'Лимит: {{weight}}/{{limit}}',
+    hotseatModeLimit: 'Лимит режима',
+    hotseatWeightExceeded: 'Превышен лимит режима: вес {{weight}} > {{limit}}.',
+    hotseatNoFittingArmy: 'Нет готовой армии в пределах лимита {{limit}}.',
+    hotseatPresetTooHeavy: 'Превышает лимит режима',
     overLimitLabel: 'Превышен лимит веса',
     overLimitBadge: 'Перевес',
     armyWeight: 'Вес армии',
@@ -130,7 +134,7 @@ const RU = {
   },
   hotseat_mode: {
     title: 'Выберите режим',
-    subtitle: 'Общий лимит веса для обеих армий. Его можно изменить в билдере.',
+    subtitle: 'Общий фиксированный лимит веса для обеих армий.',
     light: 'Лёгкий', medium: 'Средний', heavy: 'Тяжёлый',
     range: 'Вес армии {{min}}–{{max}}',
   },
@@ -686,6 +690,10 @@ const EN: Resource = {
   },
   builder: {
     modeLimit: 'Limit: {{weight}}/{{limit}}',
+    hotseatModeLimit: 'Mode limit',
+    hotseatWeightExceeded: 'Mode limit exceeded: weight {{weight}} > {{limit}}.',
+    hotseatNoFittingArmy: 'No ready army fits the limit of {{limit}}.',
+    hotseatPresetTooHeavy: 'Exceeds the mode limit',
     overLimitLabel: 'Weight limit exceeded',
     overLimitBadge: 'Overweight',
     armyWeight: 'Army weight',
@@ -696,7 +704,7 @@ const EN: Resource = {
   },
   hotseat_mode: {
     title: 'Choose a mode',
-    subtitle: 'One weight limit for both armies. You can change it in the builder.',
+    subtitle: 'One fixed weight limit for both armies.',
     light: 'Light', medium: 'Medium', heavy: 'Heavy',
     range: 'Army weight {{min}}–{{max}}',
   },

@@ -119,27 +119,64 @@ describe("App: «Хотсит»", () => {
     expect(el.querySelector('.builder')).toBeNull();
   });
 
-  it('общий лимит проверяет вес каждой стороны и переключение не удаляет фигуры', () => {
+  it('пресеты с перевесом недоступны, подходящие применяются только к активной стороне', () => {
     const types = ['commander','dragon','archer','priest','iceMage','pawn','pawn','pawn','pawn','pawn','pawn','pawn'];
     const heavy = createPreset('Выше 24', types.map((id, i) => ({id, position: `${'abcdefgh'[i % 8]}${i < 8 ? 1 : 2}`})));
-    savePresets([getStandardArmy(), heavy]);
+    const light = {...getStandardArmy(), weightLimit: 50}; // важен реальный вес, не сохранённый лимит
+    savePresets([light, heavy]);
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
     click(el.querySelector('[data-testid="hotseat-mode-light"]'));
-    const load = (id: string) => { click(el.querySelector('[data-testid="builder-load-preset"]')); click(el.querySelector(`[data-preset-id="${id}"]`)); };
-    load(heavy.id);
-    expect(el.querySelector('.validation')?.textContent).toContain('превышает лимит 24');
-    click(el.querySelectorAll('.side-switch button')[1]);
-    load(getStandardArmy().id);
+    click(el.querySelector('[data-testid="builder-load-preset"]'));
+    const blocked = el.querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${heavy.id}"]`)!;
+    expect(blocked.disabled).toBe(true);
+    expect(blocked.textContent).toContain('Превышает лимит режима');
+    expect(blocked.title).toContain('Превышает лимит режима');
+    click(blocked);
+    expect(el.querySelector('.preset-picker-modal')).not.toBeNull();
+    const allowed = el.querySelector<HTMLButtonElement>(`[data-testid="preset-picker-card"][data-preset-id="${light.id}"]`)!;
+    expect(allowed.disabled).toBe(false);
+    click(allowed);
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]').length).toBeGreaterThanOrEqual(8);
     expect((el.querySelector('[data-testid="builder-play"]') as HTMLButtonElement).disabled).toBe(true);
-    load(heavy.id);
-    expect(el.querySelector('.validation')?.textContent).toContain('превышает лимит 24');
-    click([...el.querySelectorAll('.limit-switch button')].find(b => b.textContent === '36'));
+    click(el.querySelectorAll('.side-switch button')[1]);
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
+    click(el.querySelector('[data-testid="builder-load-preset"]'));
+    click(el.querySelector(`[data-testid="preset-picker-card"][data-preset-id="${light.id}"]`));
     expect((el.querySelector('[data-testid="builder-play"]') as HTMLButtonElement).disabled).toBe(false);
-    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(types.length);
-    click(el.querySelectorAll('.side-switch button')[0]);
-    expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain('/ 36');
-    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(types.length);
+    expect(el.querySelector('[data-testid="builder-hotseat-limit"]')?.textContent).toContain('24');
+  });
+
+  it('расстановка, замена и перетаскивание проверяют итоговый вес; автосборки не превышают лимит', () => {
+    const el = mountApp();
+    click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    click(el.querySelector('[data-testid="hotseat-mode-light"]'));
+    const auto = el.querySelectorAll('.board-actions button')[0]!;
+    click(auto);
+    const weight = () => Number(el.querySelector('[data-testid="builder-weight"]')!.textContent!.split('/')[0]);
+    expect(weight()).toBeLessThanOrEqual(24);
+    const before = el.querySelectorAll('.builder-board [data-tutorial-target-piece]').length;
+    click(el.querySelector('[data-tutorial-target="piece-card-dragon"]'));
+    click(el.querySelector('[data-square="f2"]'));
+    expect(el.querySelector('[data-testid="builder-weight-error"]')?.textContent).toMatch(/вес \d+ > 24/);
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(before);
+    const drop = new Event('drop', {bubbles:true,cancelable:true});
+    Object.defineProperty(drop, 'dataTransfer', {value:{getData:()=> 'dragon|'}});
+    act(() => el.querySelector('[data-square="f2"]')!.dispatchEvent(drop));
+    expect(el.querySelector('[data-testid="builder-weight-error"]')?.textContent).toContain('> 24');
+    expect(weight()).toBeLessThanOrEqual(24);
+    // Замена дракона возможна, если итоговый вес вписывается в лимит.
+    click(el.querySelectorAll('.board-actions button')[2]);
+    click(el.querySelector('[data-tutorial-target="piece-card-dragon"]'));
+    click(el.querySelector('[data-square="a1"]'));
+    expect(weight()).toBe(8);
+    click(el.querySelector('[data-tutorial-target="piece-card-pawn"]'));
+    click(el.querySelector('[data-square="a1"]'));
+    expect(weight()).toBe(1);
+    for (let i = 0; i < 20; i++) {
+      click(el.querySelectorAll('.board-actions button')[1]);
+      expect(weight()).toBeLessThanOrEqual(24);
+    }
   });
 
   it.each([['light', 24, '0–24'], ['medium', 36, '25–36'], ['heavy', 50, '37–50']] as const)(
@@ -154,18 +191,15 @@ describe("App: «Хотсит»", () => {
       expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
       expect(el.querySelector('.side-switch .active')?.textContent).toContain('Янтарь');
       expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
-      expect(el.querySelector('.limit-switch button.active')?.textContent).toBe(String(limit));
+      expect(el.querySelector('.limit-switch')).toBeNull();
+      expect(el.querySelector('[data-testid="builder-hotseat-limit"]')?.textContent).toContain(String(limit));
       expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${limit}`);
       click(el.querySelectorAll('.side-switch button')[1]);
       expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
       expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${limit}`);
-      for (const next of [24,36,50]) {
-        click([...el.querySelectorAll('.limit-switch button')].find(b => b.textContent === String(next)));
-        expect(el.querySelector('.limit-switch button.active')?.textContent).toBe(String(next));
-        expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${next}`);
-      }
+      expect(el.querySelector('.limit-switch')).toBeNull();
       click(el.querySelectorAll('.side-switch button')[0]);
-      expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain('/ 50');
+      expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${limit}`);
     },
   );
 });
@@ -279,7 +313,7 @@ describe('Хотсит: независимые армии и пресеты в �
     expect(el.querySelectorAll('.game-board [data-piece]')).toHaveLength(editedWhite.length + editedBlack.length);
   });
 
-  it('зеркалирование и смена лимита не меняют другую сторону; сохранить как новый работает для Циана', () => {
+  it('зеркалирование не меняет другую сторону; сохранить как новый работает для Циана', () => {
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
     click(el.querySelector('[data-testid="hotseat-mode-heavy"]'));
@@ -302,8 +336,7 @@ describe('Хотсит: независимые армии и пресеты в �
     click(el.querySelectorAll('.board-actions button')[2]);
     load(el, saved.id);
     expect(board(el)).toEqual(black);
-    // Общий лимит меняет готовность, но не удаляет составы.
-    click([...el.querySelectorAll('.limit-switch button')].find(b => b.textContent === '24'));
+    expect(el.querySelector('.limit-switch')).toBeNull();
     side(el, 0);
     expect(board(el)).toEqual(white);
     side(el, 1);

@@ -394,7 +394,7 @@ export function appReducer(s: State, a: Action): State {
       // оставался валидным (24 → средняя/тяжёлая армия теряет лишние фигуры).
       const value = normalizeWeightLimit(a.value);
       if (s.screen === 'builder' && s.builderSource === 'hotseat') {
-        return { ...s, limit: value, modeWeightLimit: value };
+        return s; // Лимит хотсита зафиксирован выбором режима.
       }
       const fit = (units: ArmyUnit[]): ArmyUnit[] => {
         const pieces = units.map((unit) => ({ id: unit.type, position: unit.square }));
