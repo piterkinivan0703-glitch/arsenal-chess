@@ -32,8 +32,8 @@ describe('каталог косметики', () => {
       figure_skin: 9,
       color_theme: 5,
       site_theme: 8,
-      capture_effect: 3,
-      emoji_pack: 3,
+      capture_effect: 7,
+      emoji_pack: 0,
     });
   });
 
@@ -113,10 +113,8 @@ describe('каталог косметики', () => {
     }
   });
 
-  it('в каждом наборе эмодзи ровно 6 символов', () => {
-    const packs = COSMETIC_ITEMS.filter((item) => item.type === 'emoji_pack');
-    expect(packs.length).toBeGreaterThan(0);
-    for (const pack of packs) expect(pack.emojis).toHaveLength(6);
+  it('эмодзи отсутствуют в каталоге', () => {
+    expect(COSMETIC_ITEMS.filter(item => item.type === 'emoji_pack')).toHaveLength(0);
   });
 
   it('доски содержат валидные HEX-палитры', () => {
@@ -306,20 +304,12 @@ describe('покупка и экипировка', () => {
     expect(account.gold).toBe(500 - 130 - 150 - 170);
   });
 
-  it('на 100 стартовых золота можно купить 1–2 предмета', () => {
-    let account = createAccount('p_test');
-    const cheapA = buyItem(account, 'emoji-classic');
-    expect(cheapA.ok).toBe(true);
-    if (!cheapA.ok) return;
-    account = cheapA.account;
-    const cheapB = buyItem(account, 'effect-particles');
-    expect(cheapB.ok).toBe(true);
-    if (!cheapB.ok) return;
-    expect(cheapB.account.gold).toBe(0);
-    expect(cheapB.account.owned).toHaveLength(2);
-    const third = buyItem(cheapB.account, 'board-marble');
-    expect(third.ok).toBe(false);
+  it('на 100 стартовых золота можно купить частицы', () => {
+    const result = buyItem(createAccount('p_test'), 'effect-particles');
+    expect(result.ok).toBe(true);
+    expect(result.account.gold).toBe(50);
   });
+
 });
 
 describe('gameCosmetics: применение в партии', () => {
@@ -476,5 +466,28 @@ describe('нормализация и слияние аккаунтов', () => 
     if (!bought.ok) expect(bought.account.gold).toBe(0);
     const rich = normalizeAccount({ playerId: 'p_test', gold: Number.MAX_SAFE_INTEGER });
     expect(rich?.gold).toBeLessThanOrEqual(1_000_000);
+  });
+});
+
+
+describe('удалённые эмодзи и новые эффекты', () => {
+  it('нормализует старую экипировку без потери остальных предметов', () => {
+    const account = normalizeAccount({ playerId:'legacy', gold:200, owned:['emoji-gold','board-neon','effect-wave'], equipped:{emoji_pack:'emoji-gold',board_skin:'board-neon',capture_effect:'effect-wave'} })!;
+    expect(account.owned).toEqual(['board-neon','effect-wave']);
+    expect(account.equipped).toMatchObject({board_skin:'board-neon',capture_effect:'effect-wave'});
+    expect(account.equipped.emoji_pack).toBeUndefined();
+  });
+  it.each([
+    ['lightning',130,'rare','⚡ Молния','⚡ Lightning'], ['fire',150,'rare','🔥 Огонь','🔥 Fire'],
+    ['ice',200,'epic','❄️ Лёд','❄️ Ice'], ['burst',250,'epic','💥 Взрыв','💥 Burst'],
+  ] as const)('%s: каталог, покупка и владение', (id,price,rarity,name,nameEn) => {
+    const item = COSMETIC_ITEMS.find(x => x.id === `effect-${id}`)!;
+    expect(item).toMatchObject({type:'capture_effect',effect:id,price,rarity,name,nameEn});
+    expect(item.description.length).toBeGreaterThan(5);
+    expect(item.descriptionEn.length).toBeGreaterThan(5);
+    const bought = buyItem(createAccount('test',1000), item.id);
+    expect(bought.ok).toBe(true);
+    expect(owns(bought.account,item.id)).toBe(true);
+    expect(bought.account.gold).toBe(1000-price);
   });
 });

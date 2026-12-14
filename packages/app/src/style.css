@@ -388,7 +388,6 @@ body{min-height:100dvh;min-height:100vh;overscroll-behavior-y:contain}
 .effect-preview.effect-flash i{background:#f4c480;border-color:#f4c480;box-shadow:0 0 22px #f4c48099;animation:cosmeticFlash 1.8s ease-out infinite}
 .effect-preview.effect-wave i{width:14px;height:14px;background:transparent;border-width:3px;animation:cosmeticWave 1.8s ease-out infinite}
 .effect-preview.effect-particles i{background:transparent;border:0;color:#f4c480;font-size:0;box-shadow:-22px -16px 0 -6px #f4c480,20px -20px 0 -7px #f4c480,24px 12px 0 -6px #f4c480,-20px 18px 0 -7px #f4c480,0 26px 0 -6px #f4c480}
-.emoji-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px;font-size:25px;line-height:1}
 @keyframes cosmeticEffect{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}
 @keyframes cosmeticFlash{0%,55%{opacity:.15;transform:scale(.8)}70%{opacity:1;transform:scale(1.1)}100%{opacity:.15;transform:scale(.8)}}
 @keyframes cosmeticWave{0%{transform:scale(.4);opacity:1}100%{transform:scale(2.6);opacity:0}}
@@ -1900,3 +1899,13 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 .preview-theme-button { background:var(--accent); color:var(--preview-accent-text); }
 .preview-theme-secondary { border:1px solid var(--accent); color:var(--text-primary); }
 @media (max-width: 480px) { .game-heading-actions { gap:6px; flex-wrap:wrap; justify-content:flex-end; } .game-heading>div:first-child { min-width:0; } .cosmetic-preview-dialog { padding:14px; } .preview-figure-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .preview-theme-content { font-size:11px; } .preview-theme-panels { grid-template-columns:1fr; } }
+
+/* Эффекты используются и на поле, и в карточке коллекции. */
+.fx-element{position:absolute;inset:0;z-index:4;pointer-events:none;animation:elementCapture 650ms ease-out forwards}
+.fx-lightning,.effect-preview.effect-lightning i{background:linear-gradient(115deg,transparent 35%,#fff 36%,#fffaa0 47%,transparent 48%,transparent 55%,#fff76d 56%,transparent 65%);filter:drop-shadow(0 0 7px #ffe75c)}
+.fx-fire,.effect-preview.effect-fire i{background:radial-gradient(circle at 50% 70%,#fff4a0 0%,#ff8a00 30%,#e32900 55%,transparent 75%);box-shadow:0 -14px 0 -9px #ff8a00,16px -10px 0 -11px #f53,-16px -12px 0 -11px #ffbd30}
+.fx-ice,.effect-preview.effect-ice i{background:repeating-conic-gradient(from 0deg,#eaffff 0deg 10deg,transparent 11deg 45deg,#83dfff 46deg 55deg,transparent 56deg 90deg);filter:drop-shadow(0 0 6px #7cdfff)}
+.fx-burst,.effect-preview.effect-burst i{border-radius:50%;background:radial-gradient(circle,#fff 0%,#ffca64 20%,#ff7200 36%,transparent 60%);box-shadow:0 -20px 0 -14px #ff9a29,18px -13px 0 -13px #ffb24c,-18px 12px 0 -13px #ffb24c,18px 15px 0 -13px #ff7200}
+.effect-preview.effect-lightning i,.effect-preview.effect-fire i,.effect-preview.effect-ice i,.effect-preview.effect-burst i{width:60px;height:60px;border:0;animation:elementPreview 1.8s ease-out infinite}
+@keyframes elementCapture{0%{opacity:1;transform:scale(.35)}55%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1.45)}}
+@keyframes elementPreview{0%,100%{opacity:.2;transform:scale(.6)}50%{opacity:1;transform:scale(1)}}

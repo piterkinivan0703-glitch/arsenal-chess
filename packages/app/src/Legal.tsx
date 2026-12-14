@@ -73,7 +73,7 @@ const TERMS_RU: Section[] = [
   {
     title: 'Никакого pay-to-win',
     paragraphs: [
-      'Фигуры, способности и параметры не продаются. Косметические предметы меняют только внешний вид: цвет доски, глифы фигур, эффект взятия и эмодзи.',
+      'Фигуры, способности и параметры не продаются. Косметические предметы меняют только внешний вид: цвет доски, глифы фигур, эффект взятия.',
       'Покупка косметики не влияет на баланс, ману, урон, матчмейкинг или рейтинг.',
     ],
   },
@@ -156,7 +156,7 @@ const TERMS_EN: Section[] = [
   {
     title: 'No pay-to-win',
     paragraphs: [
-      'Pieces, abilities and stats are never sold. Cosmetics change appearance only: board colours, piece glyphs, capture effect and emoji.',
+      'Pieces, abilities and stats are never sold. Cosmetics change appearance only: board colours, piece glyphs, capture effects.',
       'Buying cosmetics never affects balance, mana, damage, matchmaking or rating.',
     ],
   },

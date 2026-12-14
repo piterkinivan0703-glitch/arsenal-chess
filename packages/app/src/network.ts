@@ -693,13 +693,13 @@ export class ArsenalClient {
     // Текущий протокол пока не принимает типы тем. Не отправляем их,
     // чтобы выбранная тема не блокировала синхронизацию остальных слотов.
     // Локальная экипировка тем при этом не меняется.
-    const { board_skin, figure_skin, capture_effect, emoji_pack } = account.equipped;
+    const { board_skin, figure_skin, capture_effect } = account.equipped;
     this.rawSend({
       type: "cosmetics_sync",
       playerId: account.playerId,
       gold: account.gold,
       owned: account.owned,
-      equipped: Object.fromEntries(Object.entries({ board_skin, figure_skin, capture_effect, emoji_pack }).filter(([, id]) => id !== undefined)),
+      equipped: Object.fromEntries(Object.entries({ board_skin, figure_skin, capture_effect }).filter(([, id]) => id !== undefined)),
       lastDailyBonus: account.lastDailyBonus,
     });
   }

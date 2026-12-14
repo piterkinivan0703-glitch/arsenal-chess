@@ -59,7 +59,7 @@ describe('экран «Коллекция»', () => {
     expect(html).toContain('Неон');
     expect(html).toContain('Купить');
     // вкладки всех четырёх типов
-    for (const label of ['Доски', 'Фигуры', 'Эффекты', 'Эмодзи']) {
+    for (const label of ['Доски', 'Фигуры', 'Темы', 'Эффекты']) {
       expect(html).toContain(label);
     }
   });

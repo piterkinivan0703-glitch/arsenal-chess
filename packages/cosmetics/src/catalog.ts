@@ -363,6 +363,26 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
     descriptionEn: 'An expanding wave from the capture point.',
     effect: 'wave',
   },
+  {
+    id: 'effect-lightning', type: 'capture_effect', name: '⚡ Молния', nameEn: '⚡ Lightning',
+    price: 130, rarity: 'rare', description: 'Электрический разряд на клетке взятия.',
+    descriptionEn: 'An electric discharge on the captured square.', effect: 'lightning',
+  },
+  {
+    id: 'effect-fire', type: 'capture_effect', name: '🔥 Огонь', nameEn: '🔥 Fire',
+    price: 150, rarity: 'rare', description: 'Вспышка пламени и искры при взятии.',
+    descriptionEn: 'A burst of flame and sparks on capture.', effect: 'fire',
+  },
+  {
+    id: 'effect-ice', type: 'capture_effect', name: '❄️ Лёд', nameEn: '❄️ Ice',
+    price: 200, rarity: 'epic', description: 'Ледяные кристаллы разлетаются при взятии.',
+    descriptionEn: 'Ice crystals scatter on capture.', effect: 'ice',
+  },
+  {
+    id: 'effect-burst', type: 'capture_effect', name: '💥 Взрыв', nameEn: '💥 Burst',
+    price: 250, rarity: 'epic', description: 'Детонация с расходящимися частицами.',
+    descriptionEn: 'A detonation with expanding particles.', effect: 'burst',
+  },
   /*
    * Цветовые темы — БЕСПЛАТНАЯ категория. Не продаются и доступны сразу:
    * `free: true`, price 0. Меняют цвета сторон/клеток, не правила.
@@ -625,39 +645,7 @@ export const COSMETIC_ITEMS: readonly CosmeticItem[] = [
       mode: 'light',
     },
   },
-  {
-    id: 'emoji-classic',
-    type: 'emoji_pack',
-    name: 'Классические эмодзи',
-    nameEn: 'Classic emoji',
-    price: 50,
-    rarity: 'common',
-    description: 'Шесть спокойных реакций для партии.',
-    descriptionEn: 'Six calm reactions for the game.',
-    emojis: ['🙂', '😄', '😮', '😢', '🔥', '👏'],
-  },
-  {
-    id: 'emoji-war',
-    type: 'emoji_pack',
-    name: 'Боевые эмодзи',
-    nameEn: 'Battle emoji',
-    price: 100,
-    rarity: 'rare',
-    description: 'Шесть реакций для напряжённых партий.',
-    descriptionEn: 'Six reactions for tense games.',
-    emojis: ['⚔️', '🛡️', '✨', '💥', '😤', '🤝'],
-  },
-  {
-    id: 'emoji-gold',
-    type: 'emoji_pack',
-    name: 'Золотые эмодзи',
-    nameEn: 'Golden emoji',
-    price: 180,
-    rarity: 'epic',
-    description: 'Шесть реакций для победителей.',
-    descriptionEn: 'Six reactions for winners.',
-    emojis: ['👑', '💎', '🏆', '⭐', '🥇', '🤑'],
-  },
+
 ] as const;
 
 export const COSMETIC_ITEMS_BY_ID: ReadonlyMap<string, CosmeticItem> = new Map(
