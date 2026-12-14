@@ -257,7 +257,7 @@ describe("Task 33: «Играть» в Билдере по контексту в
 
   it("hotseat: «Играть» стартует локальную партию (регрессия)", () => {
     savePresets([getStandardArmy()]);
-    let state = appReducer(initialAppState, { type: "hotseatStart" });
+    let state = appReducer(initialAppState, { type: "hotseatStart", weightLimit: 50 });
     expect(state.screen).toBe("builder");
     expect(state.builderSource).toBe("hotseat");
 

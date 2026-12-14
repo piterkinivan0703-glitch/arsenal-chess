@@ -128,6 +128,12 @@ const RU = {
     playBot: 'Играть с ботом',
     deckSaved: 'Колода сохранена',
   },
+  hotseat_mode: {
+    title: 'Выберите режим',
+    subtitle: 'Общий лимит веса для обеих армий. Его можно изменить в билдере.',
+    light: 'Лёгкий', medium: 'Средний', heavy: 'Тяжёлый',
+    range: 'Вес армии {{min}}–{{max}}',
+  },
   bot_mode: {
     title: 'Режим игры с ботом',
     subtitle: 'Лимит веса определяет, насколько тяжёлую армию можно собрать.',
@@ -687,6 +693,12 @@ const EN: Resource = {
     play: 'Play',
     playBot: 'Play vs bot',
     deckSaved: 'Deck saved',
+  },
+  hotseat_mode: {
+    title: 'Choose a mode',
+    subtitle: 'One weight limit for both armies. You can change it in the builder.',
+    light: 'Light', medium: 'Medium', heavy: 'Heavy',
+    range: 'Army weight {{min}}–{{max}}',
   },
   bot_mode: {
     title: 'Bot game mode',

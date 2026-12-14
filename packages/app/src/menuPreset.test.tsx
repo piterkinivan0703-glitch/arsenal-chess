@@ -88,22 +88,17 @@ describe("Menu: «Мои армии»", () => {
     expect(text(el.querySelector('[data-testid="menu-army-presets"]')!)).toContain(`2 из ${MAX_PRESETS}`);
   });
 
-  it("хотсит с единственным пресетом стартует без модалки", () => {
-    const onHotseat = vi.fn();
-    const el = mountMenu({ onHotseat });
-    act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
-    expect(onHotseat).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem("selectedPresetId")).toBeNull();
-    expect(el.querySelector('[data-testid="preset-picker-card"]')).toBeNull();
-  });
-
-  it("при нескольких пресетах хотсит открывается сразу без выбора колоды", () => {
+  it("хотсит при любом числе пресетов выбирает режим, не открывая выбор колоды", () => {
     savePresets([getStandardArmy(), createPreset("Вторая", [{ id: "commander", position: "e1" }])]);
     const onHotseat = vi.fn();
     const el = mountMenu({ onHotseat });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
-    expect(onHotseat).toHaveBeenCalledTimes(1);
+    expect(onHotseat).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="hotseat-mode-modal"]')).not.toBeNull();
     expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="hotseat-mode-light"]')!.click());
+    expect(onHotseat).toHaveBeenCalledWith(24);
+    expect(window.localStorage.getItem("selectedPresetId")).toBeNull();
   });
 
   it("«Игра с ботом» сразу открывает выбор режима — без выбора колоды", () => {
@@ -170,6 +165,7 @@ describe("Menu: «Мои армии»", () => {
     const onSelectPreset = vi.fn();
     const el = mountMenu({ onSelectPreset, selectedPresetId: custom.id });
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="hotseat-mode-heavy"]')!.click());
     expect(onSelectPreset).not.toHaveBeenCalled();
     expect(window.localStorage.getItem("selectedPresetId")).toBe(STANDARD_PRESET_ID);
   });

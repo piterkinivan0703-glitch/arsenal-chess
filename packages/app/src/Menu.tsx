@@ -28,6 +28,7 @@ import {
   getWeightClassLabel,
   type WeightClass,
   type WeightRange,
+  WEIGHT_CLASS_ORDER,
 } from "./armyPresetsStore";
 import {
   LEAGUES,
@@ -102,7 +103,7 @@ export interface RatingSummary {
 type Props = {
   title: string;
   onBotGame: (level: BotLevel) => void;
-  onHotseat: () => void;
+  onHotseat: (weightLimit: WeightLimit) => void;
   onOnline: () => void;
   onSettings: () => void;
   /** Этап 5: рейтинговый режим. */
@@ -215,6 +216,7 @@ export default function Menu({
   const [picking, setPicking] = useState(false);
   // Выбор режима с ботом: сначала лимит веса, затем сложность.
   const [modePick, setModePick] = useState(false);
+  const [hotseatModePick, setHotseatModePick] = useState(false);
   const [chosenMode, setChosenMode] = useState<BotMode | null>(null);
   const [codexOpen, setCodexOpen] = useState(false);
   // Колоды: список и текущий выбор (localStorage, ключ selectedPresetId).
@@ -324,7 +326,7 @@ export default function Menu({
           </span>
         </button>
 
-        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={onHotseat}>
+        <button className="menu-card" data-tutorial-target="menu-hotseat" onClick={() => setHotseatModePick(true)}>
           <span className="menu-icon" aria-hidden="true">
             ⇄
           </span>
@@ -418,6 +420,33 @@ export default function Menu({
         </div>
       </section>
 
+      {hotseatModePick && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="hotseat-mode-title">
+          <div className="modal bot-mode-modal hotseat-mode-modal" data-testid="hotseat-mode-modal">
+            <div className="modal-symbol" aria-hidden="true">⛨</div>
+            <div className="eyebrow">{t("menu.hotseat")}</div>
+            <h2 id="hotseat-mode-title">{t("hotseat_mode.title")}</h2>
+            <p>{t("hotseat_mode.subtitle")}</p>
+            <div className="bot-modes">
+              {WEIGHT_CLASS_ORDER.map((weightClass, index) => {
+                const limit = WEIGHT_LIMITS[index]!;
+                const min = weightClass === "light" ? 0 : WEIGHT_CLASS_RANGES[weightClass].min;
+                return (
+                  <button type="button" key={weightClass} className={`bot-mode-card hotseat-mode-card class-${weightClass}`}
+                    data-testid={`hotseat-mode-${weightClass}`} data-weight-limit={limit}
+                    onClick={() => { setHotseatModePick(false); onHotseat(limit); }}>
+                    <span className="bot-mode-icon" aria-hidden="true">{["❖", "✦", "✵"][index]}</span>
+                    <span className="bot-mode-copy"><strong>{t(`hotseat_mode.${weightClass}`)}</strong>
+                      <small>{t("hotseat_mode.range", { min, max: limit })}</small></span>
+                    <span className="bot-mode-limit">{limit}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" className="cancel-turn" data-testid="hotseat-mode-cancel" onClick={() => setHotseatModePick(false)}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
       {modePick && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={t("bot_mode.title")}>
           <div className="modal bot-mode-modal" data-testid="bot-mode-modal">

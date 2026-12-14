@@ -107,16 +107,67 @@ describe("App: «Рейтинг» при 2+ пресетах", () => {
 });
 
 describe("App: «Хотсит»", () => {
-  it("при 2+ пресетах сразу открывает пустой билдер без модалки", () => {
+  it('сначала открывает выбор режима и позволяет отменить без билдера', () => {
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    expect(el.querySelector('[data-testid="hotseat-mode-modal"]')).not.toBeNull();
+    expect(el.querySelector('.builder')).toBeNull();
     expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
-    expect(el.textContent).toContain("Поле построения");
-    expect(el.querySelector('.side-switch .active')?.textContent).toContain('Янтарь');
-    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
-    click(el.querySelectorAll('.side-switch button')[1]);
-    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
+    click(el.querySelector('[data-testid="hotseat-mode-cancel"]'));
+    expect(el.querySelector('[data-testid="hotseat-mode-modal"]')).toBeNull();
+    expect(el.querySelector('[data-tutorial-target="menu-hotseat"]')).not.toBeNull();
+    expect(el.querySelector('.builder')).toBeNull();
   });
+
+  it('общий лимит проверяет вес каждой стороны и переключение не удаляет фигуры', () => {
+    const types = ['commander','dragon','archer','priest','iceMage','pawn','pawn','pawn','pawn','pawn','pawn','pawn'];
+    const heavy = createPreset('Выше 24', types.map((id, i) => ({id, position: `${'abcdefgh'[i % 8]}${i < 8 ? 1 : 2}`})));
+    savePresets([getStandardArmy(), heavy]);
+    const el = mountApp();
+    click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    click(el.querySelector('[data-testid="hotseat-mode-light"]'));
+    const load = (id: string) => { click(el.querySelector('[data-testid="builder-load-preset"]')); click(el.querySelector(`[data-preset-id="${id}"]`)); };
+    load(heavy.id);
+    expect(el.querySelector('.validation')?.textContent).toContain('превышает лимит 24');
+    click(el.querySelectorAll('.side-switch button')[1]);
+    load(getStandardArmy().id);
+    expect((el.querySelector('[data-testid="builder-play"]') as HTMLButtonElement).disabled).toBe(true);
+    load(heavy.id);
+    expect(el.querySelector('.validation')?.textContent).toContain('превышает лимит 24');
+    click([...el.querySelectorAll('.limit-switch button')].find(b => b.textContent === '36'));
+    expect((el.querySelector('[data-testid="builder-play"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(types.length);
+    click(el.querySelectorAll('.side-switch button')[0]);
+    expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain('/ 36');
+    expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(types.length);
+  });
+
+  it.each([['light', 24, '0–24'], ['medium', 36, '25–36'], ['heavy', 50, '37–50']] as const)(
+    'режим %s открывает пустой билдер с общим лимитом %i', (mode, limit, range) => {
+      const el = mountApp();
+      click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+      const choice = el.querySelector(`[data-testid="hotseat-mode-${mode}"]`)!;
+      expect(choice.textContent).toContain(range);
+      click(choice);
+      expect(el.querySelector('[data-testid="hotseat-mode-modal"]')).toBeNull();
+      expect(el.querySelector('.builder')).not.toBeNull();
+      expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
+      expect(el.querySelector('.side-switch .active')?.textContent).toContain('Янтарь');
+      expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
+      expect(el.querySelector('.limit-switch button.active')?.textContent).toBe(String(limit));
+      expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${limit}`);
+      click(el.querySelectorAll('.side-switch button')[1]);
+      expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
+      expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${limit}`);
+      for (const next of [24,36,50]) {
+        click([...el.querySelectorAll('.limit-switch button')].find(b => b.textContent === String(next)));
+        expect(el.querySelector('.limit-switch button.active')?.textContent).toBe(String(next));
+        expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain(`/ ${next}`);
+      }
+      click(el.querySelectorAll('.side-switch button')[0]);
+      expect(el.querySelector('[data-testid="builder-weight"]')?.textContent).toContain('/ 50');
+    },
+  );
 });
 
 describe('Хотсит: независимые армии и пресеты в реальном App', () => {
@@ -133,6 +184,7 @@ describe('Хотсит: независимые армии и пресеты в �
     savePresets([]);
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    click(el.querySelector('[data-testid="hotseat-mode-heavy"]'));
     const button = el.querySelector<HTMLButtonElement>('[data-testid="builder-load-preset"]')!;
     expect(button.tagName).toBe('BUTTON');
     expect(button.classList.contains('builder-load-preset')).toBe(true);
@@ -175,6 +227,7 @@ describe('Хотсит: независимые армии и пресеты в �
     savePresets([presetWhite, presetBlack]);
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    click(el.querySelector('[data-testid="hotseat-mode-heavy"]'));
     const bar = el.querySelector('[data-testid="builder-actionbar"]')!;
     expect(bar).not.toBeNull();
     expect(bar.contains(play(el))).toBe(true);
@@ -229,6 +282,7 @@ describe('Хотсит: независимые армии и пресеты в �
   it('зеркалирование и смена лимита не меняют другую сторону; сохранить как новый работает для Циана', () => {
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    click(el.querySelector('[data-testid="hotseat-mode-heavy"]'));
     load(el, getStandardArmy().id);
     const white = board(el);
     side(el, 1);

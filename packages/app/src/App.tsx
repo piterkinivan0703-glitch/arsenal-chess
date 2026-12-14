@@ -150,7 +150,7 @@ type Action =
   | { type: 'start' }
   | { type: 'botStart'; level: BotLevel }
   /** «Горячий стул»: в Builder сразу подставляется выбранная колода. */
-  | { type: 'hotseatStart' }
+  | { type: 'hotseatStart'; weightLimit: number }
   | { type: 'onlineStart'; meta: OnlineGameMeta }
   | { type: 'rematch' }
   | { type: 'exit' }
@@ -435,6 +435,7 @@ export function appReducer(s: State, a: Action): State {
       }
     }
     case 'hotseatStart': {
+      const limit = normalizeWeightLimit(a.weightLimit);
       return {
         ...s,
         screen: 'builder',
@@ -444,9 +445,8 @@ export function appReducer(s: State, a: Action): State {
         builderPresetId: null,
         builderEmptyArmy: false,
         side: 'white',
-        // Хотсит без режима бота: стартовый лимит 50 — можно собрать любую армию.
-        limit: DEFAULT_WEIGHT_LIMIT,
-        modeWeightLimit: DEFAULT_WEIGHT_LIMIT,
+        limit,
+        modeWeightLimit: limit,
         armies: { white: [], black: [] },
         error: null,
       };
@@ -1184,7 +1184,7 @@ export default function App() {
           onResumeGame={resumeGame}
           onAbandonGame={abandonGame}
           resuming={resuming}
-          onHotseat={() => dispatch({ type: 'hotseatStart' })}
+          onHotseat={(weightLimit) => dispatch({ type: 'hotseatStart', weightLimit })}
           onOnline={() => dispatch({ type: 'screen', value: 'online' })}
           onSettings={() => dispatch({ type: 'screen', value: 'settings' })}
           onRated={() => dispatch({ type: 'screen', value: 'rated' })}
