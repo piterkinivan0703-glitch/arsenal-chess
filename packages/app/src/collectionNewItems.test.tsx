@@ -302,10 +302,37 @@ describe('бесплатный предпросмотр косметики', () 
     expect(sample.dataset.previewTheme).toBe(item.id);
     expect(sample.style.getPropertyValue('--bg-primary')).toBe(item.siteTheme!.bgPrimary);
     expect(sample.style.getPropertyValue('--accent')).toBe(item.siteTheme!.accent);
+    expect(sample.style.getPropertyValue('color-scheme')).toBe(item.siteTheme!.mode);
+    expect(sample.querySelector('[data-testid="theme-mock-header"]')).not.toBeNull();
+    expect(sample.querySelector('[data-testid="theme-mock-text"]')).not.toBeNull();
+    expect(sample.querySelectorAll('[data-testid="theme-mock-card"]')).toHaveLength(3);
+    expect(sample.querySelector('[data-testid="theme-mock-primary"]')).not.toBeNull();
+    expect(sample.querySelector('.preview-theme-secondary')).not.toBeNull();
+    expect(sample.querySelector('.preview-theme-board')).toBeNull();
     expect(document.documentElement.dataset.theme).not.toBe(item.id);
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="preview-close"]')!.click());
     expect(document.activeElement).toBe(trigger);
     expect(JSON.stringify(account)).toBe(before);
     expect(buys).toBe(0);
+  });
+});
+
+
+describe('стабильный порядок по редкости во всех вкладках', () => {
+  it.each([
+    ['Доски', 'board_skin'], ['Фигуры', 'figure_skin'], ['Темы', 'site_theme'],
+    ['Эффекты', 'capture_effect'], ['Эмодзи', 'emoji_pack'],
+  ] as const)('%s: common, rare, epic, legendary; порядок каталога внутри группы', (label, type) => {
+    const el = mountCollection(createAccount('p_test', 0));
+    const catalog = COSMETIC_ITEMS.filter(item => item.type === type);
+    const tabButton = tab(el, label);
+    expect(tabButton.querySelector('small')?.textContent).toBe(String(catalog.length));
+    act(() => tabButton.click());
+    const cards = [...el.querySelectorAll<HTMLElement>('[data-cosmetic-id]')];
+    const rarityOrder = ['common','rare','epic','legendary'] as const;
+    const expected = rarityOrder.flatMap(rarity => catalog.filter(item => item.rarity === rarity).map(item => item.id));
+    expect(cards.map(node => node.dataset.cosmeticId)).toEqual(expected);
+    expect(cards.map(node => node.dataset.rarity)).toEqual(rarityOrder.flatMap(rarity => catalog.filter(item => item.rarity === rarity).map(() => rarity)));
+    expect(cards).toHaveLength(catalog.length);
   });
 });

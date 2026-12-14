@@ -52,6 +52,15 @@ const TABS: Tab[] = [
   { type: 'emoji_pack', labelKey: 'collection.emoji', icon: '🙂' },
 ];
 
+const RARITY_ORDER: Record<CosmeticItem['rarity'], number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
+
+/** Не меняем каталог: равная редкость сохраняет исходный порядок. */
+export function sortByRarity(items: readonly CosmeticItem[]): CosmeticItem[] {
+  return items.map((item, index) => ({ item, index }))
+    .sort((a, b) => RARITY_ORDER[a.item.rarity] - RARITY_ORDER[b.item.rarity] || a.index - b.index)
+    .map(entry => entry.item);
+}
+
 const RARITY: Record<CosmeticItem['rarity'], { labelKey: string; className: string }> = {
   common: { labelKey: 'collection.rarityCommon', className: 'rarity-common' },
   rare: { labelKey: 'collection.rarityRare', className: 'rarity-rare' },
@@ -180,7 +189,7 @@ export default function Collection({
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<CosmeticType>('board_skin');
   const [previewItem, setPreviewItem] = useState<CosmeticItem | null>(null);
-  const items = itemsOfType(tab);
+  const items = sortByRarity(itemsOfType(tab));
   const dailyReady = account.lastDailyBonus !== utcDay();
 
   return (
@@ -257,6 +266,7 @@ export default function Collection({
             <article
               key={item.id}
               data-cosmetic-id={item.id}
+              data-rarity={item.rarity}
               className={`cosmetic-card ${rarity.className}${owned ? ' owned' : ''}${equipped ? ' equipped' : ''}`}
             >
               <div className="cosmetic-preview">
