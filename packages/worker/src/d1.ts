@@ -781,6 +781,10 @@ export class D1Store {
   // ——————————————————————————————
 
   async syncCosmetics(playerId: string, input: unknown): Promise<CosmeticAccount> {
+    const source = input && typeof input === "object" ? input as Record<string, unknown> : {};
+    if (Array.isArray(source.pendingPurchases) || Array.isArray(source.pendingBonuses)) {
+      return this.syncCosmeticsJournal(playerId, input);
+    }
     const userRow = await this.db
       .prepare("SELECT id, gold, lastDailyBonus FROM User WHERE id = ?")
       .bind(playerId)
@@ -819,6 +823,8 @@ export class D1Store {
     const local = normalizeAccount(input, playerId, { defaults: false });
     if (!local) return base;
     const merged = mergeAccounts(base, local);
+    // Once journal mode was enabled, old snapshots cannot restore pre-purchase gold.
+    if (cosmeticRows.some(row => row.itemId === "__bonus:journal-enabled")) merged.gold = base.gold;
 
     const equippedIds = new Set(
       Object.values(merged.equipped).filter((id): id is string => typeof id === "string"),
@@ -830,11 +836,11 @@ export class D1Store {
           `INSERT INTO User (id, nickname, gold, lastDailyBonus)
            VALUES (?, 'Игрок', ?, ?)
            ON CONFLICT(id) DO UPDATE SET
-             gold = excluded.gold,
+             gold = CASE WHEN EXISTS (SELECT 1 FROM UserCosmetic WHERE userId=excluded.id AND itemId='__bonus:journal-enabled') THEN User.gold ELSE excluded.gold END,
              lastDailyBonus = excluded.lastDailyBonus`,
         )
         .bind(merged.playerId, merged.gold, merged.lastDailyBonus),
-      this.db.prepare("DELETE FROM UserCosmetic WHERE userId = ?").bind(merged.playerId),
+      this.db.prepare("UPDATE UserCosmetic SET equipped = 0 WHERE userId = ? AND substr(itemId, 1, 8) != '__bonus:'").bind(merged.playerId),
     ];
 
     // Дефолты вычисляются при загрузке, без записей D1. Другие бесплатные
@@ -858,7 +864,7 @@ export class D1Store {
         this.db
           .prepare(
             `INSERT INTO UserCosmetic (id, userId, itemId, equipped)
-             VALUES (?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?) ON CONFLICT(userId, itemId) DO UPDATE SET equipped=excluded.equipped`,
           )
           .bind(
             `${merged.playerId}:${itemId}`,
@@ -870,7 +876,73 @@ export class D1Store {
     }
 
     await this.db.batch(stmts);
-    return merged;
+    const actual = await this.db.prepare("SELECT gold FROM User WHERE id = ?").bind(playerId).first<{gold:number}>();
+    return {...merged, gold: actual?.gold ?? merged.gold};
+  }
+
+  /** Journal markers and the corresponding gold mutation are committed together by D1 batch. */
+  private async syncCosmeticsJournal(playerId: string, input: unknown): Promise<CosmeticAccount> {
+    const local = normalizeAccount(input, playerId, { defaults: false });
+    if (!local) throw new Error("Invalid cosmetic account");
+    const stmts: D1PreparedStatement[] = [this.db.prepare(
+      `INSERT OR IGNORE INTO User (id, nickname, gold) VALUES (?, 'Игрок', 100)`
+    ).bind(playerId)];
+    // Preserve previously-owned items received from older clients. The client does
+    // not put pending purchases in owned before the server confirms them.
+    for (const id of local.owned) {
+      const item = COSMETIC_ITEMS_BY_ID.get(id);
+      if (!item) continue;
+      stmts.push(this.db.prepare(`INSERT OR IGNORE INTO CosmeticItem (id,type,name,price,rarity) VALUES (?, ?, ?, ?, ?)`)
+        .bind(item.id,item.type,item.name,item.price,item.rarity));
+      stmts.push(this.db.prepare(`INSERT OR IGNORE INTO UserCosmetic (id,userId,itemId,equipped) VALUES (?,?,?,0)`)
+        .bind(`${playerId}:${id}`,playerId,id));
+    }
+    stmts.push(this.db.prepare(`INSERT OR IGNORE INTO CosmeticItem (id,type,name,price,rarity) VALUES ('__bonus:journal-enabled','__bonus','',0,'common')`));
+    stmts.push(this.db.prepare(`INSERT OR IGNORE INTO UserCosmetic (id,userId,itemId,equipped) VALUES (?,?,'__bonus:journal-enabled',0)`).bind(`${playerId}:__bonus:journal-enabled`,playerId));
+    for (const bonus of local.pendingBonuses ?? []) {
+      stmts.push(this.db.prepare(`INSERT OR IGNORE INTO CosmeticItem (id,type,name,price,rarity) VALUES (?, '__bonus', '', 0, 'common')`).bind(bonus.id));
+      stmts.push(this.db.prepare(`INSERT OR IGNORE INTO UserCosmetic (id,userId,itemId,equipped) VALUES (?, ?, ?, 0)`)
+        .bind(`${playerId}:${bonus.id}`,playerId,bonus.id));
+      stmts.push(this.db.prepare(`UPDATE User SET gold = MIN(1000000, gold + ?) WHERE id = ? AND changes() = 1`).bind(bonus.gold,playerId));
+    }
+    for (const pending of local.pendingPurchases ?? []) {
+      const item = COSMETIC_ITEMS_BY_ID.get(pending.itemId);
+      if (!item || isFreeItem(item)) continue;
+      stmts.push(this.db.prepare(`INSERT OR IGNORE INTO CosmeticItem (id,type,name,price,rarity) VALUES (?, ?, ?, ?, ?)`)
+        .bind(item.id,item.type,item.name,item.price,item.rarity));
+      stmts.push(this.db.prepare(`INSERT OR IGNORE INTO UserCosmetic (id,userId,itemId,equipped)
+        SELECT ?, ?, ?, 0 FROM User WHERE id = ? AND gold >= ?`)
+        .bind(`${playerId}:${item.id}`,playerId,item.id,playerId,item.price));
+      stmts.push(this.db.prepare(`UPDATE User SET gold = gold - ? WHERE id = ? AND changes() = 1`).bind(item.price,playerId));
+    }
+    for (const [type, id] of Object.entries(local.equipped)) {
+      const item = id ? COSMETIC_ITEMS_BY_ID.get(id) : undefined;
+      if (!item || item.type !== type) continue;
+      if (isFreeItem(item) && DEFAULT_EQUIPPED[type as CosmeticType] !== id) {
+        stmts.push(this.db.prepare(`INSERT OR IGNORE INTO CosmeticItem (id,type,name,price,rarity) VALUES (?,?,?,?,?)`).bind(item.id,item.type,item.name,item.price,item.rarity));
+        stmts.push(this.db.prepare(`INSERT OR IGNORE INTO UserCosmetic (id,userId,itemId,equipped) VALUES (?,?,?,0)`).bind(`${playerId}:${id}`,playerId,id));
+      }
+      const fallback = DEFAULT_EQUIPPED[type as CosmeticType] === id;
+      stmts.push(this.db.prepare(`UPDATE UserCosmetic SET equipped=0 WHERE userId=? AND itemId IN (SELECT id FROM CosmeticItem WHERE type=?) AND (?=0 OR itemId NOT IN (SELECT itemId FROM UserCosmetic WHERE userId=? AND equipped=1 AND itemId != ?)) AND (?=1 OR EXISTS (SELECT 1 FROM UserCosmetic WHERE userId=? AND itemId=?))`)
+        .bind(playerId,type,fallback?1:0,playerId,id,fallback?1:0,playerId,id));
+      stmts.push(this.db.prepare(`UPDATE UserCosmetic SET equipped=1 WHERE userId=? AND itemId=?`).bind(playerId,id));
+    }
+    if (local.lastDailyBonus) stmts.push(this.db.prepare(`UPDATE User SET lastDailyBonus = CASE WHEN lastDailyBonus IS NULL OR lastDailyBonus < ? THEN ? ELSE lastDailyBonus END WHERE id = ?`).bind(local.lastDailyBonus,local.lastDailyBonus,playerId));
+    // Include the response reads in the same atomic batch, so parallel syncs
+    // cannot produce a balance from one transaction and ownership from another.
+    stmts.push(this.db.prepare(`SELECT gold,lastDailyBonus FROM User WHERE id = ?`).bind(playerId));
+    stmts.push(this.db.prepare(`SELECT itemId,equipped FROM UserCosmetic WHERE userId = ? AND substr(itemId,1,8) != '__bonus:'`).bind(playerId));
+    const batch = await this.db.batch(stmts);
+    const user = batch[batch.length - 2]!.results[0] as {gold:number;lastDailyBonus:string|null};
+    const results = batch[batch.length - 1]!.results as {itemId:string;equipped:number}[];
+    const owned = results.filter(row => COSMETIC_ITEMS_BY_ID.has(row.itemId)).map(row => row.itemId);
+    const equipped: Equipped = {};
+    for (const row of results) { const item = COSMETIC_ITEMS_BY_ID.get(row.itemId); if (item && row.equipped) equipped[item.type] = item.id; }
+    const result = normalizeAccount({playerId,gold:user!.gold,owned,equipped,lastDailyBonus:user!.lastDailyBonus})!;
+    return {...result, pendingPurchases:(local.pendingPurchases ?? []).filter(p => {
+      const item = COSMETIC_ITEMS_BY_ID.get(p.itemId);
+      return item && !isFreeItem(item) && !owned.includes(p.itemId);
+    }),pendingBonuses:[],processedBonusIds:Object.fromEntries((local.pendingBonuses ?? []).map(b => [b.id,b.id]))};
   }
 
   async deletePlayerData(playerId: string): Promise<void> {

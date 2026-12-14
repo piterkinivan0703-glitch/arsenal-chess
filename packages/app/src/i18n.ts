@@ -559,6 +559,8 @@ const RU = {
     termsLead: 'Коротко: игра бесплатная, косметика — только за игровое золото, аккаунт можно удалить в любой момент.',
   },
   toasts: {
+    purchaseRetryFailed: 'Не удалось завершить покупку. Попробуйте позже.',
+    purchaseUnavailable: 'Недостаточно золота или предмет уже куплен.',
     dailyBonus: 'Ежедневный бонус: +{{amount}} золота',
     dailyClaimed: 'Бонус на сегодня уже получен',
     gameReward: '+{{amount}} золота за партию',
@@ -1132,6 +1134,8 @@ const EN: Resource = {
     termsLead: 'In short: the game is free, cosmetics cost in-game gold only, and you can delete your account at any time.',
   },
   toasts: {
+    purchaseRetryFailed: 'Could not complete the purchase. Please try again.',
+    purchaseUnavailable: 'Not enough gold or item already owned.',
     dailyBonus: 'Daily bonus: +{{amount}} gold',
     dailyClaimed: 'Daily bonus already claimed',
     gameReward: '+{{amount}} gold for the game',

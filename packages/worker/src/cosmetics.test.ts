@@ -216,3 +216,92 @@ describe("интеграция: синхронизация и удаление �
     client.close();
   });
 });
+
+describe('журнал золота', () => {
+  it('один раз начисляет бонус и проводит покупку, сохраняет маркер', async () => {
+    const store = new D1Store(env.DB);
+    const playerId='p_journal_check';
+    const input={playerId,gold:100,owned:[],equipped:{},pendingBonuses:[{id:'__bonus:game-123',gold:10}],pendingPurchases:[{itemId:'effect-particles',timestamp:1}]};
+    const one=await store.syncCosmetics(playerId,input);
+    expect(one.gold).toBe(60);
+    expect(one.owned).toContain('effect-particles');
+    expect(one.owned).not.toContain('__bonus:game-123');
+    const two=await store.syncCosmetics(playerId,input);
+    expect(two.gold).toBe(60);
+    expect(two.pendingPurchases).toEqual([]);
+    const marker=await env.DB.prepare('SELECT itemId FROM UserCosmetic WHERE userId = ? AND itemId = ?').bind(playerId,'__bonus:game-123').first();
+    expect(marker).not.toBeNull();
+  });
+});
+
+describe('защита журнала', () => {
+  it('параллельные повторы бонуса начисляются однократно', async () => {
+    const store = new D1Store(env.DB);
+    const playerId='p_parallel_journal';
+    const input={playerId,gold:100,owned:[],equipped:{},pendingBonuses:[{id:'__bonus:game-parallel',gold:10}],pendingPurchases:[]};
+    await Promise.all([store.syncCosmetics(playerId,input),store.syncCosmetics(playerId,input)]);
+    const row=await env.DB.prepare('SELECT gold FROM User WHERE id = ?').bind(playerId).first<{gold:number}>();
+    expect(row?.gold).toBe(110);
+  });
+  it('не покупает при недостаточном балансе', async () => {
+    const store = new D1Store(env.DB); const playerId='p_no_money_journal';
+    const result=await store.syncCosmetics(playerId,{playerId,gold:100,owned:[],equipped:{},pendingBonuses:[],pendingPurchases:[{itemId:'effect-wave',timestamp:1}]});
+    expect(result.gold).toBe(100);
+    expect(result.owned).not.toContain('effect-wave');
+    expect(result.pendingPurchases).toHaveLength(1);
+  });
+});
+
+describe('журнал через cosmetics_sync', () => {
+  it('передаёт расширенный snapshot без изменения protocol.ts', async () => {
+    const client=await connect();
+    await client.next('season_state',20000);
+    client.send({type:'cosmetics_sync',playerId:'p_wire_journal',gold:100,owned:[],equipped:{},pendingBonuses:[{id:'__bonus:daily-2026-12-14',gold:20}],pendingPurchases:[{itemId:'effect-particles',timestamp:1}],cosmeticsRequestId:'request_123'});
+    const result=await client.next('cosmetics',20000);
+    expect(result.gold).toBe(70);
+    expect(result.owned).toContain('effect-particles');
+    expect(result.owned).not.toContain('__bonus:daily-2026-12-14');
+    expect((result as unknown as {cosmeticsRequestId:string}).cosmeticsRequestId).toBe('request_123');
+    expect((result as unknown as {pendingPurchases:unknown[]}).pendingPurchases).toEqual([]);
+    client.close();
+  },30000);
+});
+
+describe('сохранение после покупки', () => {
+  it('устаревший обычный sync не возвращает потраченное золото и не стирает покупку', async () => {
+    const store=new D1Store(env.DB), playerId='p_stale_journal';
+    const purchased=await store.syncCosmetics(playerId,{playerId,gold:100,owned:[],equipped:{},pendingBonuses:[],pendingPurchases:[{itemId:'effect-particles',timestamp:1}]});
+    expect(purchased.gold).toBe(50);
+    await store.syncCosmetics(playerId,{playerId,gold:100,owned:[],equipped:{}});
+    const again=await store.syncCosmetics(playerId,{playerId,gold:100,owned:[],equipped:{},pendingBonuses:[],pendingPurchases:[]});
+    expect(again.gold).toBe(50); expect(again.owned).toContain('effect-particles');
+  });
+  it('экипировка платного предмета сохраняется при journal sync', async () => {
+    const store=new D1Store(env.DB), playerId='p_equip_journal';
+    await store.syncCosmetics(playerId,{playerId,gold:100,owned:[],equipped:{},pendingBonuses:[],pendingPurchases:[{itemId:'effect-particles',timestamp:1}]});
+    const result=await store.syncCosmetics(playerId,{playerId,gold:50,owned:['effect-particles'],equipped:{capture_effect:'effect-particles'},pendingBonuses:[],pendingPurchases:[]});
+    expect(result.equipped.capture_effect).toBe('effect-particles');
+  });
+});
+
+describe('покупка из клиентской очереди до D1', () => {
+  it('подтверждает клиенту только сохранённое списание и не откатывает баланс', async () => {
+    const appModulePath = '../../app/src/cosmeticsSync';
+    const {CosmeticsSync,queuePurchase}=await import(appModulePath);
+    const {createAccount,getCosmeticItem}=await import('@arsenal/cosmetics');
+    const client=await connect(); await client.next('season_state',20000);
+    let account=queuePurchase(createAccount('p_integrated_purchase',100),getCosmeticItem('effect-particles')!,1)!;
+    const sync=new CosmeticsSync(()=>account,(a: import('@arsenal/cosmetics').CosmeticAccount)=>{account=a},(snapshot: import('@arsenal/cosmetics').CosmeticAccount,id: string)=>client.send({type:'cosmetics_sync',...snapshot,equipped:{board_skin:snapshot.equipped.board_skin,figure_skin:snapshot.equipped.figure_skin,capture_effect:snapshot.equipped.capture_effect},cosmeticsRequestId:id}),()=>true,()=>{throw new Error('unexpected sync error')});
+    sync.changed();
+    expect(account.gold).toBe(100); expect(account.owned).toEqual([]);
+    const reply=await client.next('cosmetics',20000);
+    sync.receive(reply as Parameters<typeof sync.receive>[0]);
+    expect(account.gold).toBe(50); expect(account.owned).toContain('effect-particles');
+    const row=await env.DB.prepare('SELECT gold FROM User WHERE id=?').bind(account.playerId).first<{gold:number}>();
+    expect(row?.gold).toBe(50);
+    await new D1Store(env.DB).syncCosmetics(account.playerId,{playerId:account.playerId,gold:100,owned:[],equipped:{}});
+    const again=await env.DB.prepare('SELECT gold FROM User WHERE id=?').bind(account.playerId).first<{gold:number}>();
+    expect(again?.gold).toBe(50);
+    sync.dispose(); client.close();
+  },30000);
+});

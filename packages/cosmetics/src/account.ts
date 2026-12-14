@@ -221,7 +221,21 @@ export function normalizeAccount(
       ? obj.lastDailyBonus
       : null;
 
-  return { playerId, gold, owned, equipped, lastDailyBonus };
+  const pendingPurchases: NonNullable<CosmeticAccount['pendingPurchases']> = [];
+  if (Array.isArray(obj.pendingPurchases)) for (const v of obj.pendingPurchases) {
+    if (v && typeof v === 'object' && typeof v.itemId === 'string' && ID_RE.test(v.itemId) &&
+        typeof v.timestamp === 'number' && Number.isSafeInteger(v.timestamp) && v.timestamp >= 0 &&
+        !pendingPurchases.some(x => x.itemId === v.itemId)) pendingPurchases.push({itemId:v.itemId, timestamp:v.timestamp});
+  }
+  const pendingBonuses: NonNullable<CosmeticAccount['pendingBonuses']> = [];
+  if (Array.isArray(obj.pendingBonuses)) for (const v of obj.pendingBonuses) {
+    if (v && typeof v === 'object' && typeof v.id === 'string' && /^__bonus:(daily-\d{4}-\d{2}-\d{2}|game-[A-Za-z0-9_-]{1,80})$/.test(v.id) &&
+        Number.isSafeInteger(v.gold) && (v.id.startsWith('__bonus:daily-') ? v.gold === DAILY_BONUS_GOLD : Object.values(GAME_GOLD_REWARDS).includes(v.gold)) &&
+        !pendingBonuses.some(x => x.id === v.id)) pendingBonuses.push({id:v.id, gold:v.gold});
+  }
+  return { playerId, gold, owned, equipped, lastDailyBonus,
+    ...(Array.isArray(obj.pendingPurchases) ? {pendingPurchases} : {}),
+    ...(Array.isArray(obj.pendingBonuses) ? {pendingBonuses} : {}) };
 }
 
 /**

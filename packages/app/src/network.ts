@@ -210,6 +210,10 @@ export type ServerMessage =
       owned: string[];
       equipped: Equipped;
       lastDailyBonus: string | null;
+      pendingPurchases?: CosmeticAccount["pendingPurchases"];
+      pendingBonuses?: CosmeticAccount["pendingBonuses"];
+      processedBonusIds?: CosmeticAccount["processedBonusIds"];
+      cosmeticsRequestId?: string;
     }
   | { type: "account_deleted"; playerId: string };
 
@@ -689,7 +693,7 @@ export class ArsenalClient {
   // ——— этап 6: косметика ———
 
   /** Слить локальный earn-only прогресс с серверной копией. */
-  syncCosmetics(account: CosmeticAccount): void {
+  syncCosmetics(account: CosmeticAccount, cosmeticsRequestId?: string): void {
     // Текущий протокол пока не принимает типы тем. Не отправляем их,
     // чтобы выбранная тема не блокировала синхронизацию остальных слотов.
     // Локальная экипировка тем при этом не меняется.
@@ -701,6 +705,9 @@ export class ArsenalClient {
       owned: account.owned,
       equipped: Object.fromEntries(Object.entries({ board_skin, figure_skin, capture_effect }).filter(([, id]) => id !== undefined)),
       lastDailyBonus: account.lastDailyBonus,
+      pendingPurchases: account.pendingPurchases ?? [],
+      pendingBonuses: account.pendingBonuses ?? [],
+      ...(cosmeticsRequestId ? {cosmeticsRequestId} : {}),
     });
   }
 
