@@ -42,6 +42,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const { t } = useI18n();
   const [state, setState] = useState<GameState | null>(null);
   const stateRef = useRef<GameState | null>(null);
+  const [opponentDraft, setOpponentDraft] = useState<GameState | null>(null);
+  const opponentDraftRef = useRef<GameState | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [previous, setPrevious] = useState<GameState | null>(null);
   const [pending, setPending] = useState<Record<Color, Cast[]>>({
@@ -111,10 +113,19 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     const offMsg = client.onMessage((msg: ServerMessage) => {
       switch (msg.type) {
         case "state_snapshot": {
-          setPrevious(stateRef.current);
+          const previousDraft = opponentDraftRef.current;
+          setPrevious(previousDraft ?? stateRef.current);
+          const other = myColor === "white" ? "black" : "white";
+          const draft = msg.state.turn === other && msg.pending[other].length > 0
+            ? previewCasts(msg.state, msg.pending[other]) : null;
+          const restored = draft && "state" in draft ? draft.state : null;
+          opponentDraftRef.current = restored;
+          setOpponentDraft(restored);
           stateRef.current = msg.state;
           setState(msg.state);
-          setEvents(msg.events);
+          setEvents(previousDraft && msg.events.some(event=>event.type==='move')
+            ? msg.events.filter(event=>event.type!=='cast' && (event.type!=='capture' && event.type!=='shieldBreak' && event.type!=='freeze' && event.type!=='shieldGain' || previousDraft.pieces.some(piece=>piece.id===event.pieceId)))
+            : msg.events);
           const cancelling = switchingResetRef.current && msg.events.length === 0;
           if (cancelling) {
             // Сервер отвечает на каждый ability_cancel отдельным снимком.
@@ -137,11 +148,25 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           hapticForGame(msg.events);
           break;
         }
+        case "action_update": {
+          if (msg.color !== myColor) {
+            opponentDraftRef.current = msg.state;
+            setOpponentDraft(msg.state);
+            setPrevious(msg.previous);
+            setEvents(msg.events);
+          }
+          break;
+        }
         case "reconnected": {
           switchingResetRef.current = false;
           setDisconnectTimer(null);
           if (msg.state) {
             stateRef.current = msg.state;
+            const other = myColor === "white" ? "black" : "white";
+            const draft = msg.state.turn === other ? previewCasts(msg.state,msg.pending[other]) : null;
+            const restored = draft && "state" in draft ? draft.state : null;
+            opponentDraftRef.current = restored;
+            setOpponentDraft(restored);
             setState(msg.state);
             setEvents(msg.events);
             setPending(msg.pending);
@@ -283,8 +308,9 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     return "state" in preview ? preview.state : state;
   }, [state, casts]);
 
-  function sendMove(from: string, to: string): void {
-    client.sendMove(from, to);
+  function sendMove(from: string, to: string, promotionPiece?: Move["promotionPiece"]): void {
+    if (promotionPiece) client.sendMove(from, to, promotionPiece);
+    else client.sendMove(from, to);
   }
 
   function toggleCast(cast: Cast): void {
@@ -406,8 +432,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
          */
         game={
           stats.halfmoves > state.totalHalfmoves
-            ? { ...(workingState ?? state), totalHalfmoves: stats.halfmoves }
-            : workingState ?? state
+            ? { ...(opponentDraft ?? workingState ?? state), totalHalfmoves: stats.halfmoves }
+            : opponentDraft ?? workingState ?? state
         }
         pending={pending[myColor]}
         move={move}
@@ -434,7 +460,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         chooseMove={(m) => setMove(m)}
         playMove={(m) => {
           const piece = (workingState ?? state).pieces.find(x => x.id === m.pieceId);
-          if (piece) sendMove(piece.square, m.to);
+          if (piece) sendMove(piece.square, m.to, m.promotionPiece);
         }}
         switchBaseState={state}
         resetDraftForSwitch={() => {
@@ -458,7 +484,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           if (move) {
             // from берём из выбранной фигуры: Move в движке = {pieceId, to}.
             const piece = workingState?.pieces.find((x) => x.id === move.pieceId);
-            if (piece) sendMove(piece.square, move.to);
+            if (piece) sendMove(piece.square, move.to, move.promotionPiece);
           }
         }}
         continueTurn={() => {}}

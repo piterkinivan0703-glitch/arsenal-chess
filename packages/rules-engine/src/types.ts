@@ -59,9 +59,12 @@ export interface Cast {
   direction?: Direction;
 }
 
+export type PromotionPiece = "bishop" | "knight" | "rook" | "queen";
+
 export interface Move {
   pieceId: string;
   to: Square;
+  promotionPiece?: PromotionPiece;
 }
 
 export interface Turn {

@@ -7,6 +7,7 @@ import {
   createGame,
   listCasts,
   listMoves,
+  previewCasts,
   opponent,
   resign,
   validateArmy,
@@ -425,8 +426,14 @@ export class Room {
     if (slot.pendingCasts.length >= 2) {
       return err("TOO_MANY_CASTS", "За один ход можно активировать не более двух способностей.");
     }
+    const before = previewCasts(state, slot.pendingCasts);
     slot.pendingCasts.push(match);
+    const after = previewCasts(state, slot.pendingCasts);
     this.broadcastSnapshot([]);
+    if ("state" in before && "state" in after) this.transport.sendToSlot(this.id, opponent(slot.color), {
+      type:"action_update", action:"useAbility", color:slot.color, previous:before.state,
+      state:after.state, events:after.events.slice(before.events.length),
+    });
     return { ok: true };
   }
 
@@ -436,14 +443,20 @@ export class Room {
     if (index < 0 || index >= slot.pendingCasts.length) {
       return err("BAD_INDEX", "Каст с таким номером не найден.");
     }
+    const before = previewCasts(this.state!, slot.pendingCasts);
     slot.pendingCasts.splice(index, 1);
+    const after = previewCasts(this.state!, slot.pendingCasts);
     this.broadcastSnapshot([]);
+    if ("state" in before && "state" in after) this.transport.sendToSlot(this.id, opponent(slot.color), {
+      type:"action_update", action:"cancelAbility", color:slot.color,
+      previous:before.state, state:after.state, events:[],
+    });
     return { ok: true };
   }
 
   move(
     slot: RoomSlot,
-    msg: { from: string; to: string; seq: number },
+    msg: { from: string; to: string; seq: number; promotionPiece?: "bishop"|"knight"|"rook"|"queen" },
     now = Date.now(),
   ): StepResult {
     if (msg.seq <= slot.lastSeq) return { ok: true, duplicate: true };
@@ -461,7 +474,7 @@ export class Room {
     }
     return this.commit(
       slot,
-      { casts: slot.pendingCasts, move: { pieceId: piece.id, to: msg.to } },
+      { casts: slot.pendingCasts, move: { pieceId: piece.id, to: msg.to, ...(msg.promotionPiece ? {promotionPiece: msg.promotionPiece} : {}) } },
       msg.seq,
       now,
     );
