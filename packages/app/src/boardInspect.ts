@@ -18,7 +18,7 @@ export interface SuppressMark {
   expiresAt: number;
 }
 
-/** Превращённый ферзь открывает статью пехотинца (там описано превращение в ферзя). */
+/** Превращённый ферзь открывает статью пешки (там описано превращение в ферзя). */
 export function codexPieceId(pieceType: string): string {
   return pieceType === 'queen' ? 'pawn' : pieceType;
 }

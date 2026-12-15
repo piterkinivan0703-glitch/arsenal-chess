@@ -124,6 +124,15 @@ const cardCount = (h: ReturnType<typeof createHarness>) =>
   h.all().filter((el) => String(el.props['data-testid'] ?? '').startsWith('codex-card-')).length;
 
 describe('Справочник: рендер, фильтры и поиск', () => {
+  it('карточка и открытая статья называют пешку пешкой', () => {
+    const h = createHarness();
+    expect(h.getByTestId('codex-card-pawn').text).toContain('Пешка');
+    h.click('codex-card-pawn');
+    expect(h.html()).toContain('Пешка');
+    expect(h.html()).not.toMatch(/пехотин/i);
+    expect(getEntry('pawn')?.name).toBe('Пешка');
+    setLanguage('en'); expect(t('piece.pawn')).toBe('Pawn');
+  });
   it('полный компонент рендерит заголовок, подзаголовок и сетку из 10 карточек', () => {
     const html = renderToStaticMarkup(createElement(Encyclopedia, { onClose: () => undefined }));
     expect(html).toContain('Справочник');
@@ -365,7 +374,7 @@ describe('Справочник: мини-схема 5×5', () => {
     expect(cells.filter((el) => String(el.props.className).includes('is-lit'))).toHaveLength(8);
   });
 
-  it('у пехотинца 1 клетка вперёд + 1 стартовая на 2 + 2 диагонали взятия', () => {
+  it('у пешки 1 клетка вперёд + 1 стартовая на 2 + 2 диагонали взятия', () => {
     const pawn = getEntry('pawn')!;
     const grid = buildMovementGrid(pawn);
     const at = (dx: number, dy: number) => grid.find((c) => c.dx === dx && c.dy === dy)!;
@@ -386,7 +395,7 @@ describe('Справочник: мини-схема 5×5', () => {
     expect(String(cell('0,2').props.className)).toContain('is-initial');
     expect(String(cell('-1,1').props.className)).toContain('is-attack');
     expect(String(cell('-1,1').props.className)).not.toContain('is-move');
-    // Подсказка ориентации есть у пехотинца и отсутствует у командира.
+    // Подсказка ориентации есть у пешки и отсутствует у командира.
     expect(h.html()).toContain('направление Янтаря');
     expect(createHarness({ initialId: 'commander' }).html()).not.toContain('направление Янтаря');
   });

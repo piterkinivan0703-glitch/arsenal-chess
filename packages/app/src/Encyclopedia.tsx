@@ -103,7 +103,7 @@ const offsetKey = ([dx, dy]: PatternOffset): string => `${dx},${dy}`;
 export function buildMovementGrid(entry: EncyclopediaEntry): DiagramCell[] {
   const moves = new Set(entry.movementPattern.map(offsetKey));
   const initials = new Set((entry.initialMovePattern ?? []).map(offsetKey));
-  // Отдельный attackPattern остаётся приоритетным (пехотинец), но иначе атаки
+  // Отдельный attackPattern остаётся приоритетным (пешка), но иначе атаки
   // совпадают с ходами ТОЛЬКО у фигур, которые вообще берут обычным ходом.
   // У стрелка (cannotCapture) паттерн хода не должен рисоваться кольцами взятия.
   const attacks = new Set(

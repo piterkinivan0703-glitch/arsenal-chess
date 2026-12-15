@@ -54,7 +54,7 @@ export interface EncyclopediaEntry {
   role: EncyclopediaRole;
   movement: string;
   movementPattern: PatternOffset[];
-  /** Ход на 2 клетки со стартовой позиции (пехотинец); отображается отдельно. */
+  /** Ход на 2 клетки со стартовой позиции (пешка); отображается отдельно. */
   initialMovePattern?: PatternOffset[];
   /** Если null или не задан — взятия совпадают с movementPattern. */
   attackPattern?: PatternOffset[] | null;
