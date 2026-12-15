@@ -1166,14 +1166,7 @@ export default function App() {
           <span>✳</span> АРСЕНАЛ <small> {t('app.tagline')}</small>
         </div>
         <div className="header-right">
-          {headerLabel} <span className="online-dot" />{' '}
-          <button
-            aria-label={s.mute ? t('header.soundOn') : t('header.soundOff')}
-            title={t('header.soundHint')}
-            onClick={() => dispatch({ type: 'mute' })}
-          >
-            {s.mute ? '♪̸' : '♪'}
-          </button>
+          {headerLabel} <span className="online-dot" />
         </div>
       </header>
 
