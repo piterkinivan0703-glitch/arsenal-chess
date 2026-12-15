@@ -300,8 +300,8 @@ export class RoomDO extends DurableObject<Env> {
     const displayName =
       opts.hasNickname === false
         ? color === "white"
-          ? "Янтарь"
-          : "Циан"
+          ? "Игрок 1"
+          : "Игрок 2"
         : opts.name;
 
     const slot = room.addPlayer(color, {
@@ -504,6 +504,25 @@ export class RoomDO extends DurableObject<Env> {
       };
     }
 
+    if (msg.type === "game_exit") {
+      if (room.phase !== "playing" || !slot.connected) {
+        return {callerMessages: [JSON.stringify({type:"error", code:"GAME_NOT_ONGOING", message:"Партия не идёт."})]};
+      }
+      room.disconnect(slot, now);
+      // Keep the transport for the countdown and final result while the player is absent.
+      slot.socketId = sessionId;
+      const callerMessages = await this.flushOutbox(sessionId);
+      callerMessages.push(JSON.stringify({type:"return_wait", deadline:slot.graceDeadline}));
+      await this.persistAndSchedule(now);
+      return {callerMessages};
+    }
+    if (msg.type === "game_return") {
+      const res = await room.reconnect(sessionId, slot.token, now);
+      if (!res.ok) return {callerMessages:[JSON.stringify({type:"error",code:res.code,message:res.message})]};
+      const callerMessages = [JSON.stringify(res.msg), ...await this.flushOutbox(sessionId)];
+      await this.persistAndSchedule(now);
+      return {callerMessages};
+    }
     this.applySlotMessage(room, slot, msg, now);
     await this.ensurePendingFinish();
     const callerMessages = await this.flushOutbox(sessionId);
@@ -520,6 +539,11 @@ export class RoomDO extends DurableObject<Env> {
     };
 
     switch (msg.type) {
+      case "army_unready": {
+        const res = room.unsubmitArmy(slot);
+        if (!res.ok) sendErr(res.code,res.message);
+        return;
+      }
       case "army_submit": {
         const res = room.submitArmy(slot, msg.army, msg.limit, now);
         if (!res.ok) sendErr(res.code, res.message);

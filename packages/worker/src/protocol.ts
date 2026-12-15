@@ -21,6 +21,8 @@ export type RoomPhase = "waiting" | "army" | "reveal" | "playing" | "over";
 
 export interface PlayerView {
   name: string;
+  ready?: boolean;
+  botLevel?: BotLevel;
   color: Color;
   connected: boolean;
   bot: boolean;
@@ -133,6 +135,9 @@ export type ClientMessage =
   | RoomCreateMsg
   | RoomJoinMsg
   | ArmySubmitMsg
+  | { type: "army_unready" }
+  | { type: "game_exit" }
+  | { type: "game_return" }
   | MoveMsg
   | AbilityMsg
   | AbilityCancelMsg
@@ -357,6 +362,7 @@ export interface CosmeticsMsg {
 export type ServerMessage =
   | RoomReadyMsg
   | RoomUpdateMsg
+  | { type: "return_wait"; deadline: number }
   | ArmyRevealMsg
   | SnapshotMsg
   | ActionUpdateMsg
@@ -610,6 +616,9 @@ export function parseClientMessage(input: unknown): ParseResult {
       }
       return { ok: true, msg: { type: "ability_cancel", index: input.index } };
     }
+    case "army_unready":
+    case "game_exit":
+    case "game_return":
     case "resign":
     case "draw_offer":
     case "draw_accept":

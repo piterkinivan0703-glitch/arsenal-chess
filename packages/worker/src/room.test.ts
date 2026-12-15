@@ -115,6 +115,49 @@ describe("комната: жизненный цикл и ходы (юнит)", (
     if(rollback?.msg.type==="action_update"){expect(rollback.msg.state.pieces.some(p=>p.id==="victim")).toBe(true);expect(rollback.msg.state.capturedPieces?.white).toEqual([]);}
   });
 
+  it("готовность можно отменить до старта, не раскрывая состав", async () => {
+    const {room,whiteSlot,blackSlot,sent}=await startDuo();
+    expect(room.submitArmy(whiteSlot,defaultArmy("white"),undefined,Date.now()).ok).toBe(true);
+    expect(room.playersView().white?.ready).toBe(true);
+    expect(room.unsubmitArmy(whiteSlot).ok).toBe(true);
+    expect(room.playersView().white?.ready).toBe(false);
+    expect(room.submitArmy(blackSlot,defaultArmy("black"),undefined,Date.now()).ok).toBe(true);
+    expect(room.phase).toBe("army");
+    expect(sent.some(m=>m.msg.type==="room_update"&&m.msg.players.black?.ready===true)).toBe(true);
+    expect(room.submitArmy(whiteSlot,defaultArmy("white"),undefined,Date.now()).ok).toBe(true);
+    expect(room.phase).toBe("playing");
+  });
+
+  it("останавливает часы при отключении и возобновляет их без списания грейса", async () => {
+    const {room,whiteSlot,blackSlot,cfg,transport}=await startDuo({graceMs:60_000});
+    const now=Date.now();
+    room.submitArmy(whiteSlot,defaultArmy("white"),undefined,now);
+    room.submitArmy(blackSlot,defaultArmy("black"),undefined,now);
+    room.disconnect(blackSlot,now+2_000);
+    const frozen=room.clock!.view();
+    expect(frozen.white).toBe(598_000);
+    await room.tick(now+12_000);
+    expect(room.clock!.view()).toEqual(frozen);
+    const restored=Room.restore(room.serialize(),cfg,transport);
+    await restored.tick(now+22_000);
+    expect(restored.clock!.view()).toEqual(frozen);
+    expect((await restored.reconnect("new-sock",blackSlot.token,now+30_000)).ok).toBe(true);
+    await restored.tick(now+33_000);
+    expect(restored.clock!.view().white).toBe(595_000);
+  });
+
+  it("если оба отключились, по первому дедлайну фиксируется ничья", async () => {
+    const {room,whiteSlot,blackSlot,transport}=await startDuo({graceMs:5_000});
+    const now=Date.now();
+    room.submitArmy(whiteSlot,defaultArmy("white"),undefined,now);
+    room.submitArmy(blackSlot,defaultArmy("black"),undefined,now);
+    room.disconnect(whiteSlot,now+100);
+    room.disconnect(blackSlot,now+200);
+    await room.tick(now+5_100);
+    expect(room.phase).toBe("over");
+    expect(transport.finished.at(-1)?.result).toBe("draw");
+  });
+
   it("имена и история взятий сохраняются при восстановлении комнаты", async () => {
     const {room,whiteSlot,cfg,transport}=await startDuo();
     room.phase="playing";

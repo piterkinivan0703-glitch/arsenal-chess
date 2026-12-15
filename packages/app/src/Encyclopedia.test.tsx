@@ -396,8 +396,8 @@ describe('Справочник: мини-схема 5×5', () => {
     expect(String(cell('-1,1').props.className)).toContain('is-attack');
     expect(String(cell('-1,1').props.className)).not.toContain('is-move');
     // Подсказка ориентации есть у пешки и отсутствует у командира.
-    expect(h.html()).toContain('направление Янтаря');
-    expect(createHarness({ initialId: 'commander' }).html()).not.toContain('направление Янтаря');
+    expect(h.html()).toContain('Направление движения зависит от стороны');
+    expect(createHarness({ initialId: 'commander' }).html()).not.toContain('Направление движения зависит от стороны');
   });
 
   it('кристалл маны не имеет подсвеченных клеток, конь — 8 прыжков, дракон — 16 по линиям', () => {

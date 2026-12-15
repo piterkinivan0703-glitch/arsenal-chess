@@ -46,6 +46,7 @@ function fakeClient() {
     createRoom: (opts: Record<string, unknown>) => sent.push({ kind: "create", ...opts }),
     joinRoom: (code: string, opts: Record<string, unknown>) => sent.push({ kind: "join", code, ...opts }),
     submitArmy: (army: ArmyUnit[], limit: number) => sent.push({ kind: "submitArmy", army, limit }),
+    unreadyArmy: () => sent.push({kind:"unreadyArmy"}),
     queueJoin: () => undefined,
     queueCancel: () => undefined,
   };
@@ -122,6 +123,17 @@ describe("RoomLobby: пресеты армий", () => {
     expect(document.querySelector('[data-testid="lobby-change-army"]')).not.toBeNull();
   });
 
+  it("показывает крупную загрузку под доской и открывает выбор пресета", () => {
+    const fake=fakeClient();
+    const el=mountLobby(fake);
+    act(()=>fake.emit(roomReady()));
+    const button=el.querySelector<HTMLButtonElement>('[data-testid="builder-load-preset"]')!;
+    expect(button.textContent).toContain("Загрузить пресет");
+    expect(button.closest('.workspace')).not.toBeNull();
+    act(()=>button.click());
+    expect(el.querySelector('[data-testid="preset-picker-card"]')).not.toBeNull();
+  });
+
   it("загружает выбранный пресет в фазу расстановки", () => {
     const custom = createPreset("Моя колода", [
       { id: "commander", position: "e1" },
@@ -144,6 +156,7 @@ describe("RoomLobby: пресеты армий", () => {
    * а затем показывает фазу армии с «Сменить армию» и лимитом комнаты.
    */
   it("вход по коду (initialCode) открывает фазу армии с «Сменить армию»", () => {
+    window.localStorage.setItem("arsenal.nickname", "Алиса");
     const fake = fakeClient();
     mountLobby(fake, { initialCode: "123456" });
 
@@ -151,6 +164,7 @@ describe("RoomLobby: пресеты армий", () => {
     const join = fake.sent.find((m) => m.kind === "join");
     expect(join).toBeDefined();
     expect(join?.code).toBe("123456");
+    expect(join?.nickname).toBe("Алиса");
 
     act(() => fake.emit(roomReady({ limit: 36 })));
     // Фаза армии: активный пресет, кнопка смены и лимит КОМНАТЫ.
@@ -201,10 +215,31 @@ describe("RoomLobby: пресеты армий", () => {
     expect(fake.sent.some((msg) => msg.kind === "submitArmy")).toBe(true);
     // Возвращаемся в фазу расстановки (сервер прислал ошибку/повтор) —
     // панель пресетов должна быть уже заблокирована.
+    act(() => fake.emit({type:"room_update",phase:"army",players:{white:{ready:true},black:{ready:false}}}));
     act(() => fake.emit({ type: "error", message: "Повторите отправку" }));
     // Возврат в армию не переоткрывает выбор: панель пресетов недоступна.
-    expect(document.querySelector('[data-testid="lobby-change-army"]')).toBeNull();
-    expect(text(document.body)).toContain("ARMY SUBMITTED");
+    expect(document.querySelector<HTMLButtonElement>('[data-testid="lobby-change-army"]')?.disabled).toBe(true);
+    expect(text(document.body)).toContain("Готово ✓");
+  });
+
+  it("готовность остаётся на доске, блокирует редактирование и отменяется после ответа", () => {
+    const fake=fakeClient(); const el=mountLobby(fake);
+    const players={white:{name:"Алиса",color:"white",connected:true,bot:false,lastSeq:0,ready:false},black:{name:"Боб",color:"black",connected:true,bot:false,lastSeq:0,ready:false}};
+    act(()=>fake.emit(roomReady({players})));
+    const ready=()=>el.querySelector<HTMLButtonElement>('.army-submit-bar .primary')!;
+    act(()=>ready().click());
+    expect(el.querySelector('.builder-board')).not.toBeNull();
+    expect(el.querySelector<HTMLFieldSetElement>('fieldset.army-builder-fieldset')!.disabled).toBe(true);
+    expect(ready().textContent).toContain('Готово');
+    expect(el.textContent).not.toContain('Ждём армию соперника');
+    act(()=>fake.emit({type:'room_update',phase:'army',players:{...players,white:{...players.white,ready:true}}}));
+    act(()=>ready().click());
+    expect(fake.sent.some(m=>m.kind==='unreadyArmy')).toBe(true);
+    act(()=>fake.emit({type:'room_update',phase:'army',players}));
+    expect(el.querySelector<HTMLFieldSetElement>('fieldset.army-builder-fieldset')!.disabled).toBe(false);
+    expect(ready().textContent).toContain('Готов');
+    act(()=>ready().click());
+    expect(fake.sent.filter(m=>m.kind==='submitArmy')).toHaveLength(2);
   });
 
   it("при ошибке до отправки армия остаётся сменяемой", () => {
