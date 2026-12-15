@@ -63,7 +63,7 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
     }
   });
 
-  it("схемы ходов: у командира 8 клеток, у пехотинца 1 вперёд + 1 стартовая + 2 взятия, у дракона 16 по линиям", () => {
+  it("схемы ходов: у командира 8 клеток, у пешки 1 вперёд + 1 стартовая + 2 взятия, у дракона 16 по линиям", () => {
     const commander = getEntry("commander");
     expect(commander?.movementPattern).toHaveLength(8);
     expect(attackPatternOf(commander!)).toHaveLength(8);

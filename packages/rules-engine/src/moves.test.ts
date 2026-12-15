@@ -59,7 +59,7 @@ const CASES: Case[] = [
   ["commander", "white", "e4", [{ type: "commander", color: "black", square: "d5" }], ["d3", "d4", "e3", "e5", "f3", "f4", "f5"]],
   ["commander", "white", "h1", [], ["g1", "g2", "h2"]],
   ["commander", "black", "a1", [], ["a2", "b1", "b2"]],
-  // --- Пехотинец ---
+  // --- Пешка ---
   ["pawn", "white", "e2", [], ["e3", "e4"]],
   ["pawn", "white", "e2", [{ type: "pawn", color: "white", square: "e3" }], []],
   ["pawn", "white", "e2", [{ type: "pawn", color: "black", square: "e3" }], []],

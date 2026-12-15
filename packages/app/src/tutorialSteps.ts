@@ -105,7 +105,7 @@ export interface BuilderTask {
   /** Подсказка о текущем прогрессе задания. */
   progress: (units: ArmyUnit[]) => string;
   /**
-   * Клетка-цель задания (первый пехотинец): на неё ставится подсветка фазы
+   * Клетка-цель задания (первая пешка): на неё ставится подсветка фазы
    * drag&drop. null — подсказка не может её вычислить.
    */
   targetSquare?: string | null;
@@ -192,7 +192,7 @@ const manaStep = createTestState(
   { mana: { white: 3, black: 0 } },
 );
 
-// Шаг 5 (бывший 7): армия весом 21 / лимит 24 — замена пехотинца на лучника (+2).
+// Шаг 5 (бывший 7): армия весом 21 / лимит 24 — замена пешки на лучника (+2).
 // Вес пересчитан под task 29: дракон 8 + маг льда 4 + жрец 4 + стрелок 2 + 3 пешки = 21.
 const builderArmy: ArmyUnit[] = [
   { type: "commander", square: "e1" },
@@ -206,7 +206,7 @@ const builderArmy: ArmyUnit[] = [
 ];
 const builderLimit = 24;
 const initialPawns = builderArmy.filter((unit) => unit.type === "pawn").length;
-/** Первый пехотинец армии — его место занимает лучник (клетка задания). */
+/** Первая пешка армии — её место занимает лучник (клетка задания). */
 const builderTargetSquare = builderArmy.find((unit) => unit.type === "pawn")?.square ?? null;
 
 // Шаг 6 (бывший 8): финал — заморозить защитника и поставить мат драконом.
@@ -406,8 +406,8 @@ export const tutorialSteps: TutorialStep[] = [
 export const tutorialStepCount = tutorialSteps.length;
 
 /**
- * Правильная правка задания «Конструктор»: в армии РОВНО на один пехотинец
- * меньше (на клетке задания), на его месте — лучник, все прочие фигуры на
+ * Правильная правка задания «Конструктор»: в армии РОВНО на одну пешку
+ * меньше (на клетке задания), на её месте — лучник, все прочие фигуры на
  * своих клетках. Любое иное изменение армии — ошибка с откатом.
  */
 export function isBuilderReplacement(

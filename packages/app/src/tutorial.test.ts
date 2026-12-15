@@ -161,16 +161,16 @@ describe("сценарий обучения", () => {
     }
   });
 
-  it("шаг 5: замена пехотинца на лучника укладывается в вес", () => {
+  it("шаг 5: замена пешки на лучника укладывается в вес", () => {
     const task = step(5).builder!;
     const base = task.army;
     expect(task.isValid(base)).toBe(false);
 
-    // Добавили лучника, не убрав пехотинца — перевес.
+    // Добавили лучника, не убрав пешку — перевес.
     const overweight = [...base, { type: "archer", square: "h1" }];
     expect(task.isValid(overweight)).toBe(false);
 
-    // Заменили одного пехотинца лучником.
+    // Заменили одну пешку лучником.
     const replaced = base
       .filter((unit, index) => !(unit.type === "pawn" && index === base.findIndex((u) => u.type === "pawn")))
       .concat([{ type: "archer", square: "a2" }]);
@@ -288,7 +288,7 @@ describe("динамические фазы: подсветка следует �
     expect(after.state.pieces.some((piece) => piece.square === "d6")).toBe(false);
   });
 
-  it("этап 5: фаза drag&drop целится в клетку первого пехотинца", () => {
+  it("этап 5: фаза drag&drop целится в клетку первой пешки", () => {
     const item = step(5);
     const task = item.builder!;
     const firstPawn = task.army.find((unit) => unit.type === "pawn")!;

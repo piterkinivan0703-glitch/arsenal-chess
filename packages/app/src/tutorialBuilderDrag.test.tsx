@@ -116,12 +116,12 @@ const clickPlace = (type: string, square: string): void => {
   act(() => cell(square).click());
 };
 
-/** Исходная армия задания (Pl): 8 фигур, вес 21/24, пехотинец на a2. */
+/** Исходная армия задания (Pl): 8 фигур, вес 21/24, пешка на a2. */
 const START_ARMY = () =>
   ["commander@e1", "dragon@d1", "iceMage@c1", "pawn@a2", "pawn@b2", "pawn@c2", "priest@f1", "striker@b1"];
 
 describe("шаг «Конструктор»: drag&drop и подсказки", () => {
-  it("drop лучника на клетку пехотинца засчитывает шаг (был баг с валидацией)", async () => {
+  it("drop лучника на клетку пешки засчитывает шаг (был баг с валидацией)", async () => {
     mountAtBuilder();
     const step = tutorialSteps[4]!;
     const pawnSquare = step.builder!.targetSquare!;
@@ -131,7 +131,7 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
     expect(stepTitle()).toContain("ШАГ 5 / 6");
     expect(document.querySelector(".tutorial-flash.ok")).toBeNull();
 
-    // Тащим лучника из каталога на клетку пехотинца (формат drag Builder).
+    // Тащим лучника из каталога на клетку пешки (формат drag Builder).
     drop(cell(pawnSquare), "archer|");
 
     // Армия обновилась: лучник стоит на a2.
@@ -151,17 +151,17 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
     expect(stepTitle()).toContain("ФИНАЛ");
   });
 
-  it("drop не той фигуры не засчитывает шаг и подсвечивает место пехотинца", () => {
+  it("drop не той фигуры не засчитывает шаг и подсвечивает место пешки", () => {
     mountAtBuilder();
     const step = tutorialSteps[4]!;
     const pawnSquare = step.builder!.targetSquare!;
 
-    // Ставим пехотинца вместо лучника — армия прежняя, шаг остаётся.
+    // Ставим пешку вместо лучника — армия прежняя, шаг остаётся.
     drop(cell(pawnSquare), "pawn|");
 
     expect(stepNumber()).toBe(5);
     expect(document.querySelector(".tutorial-flash.ok")).toBeNull();
-    // Задание продолжает светить на клетку пехотинца.
+    // Задание продолжает светить на клетку пешки.
     expect(document.querySelector(".tutorial-drop-target")?.getAttribute("data-square")).toBe(pawnSquare);
   });
 
@@ -178,9 +178,9 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
     expect(stepNumber()).toBe(5);
   });
 
-  it("перетаскивание пехотинца внутри поля не путает шаг (клетка цели помечена)", () => {
+  it("перетаскивание пешки внутри поля не путает шаг (клетка цели помечена)", () => {
     mountAtBuilder();
-    // Пехотинца a2 тащим на b2: клетка a2 перестаёт быть целью задания.
+    // Пешки a2 тащим на b2: клетка a2 перестаёт быть целью задания.
     drop(cell("b2"), "pawn|a2");
     // Армия изменилась (две пешки не могут стоять на одной клетке)...
     const atB2 = document.querySelector('[data-square="b2"] [data-tutorial-target-piece="pawn"]');
@@ -246,7 +246,7 @@ describe("шаг «Конструктор»: откат неверных дей�
   it("лучник на d2 → армия сброшена к Pl, ошибка, этап не завершён", () => {
     mountAtBuilder();
     drop(cell("d2"), "archer|");
-    // Откат: армия ровно исходная (8 фигур, a2 — пехотинец, лучника нет).
+    // Откат: армия ровно исходная (8 фигур, a2 — пешка, лучника нет).
     expect(armyOnBoard()).toEqual(START_ARMY());
     expect(pieceAt("d2", "archer")).toBe(false);
     expect(flash()).toBe("Не то действие — попробуй ещё раз");
