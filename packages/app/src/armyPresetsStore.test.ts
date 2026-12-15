@@ -68,12 +68,12 @@ beforeEach(() => {
 });
 
 describe("armyPresets: стандартная армия", () => {
-  it("стандартная армия — лёгкая, 23 веса и валидна", () => {
+  it("стандартная армия — лёгкая, 24 веса и валидна", () => {
     const army = getStandardArmy("white");
     expect(army.id).toBe(STANDARD_PRESET_ID);
     expect(army.isDefault).toBe(true);
     // Task 29: маг льда подешевел (5 → 4), поэтому стандарт весит 23, а не 24.
-    expect(weightOfPreset(army)).toBe(23);
+    expect(weightOfPreset(army)).toBe(24);
     expect(army.pieces).toHaveLength(12);
     expect(army.weightClass).toBe("light");
     expect(army.weightLimit).toBe(24);

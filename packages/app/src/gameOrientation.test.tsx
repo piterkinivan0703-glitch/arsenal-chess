@@ -33,7 +33,8 @@ function render(
 ): string {
   return renderToStaticMarkup(
     createElement(Game, {
-      game: state(),
+      game: {...state(),capturedPieces:{white:[{type:"pawn",color:"black"}],black:[{type:"knight",color:"white"}]}},
+      clockBar: createElement("div",{className:"online-clock-bar"},"CLOCK"),
       pending: [],
       move: null,
       selected: null,
@@ -151,5 +152,24 @@ describe("Game: доска у онлайн-чёрных перевёрнута",
     expect(h8).toContain("glyph");
     const a1 = html.match(/<button(?=[^>]*data-square="a1")[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "";
     expect(a1).toContain("glyph");
+  });
+});
+
+
+describe("данные у игровой доски", () => {
+  it("показывает ник онлайн соперника и часы рядом с доской", () => {
+    const html=render({opponentName:"AliceUnique"});
+    expect(html).toContain("AliceUnique");
+    expect(html.indexOf("online-clock-bar")).toBeGreaterThan(html.indexOf("game-board"));
+    expect(html.indexOf("online-clock-bar")).toBeLessThan(html.indexOf("captured-panels"));
+    expect(html).toContain("game-codex-labeled");
+    expect(html).toContain("Справочник");
+  });
+  it("показывает взятия и потери иконками для онлайн цвета", () => {
+    const html=render({myColor:"black"});
+    expect(html).toContain("Мои взятия");
+    expect(html).toContain("Мои потери");
+    const panels=html.slice(html.indexOf('class="captured-panels"'),html.indexOf('class="captured-panels"')+5000);
+    expect(panels).toContain('data-size="24"');
   });
 });

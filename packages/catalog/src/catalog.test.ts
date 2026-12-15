@@ -11,7 +11,7 @@ describe("каталог MVP", () => {
     const byType = new Map(defaultCatalog.pieces.map((p) => [p.type, p]));
     expect(byType.get("commander")?.weight).toBe(0);
     expect(byType.get("pawn")?.weight).toBe(1);
-    expect(byType.get("striker")?.weight).toBe(2);
+    expect(byType.get("striker")?.weight).toBe(3);
     expect(byType.get("shieldbearer")?.weight).toBe(2);
     expect(byType.get("knight")?.weight).toBe(3);
     expect(byType.get("archer")?.weight).toBe(3);
@@ -92,10 +92,10 @@ describe("каталог MVP", () => {
 describe("балансовые изменения (task 29)", () => {
   const byType = new Map(defaultCatalog.pieces.map((p) => [p.type, p]));
 
-  it("стрелок: ход короля, взятие обычным ходом запрещено", () => {
+  it("стрелок: ход короля с взятием", () => {
     const movement = byType.get("striker")!.movement;
     expect(movement.kind).toBe("king");
-    expect(movement.cannotCapture).toBe(true);
+    expect(movement.cannotCapture).not.toBe(true);
     // Способность «Выстрел» осталась прежней.
     expect(byType.get("striker")!.abilities[0]).toMatchObject({
       id: "shot",

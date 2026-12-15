@@ -314,6 +314,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   }
 
   function toggleCast(cast: Cast): void {
+    setTargeting(false);
     const existing = casts.find(
       (c) => c.pieceId === cast.pieceId && c.abilityId === cast.abilityId && c.target === cast.target && c.direction === cast.direction,
     );
@@ -430,6 +431,20 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
          * сторон и не зависит от того, насколько «свеж» локальный state в
          * момент открытия модалки. Остальные поля состояния не трогаем.
          */
+        clockBar={<div className="online-clock-bar" aria-label={t("online.thinking")}>
+        {(["white", "black"] as const).map((color) => (
+          <span
+            key={color}
+            className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
+          >
+            {color === myColor ? t("online.you") : (opponent?.name ?? "—").toUpperCase()} ·{" "}
+            {formatClock(displayedClock[color])}
+          </span>
+        ))}
+        <span className="lobby-note small-note">
+          {t("online.room", { code: meta.code, me: myName, opponent: opponent?.name ?? "—" })}
+        </span>
+      </div>}
         game={
           stats.halfmoves > state.totalHalfmoves
             ? { ...(opponentDraft ?? workingState ?? state), totalHalfmoves: stats.halfmoves }
@@ -520,21 +535,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           {t("online.searchPenalty", { minutes: Math.round(ratingOutcome.searchPenaltyMs / 60_000) })}
         </p>
       ) : null}
-      {/* Часы сервера: живые, между clock_sync тикают локально. */}
-      <div className="online-clock-bar" aria-label={t("online.thinking")}>
-        {(["white", "black"] as const).map((color) => (
-          <span
-            key={color}
-            className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
-          >
-            {color === myColor ? t("online.you") : (opponent?.name ?? "—").toUpperCase()} ·{" "}
-            {formatClock(displayedClock[color])}
-          </span>
-        ))}
-        <span className="lobby-note small-note">
-          {t("online.room", { code: meta.code, me: myName, opponent: opponent?.name ?? "—" })}
-        </span>
-      </div>
+
     </>
   );
 }

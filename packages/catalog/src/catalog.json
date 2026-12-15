@@ -23,10 +23,9 @@
     {
       "type": "striker",
       "name": "Стрелок",
-      "weight": 2,
+      "weight": 3,
       "movement": {
-        "kind": "king",
-        "cannotCapture": true
+        "kind": "king"
       },
       "abilities": [
         {

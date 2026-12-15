@@ -8,9 +8,11 @@ import { defaultCatalog } from "./index";
 describe("баланс task 29 не сломан", () => {
   const byType = new Map(defaultCatalog.pieces.map((p) => [p.type, p]));
 
-  it("стрелок: ход короля без взятия, «Выстрел» 1/2", () => {
+  it("стрелок: ход короля с взятием, «Выстрел» 1/2", () => {
     const striker = byType.get("striker")!;
-    expect(striker.movement).toMatchObject({ kind: "king", cannotCapture: true });
+    expect(striker.movement).toMatchObject({ kind: "king" });
+    expect(striker.movement.cannotCapture).not.toBe(true);
+    expect(striker.weight).toBe(3);
     expect(striker.abilities[0]).toMatchObject({ id: "shot", cost: 1, cooldown: 2, threat: true });
   });
 

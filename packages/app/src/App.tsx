@@ -222,7 +222,7 @@ export const initialAppState: State = {
   events: [],
   handoff: false,
   handoffPending: false,
-  passEnabled: true,
+  passEnabled: false,
   mute: false,
   error: null,
   toast: null,
@@ -427,7 +427,7 @@ export function appReducer(s: State, a: Action): State {
           botLevel: null,
           game,
           ...freshGameFields,
-          passEnabled: true,
+          passEnabled: false,
         };
       } catch (error) {
         return { ...s, error: error instanceof Error ? error.message : 'Не удалось начать партию' };

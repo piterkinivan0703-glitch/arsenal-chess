@@ -267,7 +267,7 @@ describe("Task 33: «Играть» в Билдере по контексту в
     expect(state.screen).toBe("game");
     expect(state.mode).toBe("hotseat");
     expect(state.botLevel).toBeNull();
-    expect(state.passEnabled).toBe(true);
+    expect(state.passEnabled).toBe(false);
     for (const color of ['white', 'black'] as const) {
       expect(state.game!.pieces.filter(piece => piece.color === color).map(piece => ({type: piece.type, square: piece.square})))
         .toEqual(state.armies[color]);

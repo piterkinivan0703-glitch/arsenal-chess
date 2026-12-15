@@ -105,7 +105,7 @@ export function buildMovementGrid(entry: EncyclopediaEntry): DiagramCell[] {
   const initials = new Set((entry.initialMovePattern ?? []).map(offsetKey));
   // Отдельный attackPattern остаётся приоритетным (пешка), но иначе атаки
   // совпадают с ходами ТОЛЬКО у фигур, которые вообще берут обычным ходом.
-  // У стрелка (cannotCapture) паттерн хода не должен рисоваться кольцами взятия.
+  // Запрет взятия, если он есть у фигуры, учитывается через каталог.
   const attacks = new Set(
     entry.attackPattern ? entry.attackPattern.map(offsetKey) : capturesByMove(entry.id) ? entry.movementPattern.map(offsetKey) : [],
   );
@@ -196,8 +196,7 @@ function pieceWeight(id: string): number {
 
 /**
  * Берёт ли фигура обычным ходом (movement.cannotCapture из каталога).
- * Стрелок — нет: он убивает только «Выстрелом», поэтому в мини-сетке его
- * соседние клетки — ходы, а не кольца взятия.
+ * У фигур без запрета в мини-сетке показаны и ходы, и взятия.
  */
 /** Запись каталога (для фаз и способностей фигуры). */
 function catalogPiece(id: string) {
@@ -581,7 +580,7 @@ function EntryDetail({
                 </span>
               )}
               {/* Кольца показываем только если сетка их реально нарисовала:
-                  у стрелка (cannotCapture) паттерн хода — не взятия. */}
+                  при запрете взятия паттерн хода не рисуется как атака. */}
               {grid.some((cell) => cell.attack) && (
                 <span>
                   <i className="codex-ring" /> {t('codex.legend_attack')}

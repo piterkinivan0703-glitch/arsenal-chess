@@ -23,6 +23,7 @@ export function deserialize(json: string): GameState {
   // Совместимость с сохранениями до D22: счётчика и лимита могло не быть.
   if (typeof s.totalHalfmoves !== "number") s.totalHalfmoves = 0;
   if (typeof s.maxHalfmoves !== "number") s.maxHalfmoves = DEFAULT_MAX_HALFMOVES;
+  s.capturedPieces ??= { white: [], black: [] };
   return s;
 }
 

@@ -71,7 +71,7 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     expect(cards(el)).toHaveLength(1);
     expect(cards(el)[0]!.getAttribute("data-preset-id")).toBe(STANDARD_PRESET_ID);
     expect(text(cards(el)[0]!)).toContain("Стандартная");
-    expect(text(cards(el)[0]!)).toContain("23/50");
+    expect(text(cards(el)[0]!)).toContain("24/50");
     expect(text(cards(el)[0]!)).toContain("12 фигур");
     // Стандартная армия — лёгкая (вес 23 после баланса task 29), зелёный бейдж.
     const classBadge = cards(el)[0]!.querySelector('[data-testid="preset-class-badge"]')!;
@@ -175,7 +175,7 @@ describe("ArmyPresets: экран «Мои армии»", () => {
     const standard = getStandardArmy();
     expect(previewPieces(standard).shown).toHaveLength(PREVIEW_GLYPHS);
     expect(previewPieces(standard).extra).toBe(standard.pieces.length - PREVIEW_GLYPHS);
-    expect(presetWeight(standard)).toBe(23);
+    expect(presetWeight(standard)).toBe(24);
   });
 
   it("показывает статистику побед и поражений", () => {
@@ -398,7 +398,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
    * Стандартный состав после баланса task 29 весит 23 (маг льда 5 → 4) —
    * база для наборов нужного веса.
    */
-  const STANDARD_PIECES = getStandardArmy().pieces;
+  const STANDARD_PIECES = getStandardArmy().pieces.map(p => p.id === "striker" ? {...p, id: "shieldbearer"} : p);
 
   /** Набор фигур нужного класса: light 24, medium 31, heavy 39. */
   function piecesWeighing(target: "light" | "medium" | "heavy") {
@@ -772,7 +772,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
       // Ровно 24 (граница лёгкого): стандарт 23 + пешка 1 = 24 — проходит режим 24.
       const exact24 = createPreset(
         "Ровно 24",
-        [...getStandardArmy().pieces, { id: "pawn", position: "a2" }],
+        [...STANDARD_PIECES, { id: "pawn", position: "a2" }],
         { weightLimit: 24 },
       );
       expect(presetWeight(exact24)).toBe(24);
@@ -783,7 +783,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
       const exact36 = createPreset(
         "Ровно 36",
         [
-          ...getStandardArmy().pieces,
+          ...STANDARD_PIECES,
           { id: "dragon", position: "h2" },
           { id: "manaCrystal", position: "g2" },
           { id: "pawn", position: "a2" },
@@ -804,7 +804,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
       const st = createPreset(
         "СТ",
         [
-          ...getStandardArmy().pieces,
+          ...STANDARD_PIECES,
           { id: "dragon", position: "h2" },
           { id: "manaCrystal", position: "g2" },
           { id: "pawn", position: "a2" },
@@ -816,7 +816,7 @@ describe("ArmyPresets: рекомендации по диапазону веса
       const tt = createPreset(
         "ТТ",
         [
-          ...getStandardArmy().pieces,
+          ...STANDARD_PIECES,
           { id: "dragon", position: "h2" },
           { id: "iceMage", position: "g2" },
           { id: "iceMage", position: "f2" },
