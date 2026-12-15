@@ -28,7 +28,6 @@ const RU = {
     rated: 'РЕЙТИНГ',
     soundOn: 'Включить звук',
     soundOff: 'Выключить звук',
-    soundHint: 'Звук (M)',
   },
   common: {
     backMenu: '← В меню',
@@ -623,7 +622,6 @@ const EN: Resource = {
     rated: 'RATED',
     soundOn: 'Unmute sound',
     soundOff: 'Mute sound',
-    soundHint: 'Sound (M)',
   },
   common: {
     backMenu: '← Menu',

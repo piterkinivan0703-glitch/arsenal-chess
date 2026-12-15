@@ -68,6 +68,20 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+describe("Шапка", () => {
+  it("сохраняет подпись и индикатор, но не содержит кнопку звука", () => {
+    const el = mountApp();
+    const header = el.querySelector("header.header")!;
+    expect(header).not.toBeNull();
+    const right = header.querySelector(".header-right")!;
+    expect(right.textContent?.trim()).toContain("МЕНЮ");
+    expect(right.querySelector(".online-dot")).not.toBeNull();
+    expect(header.querySelector("button")).toBeNull();
+    expect(header.textContent).not.toContain("♪");
+    expect(header.children).toHaveLength(2);
+  });
+});
+
 describe("App: «Игра с друзьями» при 2+ пресетах", () => {
   it("сразу открывает лобби, модалки пресетов нет", () => {
     const el = mountApp();

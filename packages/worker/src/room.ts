@@ -1056,7 +1056,14 @@ export class Room {
       this.roomTtlAt = now + this.cfg.roomTtlMs;
     };
 
-    if (this.mode === "rated" && this.transport.onRatedGame) {
+    // Все исходы проходят через finish: casual никогда не запускает Glicko-2.
+    // Не трогаем onGameOver/историю и награды за нерейтинговую партию.
+    if (this.mode !== "rated") {
+      finalize(null);
+      return;
+    }
+
+    if (this.transport.onRatedGame) {
       const result: "white" | "black" | "draw" = winner === null ? "draw" : winner;
       const maybePromise = this.transport.onRatedGame({
         roomId: this.id,
