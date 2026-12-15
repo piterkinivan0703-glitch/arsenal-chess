@@ -98,7 +98,7 @@ const playableState = () =>
     { turn: "white", mana: { white: 2, black: 2 } },
   );
 
-function mountGame(fake: ReturnType<typeof spyClient>): { el: HTMLElement; onExit: ReturnType<typeof vi.fn> } {
+function mountGame(fake: ReturnType<typeof spyClient>, mode: "casual" | "rated" = "casual"): { el: HTMLElement; onExit: ReturnType<typeof vi.fn> } {
   const onExit = vi.fn();
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -107,7 +107,7 @@ function mountGame(fake: ReturnType<typeof spyClient>): { el: HTMLElement; onExi
     root!.render(
       createElement(OnlineGame, {
         client: fake.client,
-        meta,
+        meta: {...meta, mode},
         onExit,
         onToast: noop,
       } as never),
@@ -151,6 +151,52 @@ const buttonByText = (el: HTMLElement, text: string): HTMLButtonElement | undefi
   [...el.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes(text));
 
 describe("OnlineGame: «Выйти» не сдаётся", () => {
+  it.each(["casual", "rated"] as const)("сдача %s: подтверждение, результат и блокировка доски", mode => {
+    const fake=spyClient(); const {el}=mountGame(fake, mode);
+    act(()=>buttonByText(el,"Сдаться")!.click());
+    const modal=el.querySelector('[role="alertdialog"]')!;
+    if(mode === "casual") {
+      expect(modal.textContent).toContain("Сдача партии");
+      expect(modal.textContent).toContain("Партия будет засчитана как поражение. Продолжить?");
+      expect(modal.textContent).not.toMatch(/рейтинг|2 минуты|кулдаун/i);
+    } else {
+      expect(modal.textContent).toMatch(/рейтинг/i);
+      expect(modal.textContent).toContain("2 минуты");
+    }
+    act(()=>modal.querySelector<HTMLButtonElement>('.danger-confirm')!.click());
+    expect(fake.sent).toEqual([{type:'resign'}]);
+    const rating={before:1500,after:1400,delta:-100};
+    act(()=>fake.emit({type:'game_over',reason:'resignation',winner:'black',...(mode==='rated'?{rating}: {})}));
+    const result=el.querySelector('[data-testid="game-result"]')!;
+    expect(result.textContent).toContain('Поражение');
+    if(mode==='rated') expect(result.textContent).toContain('-100.0');
+    expect(el.querySelector('.board-locked')).not.toBeNull();
+    expect(el.querySelector('[data-square="a1"]')?.getAttribute('aria-disabled')).toBe('true');
+    act(()=>el.querySelector<HTMLButtonElement>('[data-square="a1"]')!.click());
+    expect(el.querySelector('[data-square="a1"].selected')).toBeNull();
+  });
+
+  it('результат соперника и реванш обновляют экран без повторной награды', () => {
+    const fake=spyClient(); const {el}=mountGame(fake);
+    act(()=>fake.emit({type:'game_over',reason:'disconnect',winner:'white'}));
+    expect(el.querySelector('[data-testid="game-result"]')?.textContent).toContain('Победа');
+    act(()=>fake.emit({type:'state_snapshot',roomId:'room-1',seq:0,phase:'playing',state:playableState(),events:[],clock:{white:600000,black:600000},pending:{white:[],black:[]},players:meta.players}));
+    expect(el.querySelector('[data-testid="game-result"]')).toBeNull();
+    expect(el.querySelector('.board-locked')).toBeNull();
+  });
+
+  it('выход casual подтверждается и сохраняет возможность вернуться', () => {
+    const fake=spyClient(); const {el}=mountGame(fake);
+    act(()=>buttonByText(el,'Выйти')!.click());
+    const modal=el.querySelector('[role="alertdialog"]')!;
+    expect(modal.textContent).toContain('Выход из партии');
+    expect(modal.textContent).toContain('Выход будет засчитан как поражение. Вы уверены?');
+    expect(modal.textContent).not.toMatch(/рейтинг|2 минуты|кулдаун/i);
+    expect(fake.calls).not.toContain('exitGame');
+    act(()=>modal.querySelector<HTMLButtonElement>('.cancel-turn')!.click());
+    expect(fake.calls).not.toContain('exitGame');
+  });
+
   it("имена игроков видны в таймерах и панели", () => {
     const fake=spyClient(); const {el}=mountGame(fake);
     const clocks=el.querySelector('.online-clock-bar')!;
@@ -163,6 +209,7 @@ describe("OnlineGame: «Выйти» не сдаётся", () => {
     const fake=spyClient(); const {el,onExit}=mountGame(fake);
     writeOnlineSession({roomId:"room-1",code:"123456",token:"tok",color:"white"});
     act(()=>buttonByText(el,"Выйти")!.click());
+    act(()=>el.querySelector<HTMLButtonElement>(".danger-confirm")!.click());
     expect(fake.calls).toContain("exitGame");
     expect(fake.calls).not.toContain("resign"); expect(onExit).not.toHaveBeenCalled();
     act(()=>fake.emit({type:"return_wait",deadline:Date.now()+60000}));
@@ -175,6 +222,7 @@ describe("OnlineGame: «Выйти» не сдаётся", () => {
     act(()=>fake.emit({type:"error",code:"UNKNOWN_MESSAGE",message:"unsupported"}));
     expect(el.querySelector('[data-square="e4"] [data-piece="pawn"]')).toBeNull();
     act(()=>buttonByText(el,"Выйти")!.click());
+    act(()=>el.querySelector<HTMLButtonElement>(".danger-confirm")!.click());
     act(()=>fake.emit({type:"return_wait",deadline:Date.now()+60000}));
     act(()=>buttonByText(el,"Вернуться в игру")!.click());
     expect(fake.calls).toContain("returnGame");
@@ -186,6 +234,7 @@ describe("OnlineGame: «Выйти» не сдаётся", () => {
   it("по game_over в режиме ожидания показывает результат вместо кнопки возврата", () => {
     const fake=spyClient(); const {el}=mountGame(fake);
     act(()=>buttonByText(el,"Выйти")!.click());
+    act(()=>el.querySelector<HTMLButtonElement>(".danger-confirm")!.click());
     act(()=>fake.emit({type:"return_wait",deadline:Date.now()+2000}));
     act(()=>fake.emit({type:"game_over",reason:"disconnect",winner:"black"}));
     expect(buttonByText(el,"Вернуться в игру")).toBeUndefined();

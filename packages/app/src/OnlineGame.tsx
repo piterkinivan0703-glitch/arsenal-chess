@@ -77,6 +77,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   // возвращать старые касты или сбрасывать новую выбранную фигуру/ход.
   const switchingResetRef = useRef(false);
   const [ended, setEnded] = useState<{ reason: string; winner: Color | null } | null>(null);
+  const endedRef = useRef(false);
   /**
    * Экран «Синхронизация с сервером…» не должен висеть вечно.
    *
@@ -119,6 +120,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
       switch (msg.type) {
         case "state_snapshot": {
           if (awayRef.current) break;
+          if (msg.phase === "playing" && endedRef.current) { endedRef.current = false; setEnded(null); setRematchAsked(false); setRatingOutcome(null); rewardedRef.current = false; }
           const previousDraft = opponentDraftRef.current;
           setPrevious(previousDraft ?? stateRef.current);
           const other = myColor === "white" ? "black" : "white";
@@ -170,7 +172,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         }
         case "reconnected": {
           if (awayRef.current) {
-            if (msg.gameOver || msg.phase === "over") { setEnded(msg.gameOver ?? {reason:"disconnect",winner:null}); break; }
+            if (msg.gameOver || msg.phase === "over") { endedRef.current = true; setEnded(msg.gameOver ?? {reason:"disconnect",winner:null}); break; }
             if (!returnRequestedRef.current) { client.exitGame(); break; }
             returnRequestedRef.current=false; awayRef.current=false; setAway(false); setReturnDeadline(null); client.suppressReconnect(false);
           }
@@ -191,7 +193,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           }
           setPlayers(msg.players);
           client.syncMoveSeq(msg.players[myColor]?.lastSeq ?? 0);
-          if (msg.gameOver) setEnded(msg.gameOver);
+          if (msg.gameOver) { endedRef.current = true; setEnded(msg.gameOver); }
           setSelected(null);
           setTargeting(false);
           setMove(null);
@@ -207,6 +209,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           setDisconnectTimer(null);
           // Финальные счётчики сервера — точнее последнего снимка.
           if (msg.stats) setStats(msg.stats);
+          endedRef.current = true;
           setEnded({ reason: msg.reason, winner: msg.winner });
           hapticForGame([], true, msg.winner === myColor);
           if (!rewardedRef.current) {
@@ -309,13 +312,13 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     return () => window.clearInterval(id);
   }, []);
   const displayedClock = useMemo(() => {
-    const elapsed = state && state.status === "ongoing" && !disconnectTimer && opponent?.connected !== false && status === "open" ? Math.max(0, now - clockAt) : 0;
+    const elapsed = state && state.status === "ongoing" && !ended && !disconnectTimer && opponent?.connected !== false && status === "open" ? Math.max(0, now - clockAt) : 0;
     const turn = state?.turn ?? myColor;
     return {
       white: Math.max(0, clock.white - (turn === "white" ? elapsed : 0)),
       black: Math.max(0, clock.black - (turn === "black" ? elapsed : 0)),
     };
-  }, [clock, clockAt, now, state?.status, state?.turn, myColor, disconnectTimer, opponent?.connected, status]);
+  }, [clock, clockAt, now, state?.status, state?.turn, myColor, ended, disconnectTimer, opponent?.connected, status]);
 
   useEffect(() => {
     if (away && !ended && returnDeadline !== null && now >= returnDeadline && status !== "open" && !expiryReconnectRef.current) { expiryReconnectRef.current=true; client.connect(); }
@@ -352,6 +355,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const onlineView: OnlineView = useMemo(
     () => ({
       myColor,
+      gameOver: ended,
       connection: status === "open" ? "green" : status === "closed" ? "red" : "yellow",
       myName,
       opponentName: opponent?.bot && opponent.botLevel ? `${t("online.bot")} · ${t(`bot.${opponent.botLevel}.name`)}` : opponent?.name ?? t("game.opponent"),
@@ -391,6 +395,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
       opponent,
       players,
       ratedMode,
+      ended,
       ratingOutcome,
       status,
       drawIncoming,
@@ -398,6 +403,10 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
       disconnectTimer, myName, t,
     ],
   );
+
+  if (!state && ended) {
+    return <main className="lobby page"><section className="lobby-wait" data-testid="game-result"><h2>{ended.winner === null ? t("game.draw") : ended.winner === myColor ? t("game.onlineWin") : t("game.onlineLoss")}</h2><button className="primary" onClick={() => { closeOnlineSession(client); onExit(); }}>{t("online.toMenu")}</button></section></main>;
+  }
 
   if (!state) {
     return (
@@ -465,7 +474,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         {(["white", "black"] as const).map((color) => (
           <span
             key={color}
-            className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
+            className={`clock-chip ${state.turn === color && state.status === "ongoing" && !ended ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
           >
             {color === myColor ? myName : (opponent?.bot && opponent.botLevel ? `${t("online.bot")} · ${t(`bot.${opponent.botLevel}.name`)}` : opponent?.name ?? t("game.opponent"))} ·{" "}
             {formatClock(displayedClock[color])}
