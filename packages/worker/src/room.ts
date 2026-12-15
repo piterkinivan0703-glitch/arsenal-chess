@@ -763,6 +763,7 @@ export class Room {
     }
     const msg: ReconnectedMsg = {
       type: "reconnected",
+      mode: this.mode,
       roomId: this.id,
       code: this.id,
       color: slot.color,

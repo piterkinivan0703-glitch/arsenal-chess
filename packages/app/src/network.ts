@@ -149,6 +149,7 @@ export type ServerMessage =
       code: string;
       color: Color;
       phase: RoomPhase;
+      mode?: "casual" | "rated";
       players: PlayersView;
       timeControl: TimeControlView;
       limit: number;

@@ -730,7 +730,7 @@ export default function App() {
               players: msg.players,
               timeControl: msg.timeControl,
               limit: msg.limit,
-              mode: 'casual',
+              mode: msg.mode ?? 'casual',
             },
           });
         }

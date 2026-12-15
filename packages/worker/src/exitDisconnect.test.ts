@@ -49,7 +49,7 @@ describe("detach в фазе playing → грейс, а не мгновенна�
     await b.next("player_disconnected",4000);
     a.send({type:"game_return"});
     const back=await a.next("reconnected",4000);
-    expect(back.phase).toBe("playing"); expect(back.players.white?.connected).toBe(true);
+    expect(back.phase).toBe("playing"); expect(back.mode).toBe("casual"); expect(back.players.white?.connected).toBe(true);
     await b.next("player_reconnected",4000);
     a.close(); b.close();
   },20000);

@@ -279,6 +279,7 @@ export interface ReconnectedMsg {
   code: string;
   color: Color;
   phase: RoomPhase;
+  mode?: "casual" | "rated";
   players: PlayersView;
   timeControl: TimeControl;
   limit: number;
