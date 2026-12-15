@@ -37,6 +37,7 @@ function mount(state: GameState = game(), cosmetics?: GameCosmetics): HTMLElemen
       addCast: value => dispatch({ type: 'cast', value }),
       removeCast: index => dispatch({ type: 'remove', index }),
       chooseMove: value => dispatch({ type: 'move', value }),
+      playMove: value => { dispatch({type:'move',value}); dispatch({type:'commit'}); },
       clear: () => dispatch({ type: 'clear' }),
       commit: () => dispatch({ type: 'commit' }),
       continueTurn: noop, togglePass: noop, exit: noop, rematch: noop,
@@ -52,10 +53,12 @@ const confirm = () => host.querySelector<HTMLButtonElement>('.confirm')!;
 const panel = () => host.querySelector('.pending-panel')!;
 
 beforeEach(() => {
+  window.localStorage.setItem("confirmMoveEnabled", "true");
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLanguage('ru');
 });
 afterEach(() => {
+  window.localStorage.removeItem("confirmMoveEnabled");
   if (root) act(() => root!.unmount());
   host?.remove();
   root = null;
@@ -179,4 +182,14 @@ describe('выбор фигуры и сборка хода', () => {
     expect(panel().textContent).not.toContain('B3');
     expect(confirm().disabled).toBe(true);
   });
+});
+
+
+it('без настройки сразу применяет ход на доске', () => {
+  localStorage.removeItem('confirmMoveEnabled');
+  mount();
+  expect(host.querySelector('.confirm')).toBeNull();
+  click(square('b2')); click(square('b3'));
+  expect(square('b3').querySelector('[data-piece="pawn"]')).not.toBeNull();
+  expect(square('b2').querySelector('[data-piece="pawn"]')).toBeNull();
 });

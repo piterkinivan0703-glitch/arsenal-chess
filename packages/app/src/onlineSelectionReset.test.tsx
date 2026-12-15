@@ -45,8 +45,10 @@ const click = (element: HTMLElement) => act(() => element.click());
 const panel = () => host.querySelector('.pending-panel')!;
 const confirm = () => host.querySelector<HTMLButtonElement>('.confirm')!;
 
-beforeEach(() => { (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; setLanguage('ru'); });
-afterEach(() => { if (root) act(() => root!.unmount()); host?.remove(); root = null; (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
+beforeEach(() => {
+  localStorage.setItem("confirmMoveEnabled", "true"); (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; setLanguage('ru'); });
+afterEach(() => {
+  localStorage.removeItem("confirmMoveEnabled"); if (root) act(() => root!.unmount()); host?.remove(); root = null; (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
 
 describe('онлайн: смена фигуры и отмена серверного черновика', () => {
   it('отменяет подтверждённый сервером pending-каст и не теряет новый ход на ответе', () => {
@@ -95,4 +97,14 @@ describe('онлайн: смена фигуры и отмена серверно
     expect(confirm().disabled).toBe(false);
     expect(panel().textContent).toContain('B3');
   });
+});
+
+
+it('без кнопки сразу отправляет выбранный ход на сервер', () => {
+  localStorage.removeItem('confirmMoveEnabled');
+  const {client}=mount();
+  expect(host.querySelector('.confirm')).toBeNull();
+  click(square('b2')); click(square('b3'));
+  expect(client.sendMove).toHaveBeenCalledOnce();
+  expect(client.sendMove).toHaveBeenCalledWith('b2','b3');
 });

@@ -43,6 +43,7 @@ function installFakeLayout(): void {
 }
 
 beforeEach(() => {
+  localStorage.setItem("confirmMoveEnabled", "true");
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLanguage("ru");
   Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
@@ -51,6 +52,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem("confirmMoveEnabled");
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
   if (root) act(() => root!.unmount());
   if (host) host.remove();

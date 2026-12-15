@@ -12,7 +12,7 @@
     },
     {
       "type": "pawn",
-      "name": "Пехотинец",
+      "name": "Пешка",
       "weight": 1,
       "movement": {
         "kind": "pawn"

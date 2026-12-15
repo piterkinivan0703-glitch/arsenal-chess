@@ -251,6 +251,7 @@ const RU = {
     reward: 'награда: {{league}}',
   },
   settings: {
+    confirmMoves: 'Подтверждать ходы кнопкой',
     eyebrow: 'НАСТРОЙКИ',
     headline1: 'Всё',
     headline2: 'под рукой.',
@@ -526,7 +527,7 @@ const RU = {
   color: { white: 'Янтарь', black: 'Циан' },
   piece: {
     commander: 'Командир',
-    pawn: 'Пехотинец',
+    pawn: 'Пешка',
     striker: 'Стрелок',
     shieldbearer: 'Щитоносец',
     knight: 'Конь',
@@ -826,6 +827,7 @@ const EN: Resource = {
     reward: 'reward: {{league}}',
   },
   settings: {
+    confirmMoves: 'Confirm moves with a button',
     eyebrow: 'SETTINGS',
     headline1: 'All',
     headline2: 'in hand.',

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { itemsOfType, isFreeItem } from '@arsenal/cosmetics';
 import type { CosmeticAccount, CosmeticItem } from '@arsenal/cosmetics';
 import { useI18n } from './i18n';
+import { isConfirmMoveEnabled, setConfirmMoveEnabled } from './storage';
 
 /**
  * Настройки: звук, язык, титул, обучение, правовые страницы и удаление
@@ -43,6 +44,7 @@ export default function Settings({
 }: Props) {
   const { t, lang, setLanguage } = useI18n();
   const [confirming, setConfirming] = useState(false);
+  const [confirmMove, setConfirmMove] = useState(isConfirmMoveEnabled);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +93,16 @@ export default function Settings({
               onChange={toggleMute}
               aria-label={mute ? t("header.soundOn") : t("header.soundOff")}
             />
+            <i />
+          </label>
+        </div>
+
+        <div className="settings-row">
+          <strong>{t("settings.confirmMoves")}</strong>
+          <label className="pass-toggle settings-toggle">
+            <span>{confirmMove ? t("settings.enabled") : t("settings.disabled")}</span>
+            <input type="checkbox" checked={confirmMove} aria-label={t("settings.confirmMoves")}
+              onChange={event => { setConfirmMove(event.target.checked); setConfirmMoveEnabled(event.target.checked); }} />
             <i />
           </label>
         </div>

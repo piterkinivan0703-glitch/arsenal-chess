@@ -186,3 +186,8 @@ export function clearAccountData(): void {
     }
   }
 }
+
+/** Ходы подтверждаются автоматически, если игрок не включил кнопку. */
+export const CONFIRM_MOVE_KEY = 'confirmMoveEnabled';
+export const isConfirmMoveEnabled = (): boolean => readFlag(CONFIRM_MOVE_KEY) === 'true';
+export const setConfirmMoveEnabled = (value: boolean): void => writeFlag(CONFIRM_MOVE_KEY, String(value));

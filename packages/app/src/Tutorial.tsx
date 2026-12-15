@@ -249,9 +249,9 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
     [phaseIndex, step],
   );
 
-  function commit() {
-    if (!game || !move || advancing.current) return;
-    const turn = { casts: pending, move };
+  function commit(chosen: Move | null = move) {
+    if (!game || !chosen || advancing.current) return;
+    const turn = { casts: pending, move: chosen };
     const result = applyTurn(game, turn);
     if (!result.ok) {
       retry(result.error.message);
@@ -435,7 +435,15 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
             setPhaseError(null);
             setPhaseIndex(0);
           }}
-          commit={commit}
+          playMove={(next) => {
+            const current = phaseAt(step, phaseIndex);
+            if (current.mode === "mate-moves" && game && !phaseMarks(step, phaseIndex, { state: game, pending, selected }).includes(next.to)) {
+              handleChooseMove(next);
+              return;
+            }
+            commit(next);
+          }}
+          commit={() => commit()}
           continueTurn={() => undefined}
           togglePass={() => undefined}
           exit={() => undefined}
@@ -471,7 +479,7 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
         <div className="tutorial-builder-status">
           {step.builder.progress(army)} · {lastPhase(step).mode === "target-only"
             ? `Задание: поставь лучника на клетку ${step.builder.targetSquare?.toUpperCase() ?? "a2"}.`
-            : "Задание: замени пехотинца на лучника, не превысив лимит веса."}
+            : "Задание: замени пешку на лучника, не превысив лимит веса."}
         </div>
       )}
     </div>
