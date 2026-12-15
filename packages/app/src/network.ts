@@ -65,6 +65,8 @@ export interface LeaderboardEntryView {
 
 export interface PlayerView {
   name: string;
+  ready?: boolean;
+  botLevel?: import("@arsenal/bot").BotLevel;
   color: Color;
   connected: boolean;
   bot: boolean;
@@ -101,6 +103,7 @@ export type ServerMessage =
       mode?: "casual" | "rated";
     }
   | { type: "room_update"; phase: RoomPhase; players: PlayersView }
+  | { type: "return_wait"; deadline: number }
   | { type: "army_reveal"; armies: { white: ArmyUnit[]; black: ArmyUnit[] }; catalogVersion: string }
   | {
       type: "state_snapshot";
@@ -325,6 +328,7 @@ export class ArsenalClient {
   /** Буфер отправки до открытия сокета. */
   private readonly outbox: string[] = [];
   private closedIntentionally = false;
+  private reconnectSuppressed = false;
   // ——— автопереподключение (экспоненциальная задержка) ———
   private retryAttempt = 0;
   private retryTimer = 0;
@@ -474,7 +478,7 @@ export class ArsenalClient {
       );
       if (this.ws === ws) this.ws = null;
       this.stopHeartbeat();
-      if (this.closedIntentionally) {
+      if (this.closedIntentionally || this.reconnectSuppressed) {
         this.setStatus("closed");
         return;
       }
@@ -605,6 +609,17 @@ export class ArsenalClient {
     this.rawSend({ type: "room_join", code, ...opts });
   }
 
+  suppressReconnect(value: boolean): void {
+    this.reconnectSuppressed = value;
+    if(value) window.clearTimeout(this.retryTimer);
+  }
+
+  unreadyArmy(): void { this.rawSend({ type: "army_unready" }); }
+
+  exitGame(): void { this.rawSend({ type: "game_exit" }); }
+
+  returnGame(): void { this.rawSend({ type: "game_return" }); }
+
   submitArmy(army: ArmyUnit[], limit?: number): void {
     this.rawSend({ type: "army_submit", army, ...(limit !== undefined ? { limit } : {}) });
   }
@@ -661,8 +676,8 @@ export class ArsenalClient {
     this.rawSend({ type: "state_request" });
   }
 
-  queueJoin(timeControl: TimeControlView, limit?: number): void {
-    this.rawSend({ type: "queue_join", timeControl, ...(limit !== undefined ? { limit } : {}) });
+  queueJoin(timeControl: TimeControlView, limit?: number, nickname?: string): void {
+    this.rawSend({ type: "queue_join", timeControl, ...(limit !== undefined ? { limit } : {}), ...(nickname ? { nickname } : {}) });
   }
 
   queueCancel(): void {

@@ -147,6 +147,19 @@ describe("App: «Хотсит»", () => {
     expect(el.querySelector('[data-testid="builder-hotseat-limit"]')?.textContent).toContain('24');
   });
 
+  it('имя второго игрока вводится на его стороне и видно в переключателе', () => {
+    window.localStorage.setItem('arsenal.nickname','Алиса');
+    const el=mountApp();
+    click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
+    click(el.querySelector('[data-testid="hotseat-mode-light"]'));
+    expect(el.querySelectorAll('.side-switch button')[0]?.textContent).toContain('Алиса');
+    click(el.querySelectorAll('.side-switch button')[1]);
+    const input=el.querySelector<HTMLInputElement>('input[placeholder="Игрок 2"]')!;
+    expect(input).toBeTruthy();
+    act(()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'Боб');input.dispatchEvent(new Event('input',{bubbles:true}));});
+    expect(el.querySelectorAll('.side-switch button')[1]?.textContent).toContain('Боб');
+  });
+
   it('расстановка, замена и перетаскивание проверяют итоговый вес; автосборки не превышают лимит', () => {
     const el = mountApp();
     click(el.querySelector('[data-tutorial-target="menu-hotseat"]'));
@@ -189,7 +202,7 @@ describe("App: «Хотсит»", () => {
       expect(el.querySelector('[data-testid="hotseat-mode-modal"]')).toBeNull();
       expect(el.querySelector('.builder')).not.toBeNull();
       expect(el.querySelectorAll('[data-testid="preset-picker-card"]')).toHaveLength(0);
-      expect(el.querySelector('.side-switch .active')?.textContent).toContain('Янтарь');
+      expect(el.querySelector('.side-switch .active')?.textContent).toContain('Игрок');
       expect(el.querySelectorAll('.builder-board [data-tutorial-target-piece]')).toHaveLength(0);
       expect(el.querySelector('.limit-switch')).toBeNull();
       expect(el.querySelector('[data-testid="builder-hotseat-limit"]')?.textContent).toContain(String(limit));

@@ -246,6 +246,8 @@ export class Room {
       s
         ? {
             name: s.name,
+            ready: !!s.army,
+            ...(s.botLevel ? {botLevel:s.botLevel} : {}),
             color: s.color,
             connected: s.connected,
             bot: s.bot,
@@ -309,10 +311,22 @@ export class Room {
       return err(errors[0]?.code ?? "INVALID_ARMY", message);
     }
     slot.army = army;
+    if (this.phase === "army") this.broadcastArmyStatus();
     if (this.phase === "army" && this.armiesReady()) {
       this.beginGame(now);
     }
     return { ok: true };
+  }
+
+  private broadcastArmyStatus(): void {
+    this.transport.broadcastRoom(this.id, {type: "room_update", phase: this.phase, players: this.playersView()});
+  }
+
+  unsubmitArmy(slot: RoomSlot): StepResult {
+    if (this.phase !== "army" || !slot.connected || slot.bot) return err("ARMY_PHASE_OVER", "Изменить готовность уже нельзя.");
+    slot.army = null;
+    this.broadcastArmyStatus();
+    return {ok: true};
   }
 
   private armiesReady(): boolean {
@@ -395,6 +409,10 @@ export class Room {
   // Ходы и касты
   // ——————————————————————————————
 
+  private clocksPaused(): boolean {
+    return ([this.slots.white, this.slots.black]).some(slot => slot && !slot.bot && !slot.connected);
+  }
+
   private actingCheck(slot: RoomSlot): StepResult | null {
     if (slot.bot) return err("NOT_HUMAN", "Бот не ходит по команде клиента.");
     if (!slot.connected) return err("DISCONNECTED", "Вы не подключены к комнате.");
@@ -402,6 +420,7 @@ export class Room {
       return err("GAME_NOT_STARTED", "Партия ещё не началась.");
     }
     if (this.state.status !== "ongoing") return err("GAME_OVER", "Партия уже завершена.");
+    if (this.clocksPaused()) return err("DISCONNECTED", "Ожидаем возвращения соперника.");
     if (this.state.turn !== slot.color) return err("NOT_YOUR_TURN", "Сейчас не ваш ход.");
     return null;
   }
@@ -619,6 +638,15 @@ export class Room {
 
   disconnect(slot: RoomSlot, now: number): void {
     if (slot.bot) return;
+    if (!slot.connected) { slot.socketId = null; return; }
+    // Charge the active side only up to the first disconnect, not throughout
+    // the grace period. Subsequent disconnects must not charge it twice.
+    if (!this.clocksPaused() && this.phase === "playing" && this.state?.status === "ongoing" && this.clock) {
+      if (!this.clock.tick(now, this.state.turn)) {
+        void this.finish("timeout", opponent(this.state.turn), now);
+      }
+      this.syncClockNow(now);
+    }
     slot.connected = false;
     slot.socketId = null;
     slot.disconnectedAt = now;
@@ -711,12 +739,22 @@ export class Room {
     if (!slot || slot.token !== token) {
       return err("BAD_TOKEN", "Токен не соответствует игроку комнаты.");
     }
+    // Alarm execution can be delayed: reconnect must never revive an expired game.
+    if (!slot.connected && slot.graceDeadline !== null && now >= slot.graceDeadline) {
+      await this.tick(now);
+    }
+    const wasPaused = this.clocksPaused();
     const staleSocketId =
       slot.connected && slot.socketId && slot.socketId !== socketId ? slot.socketId : null;
     slot.socketId = socketId;
     slot.connected = true;
     slot.disconnectedAt = null;
     slot.graceDeadline = null;
+    if (wasPaused && !this.clocksPaused() && this.phase === "playing") {
+      this.clock?.resume(now);
+      this.syncClockNow(now);
+      this.scheduleBotMove(now);
+    }
     if (staleSocketId) this.transport.closeSocket(staleSocketId);
     const other = opponent(slot.color);
     const otherSlot = this.slots[other];
@@ -812,7 +850,8 @@ export class Room {
             this.searchPenaltyMs = RATED_SEARCH_PENALTY_MS;
             this.searchPenaltyColor = slot.color;
           }
-          await this.finish("disconnect", opponent(slot.color), now);
+          const other = this.slots[opponent(slot.color)];
+          await this.finish("disconnect", other && !other.bot && !other.connected ? null : opponent(slot.color), now);
           return;
         } else if (this.phase !== "over") {
           this.closeRoom();
@@ -821,7 +860,7 @@ export class Room {
       }
     }
     if (this.phase === "army") this.tickArmyPhase(now);
-    if (this.phase === "playing" && this.state?.status === "ongoing") {
+    if (this.phase === "playing" && this.state?.status === "ongoing" && !this.clocksPaused()) {
       // Если бот ходит раньше падения флага — сначала ход бота.
       if (this.botMoveAt !== null && now >= this.botMoveAt) {
         this.executeBotMoveIfReady(now);
@@ -903,7 +942,7 @@ export class Room {
     if (this.phase === "army" && this.armyDeadline !== null) {
       candidates.push(this.armyDeadline);
     }
-    if (this.phase === "playing" && this.state?.status === "ongoing") {
+    if (this.phase === "playing" && this.state?.status === "ongoing" && !this.clocksPaused()) {
       if (this.botMoveAt !== null) candidates.push(this.botMoveAt);
       if (this.clock) {
         const rem = this.clock.projectedRemaining(now, this.state.turn);

@@ -41,6 +41,27 @@ async function playingDuo(): Promise<{
 }
 
 describe("detach в фазе playing → грейс, а не мгновенная сдача", () => {
+  it("явный выход и возврат сохраняют состояние и не отключают сокет", async () => {
+    const {a,b}=await playingDuo();
+    a.send({type:"game_exit"});
+    const waiting=await a.next("return_wait",4000);
+    expect(waiting.deadline).toBeGreaterThan(Date.now());
+    await b.next("player_disconnected",4000);
+    a.send({type:"game_return"});
+    const back=await a.next("reconnected",4000);
+    expect(back.phase).toBe("playing"); expect(back.players.white?.connected).toBe(true);
+    await b.next("player_reconnected",4000);
+    a.close(); b.close();
+  },20000);
+
+  it("при явном выходе результат доставляется вышедшему после дедлайна", async () => {
+    const {a,b}=await playingDuo();
+    a.send({type:"game_exit"}); await a.next("return_wait",4000);
+    const over=await a.next("game_over",GRACE_MS+5000);
+    expect(over.reason).toBe("disconnect"); expect(over.winner).toBe("black");
+    a.close(); b.close();
+  },20000);
+
   it("выход даёт player_disconnected с грейсом и тики, партия НЕ заканчивается", async () => {
     const { a, b, snap } = await playingDuo();
 

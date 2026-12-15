@@ -189,14 +189,14 @@ describe("Builder: регрессия выбора клетки в перевё�
     expect(squareOf(el, 0)).toBe("a8");
 
     const cyanButton = [...el.querySelectorAll<HTMLButtonElement>(".side-switch button")].find((b) =>
-      (b.textContent ?? "").includes("Циан"),
+      (b.textContent ?? "").includes("Игрок 2"),
     )!;
     act(() => cyanButton.click());
     expect(squareOf(el, 0)).toBe("h1");
     expect(rankLabels(el)[0]).toBe("1");
 
     const amberButton = [...el.querySelectorAll<HTMLButtonElement>(".side-switch button")].find((b) =>
-      (b.textContent ?? "").includes("Янтарь"),
+      (b.textContent ?? "").includes("Вы"),
     )!;
     act(() => amberButton.click());
     expect(squareOf(el, 0)).toBe("a8");

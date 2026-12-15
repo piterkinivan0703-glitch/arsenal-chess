@@ -22,6 +22,7 @@ import { PresetPicker } from "./ArmyPresets";
 import {
   clearOnlineSession,
   readLastArmy,
+  readNickname,
   writeLastArmy,
   writeLastRoomCode,
   writeOnlineSession,
@@ -224,6 +225,8 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   const [presetPickerOpen, setPresetPickerOpen] = useState(false);
   const [armyError, setArmyError] = useState<string | null>(null);
   const [armySubmitted, setArmySubmitted] = useState(false);
+  const [readyPending, setReadyPending] = useState(false);
+  const submitPendingRef = useRef(false);
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [queueSeconds, setQueueSeconds] = useState(0);
   const [queueTc, setQueueTc] = useState<TimeControlView>(LOBBY_TIME_CONTROLS[1]!);
@@ -323,7 +326,11 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         }
         case "room_update": {
           if (r && msg.phase === "army" && viewRef.current === "waiting") enterArmyPhase(r);
-          if (r) setRoom({ ...r, players: msg.players });
+          if (r) {
+            setRoom({ ...r, players: msg.players });
+            const ready = msg.players[r.color]?.ready;
+            if (msg.phase === "army" && typeof ready === "boolean") { setArmySubmitted(ready); setReadyPending(false); submitPendingRef.current=false; }
+          }
           break;
         }
         case "army_reveal": {
@@ -386,7 +393,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
         }
         case "error": {
           toastRef.current(`${msg.message}`);
-          if (viewRef.current === "army") setArmyError(msg.message);
+          if (viewRef.current === "army") { setArmyError(msg.message); setReadyPending(false); if(submitPendingRef.current){setArmySubmitted(false);submitPendingRef.current=false;} }
           // После «reveal-wait» возвращаемся в расстановку, но армия уже могла
           // уйти — сервер сам ответит, принята ли она; локально не разблокируем.
           break;
@@ -434,7 +441,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
     if (!/^\d{6}$/.test(initialCode)) return;
     autoJoinedRef.current = true;
     setJoinCode(initialCode);
-    client.joinRoom(initialCode, { limit });
+    client.joinRoom(initialCode, { limit, nickname: readNickname() });
   }, [initialCode, status, client, limit]);
 
   // ——— Действия ———
@@ -445,6 +452,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
       timeControl: LOBBY_TIME_CONTROLS[tcIndex],
       limit,
       side: "white",
+      nickname: readNickname(),
     });
   }
 
@@ -454,14 +462,14 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
       return;
     }
     setArmyError(null);
-    client.joinRoom(joinCode, { limit });
+    client.joinRoom(joinCode, { limit, nickname: readNickname() });
   }
 
   function handleQueue(): void {
     const tc = LOBBY_TIME_CONTROLS[tcIndex] ?? LOBBY_TIME_CONTROLS[1]!;
     setQueueSeconds(0);
     setQueueTc(tc);
-    client.queueJoin(tc, limit);
+    client.queueJoin(tc, limit, readNickname());
   }
 
   function handleQueueCancel(): void {
@@ -491,7 +499,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
   }
 
   function submitArmy(): void {
-    if (armySubmitted) return;
+    if (armySubmitted) { setReadyPending(true); client.unreadyArmy(); return; }
     setArmyError(null);
     setArmySubmitted(true);
     writeLastArmy({ color: myColor, units: myArmy });
@@ -501,8 +509,8 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
      * на 24 мог прислать армию под 36 — сервер принимал её и перезаписывал
      * лимит комнаты.
      */
+    submitPendingRef.current=true;
     client.submitArmy(myArmy);
-    setView("reveal-wait");
   }
 
   async function copyLink(): Promise<void> {
@@ -768,13 +776,16 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           </button>
           {armySubmitted && <small className="lobby-note small-note">{t("army_presets.lockedAfterSubmit")}</small>}
         </div>
+        <fieldset className="army-builder-fieldset" disabled={armySubmitted}>
         <Builder
           armies={builderArmies}
+          sideNames={{white:room?.players.white?.name ?? (myColor === "white" ? readNickname() : t("game.opponent")),black:room?.players.black?.name ?? (myColor === "black" ? readNickname() : t("game.opponent"))}}
           limit={limit}
           side={myColor}
           lockSide
           lockLimit
           codexReadOnly={armySubmitted}
+          onLoadPreset={()=>setPresetPickerOpen(true)}
           presetId={activePresetId}
           setSide={() => {}}
           setLimit={setLimit}
@@ -783,6 +794,8 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
           }}
           start={submitArmy}
         />
+        </fieldset>
+        <p className="lobby-note" data-testid="opponent-ready">{room?.players[myColor === "white" ? "black" : "white"]?.ready === true ? t("online.opponentReady") : room?.players[myColor === "white" ? "black" : "white"]?.ready === false ? t("online.opponentNotReady") : t("online.waiting")}</p>
         <div className="army-submit-bar">
           <button className="text-button" onClick={onExit}>
             ← Выйти из комнаты
@@ -793,16 +806,16 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
             активна всегда и отправляла заведомо отвергаемый состав.
           */}
           <button
-            className="primary"
+            className={armySubmitted ? "primary army-ready" : "primary"}
             onClick={submitArmy}
-            disabled={armySubmitted || myArmyErrors.length > 0}
-            title={myArmyErrors[0]?.message}
+            disabled={readyPending || (!armySubmitted && myArmyErrors.length > 0)}
+            title={armySubmitted ? t("online.unready") : myArmyErrors[0]?.message}
           >
             {armySubmitted
-              ? "Армия отправлена…"
+              ? t("online.readyDone")
               : myArmyErrors.length > 0
                 ? myArmyErrors[0]?.message
-                : "Отправить армию"}{" "}
+                : t("online.ready")}{" "}
             <span>↗</span>
           </button>
         </div>
@@ -850,7 +863,7 @@ export default function RoomLobby({ client, initialCode, onExit, onOnlineGame, o
               <div className="reveal-armies">
                 {(["white", "black"] as const).map((color) => (
                   <div key={color} className={`reveal-side ${color}`}>
-                    <div className="eyebrow muted">{color === "white" ? "ЯНТАРЬ" : "ЦИАН"}</div>
+                    <div className="eyebrow muted">{room?.players[color]?.name ?? t("game.opponent")}</div>
                     <div className="reveal-units">
                       {revealed[color].map((u, i) => (
                         <span key={`${u.square}-${i}`} title={`${u.type} · ${u.square}`}>

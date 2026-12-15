@@ -149,7 +149,7 @@ describe("RoomLobby: лимит комнаты в фазе армии", () => {
     const el = mountLobby(fake);
     act(() => fake.emit(roomReadyArmy(24)));
 
-    const submit = buttonByText(el, "Отправить армию");
+    const submit = buttonByText(el, "Готов");
     expect(submit).toBeDefined();
     act(() => submit!.click());
 
@@ -207,7 +207,7 @@ describe("RoomLobby: submit заблокирован при невалидной
     act(() => fake.emit(roomReadyArmy(24)));
 
     // Стандартная армия валидна — кнопка активна.
-    const ok = buttonByText(el, "Отправить армию");
+    const ok = buttonByText(el, "Готов");
     expect(ok?.disabled).toBe(false);
 
     // «Очистить» в Builder оставляет армию без командира — это невалидно.
@@ -216,11 +216,11 @@ describe("RoomLobby: submit заблокирован при невалидной
     act(() => clear!.click());
 
     // Кнопка отправки заблокирована и показывает причину (текст ошибки
-    // валидации вместо «Отправить армию»).
+    // валидации вместо «Готов»).
     const submit = el.querySelector<HTMLButtonElement>(".army-submit-bar .primary");
     expect(submit).not.toBeNull();
     expect(submit!.disabled).toBe(true);
-    expect(submit!.textContent).not.toContain("Отправить армию");
+    expect(submit!.textContent).not.toContain("Готов");
     expect(submit!.textContent).toMatch(/минимум|юнитов|командир/i);
     // Клик по disabled-кнопке ничего не отправляет.
     act(() => submit!.click());
@@ -242,6 +242,6 @@ describe("RoomLobby: submit заблокирован при невалидной
 
     const submit = el.querySelector<HTMLButtonElement>(".army-submit-bar .primary");
     expect(submit!.disabled).toBe(false);
-    expect(submit!.textContent).toContain("Отправить армию");
+    expect(submit!.textContent).toContain("Готов");
   });
 });

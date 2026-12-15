@@ -269,6 +269,8 @@ export function appReducer(s: State, a: Action): State {
       return {
         ...s,
         screen: a.value,
+        // Opening a new lobby must not remount stale game metadata. Resume uses onlineStart.
+        online: s.screen === 'menu' && (a.value === 'online' || a.value === 'rated') ? null : s.online,
         modeWeightLimit,
         pendingBotLevel: a.value === 'presets' ? s.pendingBotLevel : null,
         error: null,
@@ -595,6 +597,7 @@ export function appReducer(s: State, a: Action): State {
 export default function App() {
   const { t, lang } = useI18n();
   const [s, dispatch] = useReducer(appReducer, initialAppState);
+  const screenRef=useRef(s); screenRef.current=s;
 
   // Единственный WebSocket-клиент на всё приложение: живёт между экранами,
   // переживает перезагрузку (сессия из storage → авто-reconnect по токену).
@@ -631,6 +634,7 @@ export default function App() {
   if (!playerIdRef.current) playerIdRef.current = ensurePlayerId();
   const playerId = playerIdRef.current;
   const nicknameRef = useRef<string>(readNickname());
+  const [secondName,setSecondName] = useState('');
 
   // ——— Этап 6: золото и косметика (офлайн-прогресс + sync с сервером) ———
   const [cosmetics, setCosmetics] = useState<CosmeticAccount>(() => loadCosmeticAccount(playerId));
@@ -688,6 +692,7 @@ export default function App() {
   useEffect(() => {
     const off = client.onMessage((msg: ServerMessage) => {
       if (msg.type === 'reconnected') {
+        if ((screenRef.current.screen === 'online' || screenRef.current.screen === 'rated') && screenRef.current.online) return;
         /*
          * Партия, из которой игрок вышел, успела закончиться (например,
          * истёк 60-секундный грейс) — возвращаться некуда.
@@ -1331,6 +1336,9 @@ export default function App() {
           </div>
           <Builder
             armies={s.armies}
+            sideNames={{white:nicknameRef.current,black:secondName.trim()||t('online.player2')}}
+            secondName={secondName}
+            onSecondName={setSecondName}
             limit={s.limit}
             side={s.side}
             presetId={s.builderPresetId ?? undefined}
@@ -1352,6 +1360,7 @@ export default function App() {
       {s.screen === 'game' && s.game && (
         <Game
           game={s.game}
+          playerNames={{white:nicknameRef.current,black:s.mode==='bot'&&s.botLevel?`${t('online.bot')} · ${t(`bot.${s.botLevel}.name`)}`:secondName.trim()||t('online.player2')}}
           pending={s.pending}
           move={s.move}
           selected={s.selected}

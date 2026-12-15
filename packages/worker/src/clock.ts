@@ -45,6 +45,11 @@ export class GameClock {
     return true;
   }
 
+  /** Сдвинуть начало отсчёта, не списывая время во время отключения. */
+  resume(now: number): void {
+    this.lastTick = Math.max(this.lastTick, now);
+  }
+
   /** Прогнозируемый остаток стороны хода на момент `now` без мутации. */
   projectedRemaining(now: number, turn: Color): number {
     const elapsed = Math.max(0, now - this.lastTick);

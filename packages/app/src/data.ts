@@ -22,4 +22,4 @@ export function makePreset(name: string, color: Color): ArmyUnit[] {
  return types.map((type,i) => ({type,square:`${positions[i%8]}${color === 'white' ? (i<8?1:2) : (i<8?8:7)}`}));
 }
 export function mirror(units: ArmyUnit[]): ArmyUnit[] {return units.map(u=>({...u,square:`${u.square[0]}${9-Number(u.square[1])}`}));}
-export const colorName = (color: Color) => color === 'white' ? 'Янтарь' : 'Циан';
+export const colorName = (color: Color) => color === 'white' ? 'Игрок 1' : 'Игрок 2';

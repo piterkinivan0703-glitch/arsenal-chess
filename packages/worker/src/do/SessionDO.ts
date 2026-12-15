@@ -27,7 +27,7 @@ interface AttachmentState {
 }
 
 function defaultName(color: Color): string {
-  return color === "white" ? "Янтарь" : "Циан";
+  return color === "white" ? "Игрок 1" : "Игрок 2";
 }
 
 /** Тип сообщения для логов; битый JSON не должен бросать исключение. */

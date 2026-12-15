@@ -42,6 +42,9 @@ function spyClient() {
     connect: () => calls.push("connect"),
     close: () => calls.push("close"),
     detach: () => calls.push("detach"),
+    suppressReconnect: () => undefined,
+    exitGame: () => calls.push("exitGame"),
+    returnGame: () => calls.push("returnGame"),
     requestState: () => calls.push("requestState"),
     resign: () => {
       calls.push("resign");
@@ -148,25 +151,45 @@ const buttonByText = (el: HTMLElement, text: string): HTMLButtonElement | undefi
   [...el.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes(text));
 
 describe("OnlineGame: «Выйти» не сдаётся", () => {
-  it("кнопка «Выйти» вызывает detach, а НЕ resign", () => {
-    const fake = spyClient();
-    const { el, onExit } = mountGame(fake);
+  it("имена игроков видны в таймерах и панели", () => {
+    const fake=spyClient(); const {el}=mountGame(fake);
+    const clocks=el.querySelector('.online-clock-bar')!;
+    expect(clocks.textContent).toContain('Алиса'); expect(clocks.textContent).toContain('Боб');
+    expect(clocks.textContent).not.toMatch(/Янтарь|Циан/);
+    expect(el.querySelector('.bottom-player')?.textContent).toContain('Алиса');
+  });
 
-    // Засеваем сессию — detach обязан её сохранить.
-    writeOnlineSession({ roomId: "room-1", code: "123456", token: "tok", color: "white" });
-
-    const exit = buttonByText(el, "Выйти");
-    expect(exit).toBeDefined();
-    act(() => exit!.click());
-
-    // Ключевое: партия не сдана.
-    expect(fake.calls).toContain("detach");
-    expect(fake.calls).not.toContain("resign");
-    expect(fake.sent.some((m) => m.type === "resign")).toBe(false);
-
-    // И сессия на месте — иначе вернуться было бы некуда.
+  it("выход показывает отсчёт и игнорирует снимки до явного возврата", () => {
+    const fake=spyClient(); const {el,onExit}=mountGame(fake);
+    writeOnlineSession({roomId:"room-1",code:"123456",token:"tok",color:"white"});
+    act(()=>buttonByText(el,"Выйти")!.click());
+    expect(fake.calls).toContain("exitGame");
+    expect(fake.calls).not.toContain("resign"); expect(onExit).not.toHaveBeenCalled();
+    act(()=>fake.emit({type:"return_wait",deadline:Date.now()+60000}));
+    expect(el.textContent).toContain("Техническое поражение через");
+    const altered=playableState(); altered.pieces.push({...altered.pieces[0]!,id:"intruder",type:"pawn",square:"e4"});
+    act(()=>fake.emit({type:"state_snapshot",roomId:"room-1",seq:2,phase:"playing",state:altered,events:[],clock:{white:1,black:1},pending:{white:[],black:[]},players:meta.players}));
+    expect(el.querySelector('[data-testid="lobby-return"]')).not.toBeNull();
+    // An older server rejects the new message; returning to the existing board
+    // must not reveal a stale snapshot received while away.
+    act(()=>fake.emit({type:"error",code:"UNKNOWN_MESSAGE",message:"unsupported"}));
+    expect(el.querySelector('[data-square="e4"] [data-piece="pawn"]')).toBeNull();
+    act(()=>buttonByText(el,"Выйти")!.click());
+    act(()=>fake.emit({type:"return_wait",deadline:Date.now()+60000}));
+    act(()=>buttonByText(el,"Вернуться в игру")!.click());
+    expect(fake.calls).toContain("returnGame");
+    act(()=>fake.emit({type:"reconnected",roomId:"room-1",code:"123456",color:"white",phase:"playing",players:meta.players,timeControl:meta.timeControl,limit:24,seq:1,state:playableState(),events:[],clock:{white:500000,black:600000},pending:{white:[],black:[]},armies:null,gameOver:null}));
+    expect(el.querySelector('[data-testid="lobby-return"]')).toBeNull();
     expect(readOnlineSession()).not.toBeNull();
-    expect(onExit).toHaveBeenCalled();
+  });
+
+  it("по game_over в режиме ожидания показывает результат вместо кнопки возврата", () => {
+    const fake=spyClient(); const {el}=mountGame(fake);
+    act(()=>buttonByText(el,"Выйти")!.click());
+    act(()=>fake.emit({type:"return_wait",deadline:Date.now()+2000}));
+    act(()=>fake.emit({type:"game_over",reason:"disconnect",winner:"black"}));
+    expect(buttonByText(el,"Вернуться в игру")).toBeUndefined();
+    expect(el.textContent).toContain("Поражение");
   });
 
   it("detach не убирает сессию из storage", async () => {

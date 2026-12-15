@@ -41,6 +41,11 @@ interface Props {
 export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, onGameEnd }: Props) {
   const { t } = useI18n();
   const [state, setState] = useState<GameState | null>(null);
+  const [returnDeadline, setReturnDeadline] = useState<number | null>(null);
+  const awayRef = useRef(false);
+  const returnRequestedRef = useRef(false);
+  const expiryReconnectRef = useRef(false);
+  const [away, setAway] = useState(false);
   const stateRef = useRef<GameState | null>(null);
   const [opponentDraft, setOpponentDraft] = useState<GameState | null>(null);
   const opponentDraftRef = useRef<GameState | null>(null);
@@ -113,6 +118,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     const offMsg = client.onMessage((msg: ServerMessage) => {
       switch (msg.type) {
         case "state_snapshot": {
+          if (awayRef.current) break;
           const previousDraft = opponentDraftRef.current;
           setPrevious(previousDraft ?? stateRef.current);
           const other = myColor === "white" ? "black" : "white";
@@ -149,6 +155,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
         }
         case "action_update": {
+          if (awayRef.current) break;
           if (msg.color !== myColor) {
             opponentDraftRef.current = msg.state;
             setOpponentDraft(msg.state);
@@ -157,7 +164,16 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           }
           break;
         }
+        case "return_wait": {
+          if (awayRef.current) {expiryReconnectRef.current=false; setNow(Date.now()); setReturnDeadline(msg.deadline);}
+          break;
+        }
         case "reconnected": {
+          if (awayRef.current) {
+            if (msg.gameOver || msg.phase === "over") { setEnded(msg.gameOver ?? {reason:"disconnect",winner:null}); break; }
+            if (!returnRequestedRef.current) { client.exitGame(); break; }
+            returnRequestedRef.current=false; awayRef.current=false; setAway(false); setReturnDeadline(null); client.suppressReconnect(false);
+          }
           switchingResetRef.current = false;
           setDisconnectTimer(null);
           if (msg.state) {
@@ -239,6 +255,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
         }
         case "error": {
+          if (awayRef.current && (msg.code === "BAD_REQUEST" || msg.code === "UNKNOWN_MESSAGE")) { awayRef.current=false; setAway(false); setReturnDeadline(null); client.suppressReconnect(false); }
           if (switchingResetRef.current) {
             switchingResetRef.current = false;
             client.requestState();
@@ -292,13 +309,17 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     return () => window.clearInterval(id);
   }, []);
   const displayedClock = useMemo(() => {
-    const elapsed = state && state.status === "ongoing" ? Math.max(0, now - clockAt) : 0;
+    const elapsed = state && state.status === "ongoing" && !disconnectTimer && opponent?.connected !== false && status === "open" ? Math.max(0, now - clockAt) : 0;
     const turn = state?.turn ?? myColor;
     return {
       white: Math.max(0, clock.white - (turn === "white" ? elapsed : 0)),
       black: Math.max(0, clock.black - (turn === "black" ? elapsed : 0)),
     };
-  }, [clock, clockAt, now, state?.status, state?.turn, myColor]);
+  }, [clock, clockAt, now, state?.status, state?.turn, myColor, disconnectTimer, opponent?.connected, status]);
+
+  useEffect(() => {
+    if (away && !ended && returnDeadline !== null && now >= returnDeadline && status !== "open" && !expiryReconnectRef.current) { expiryReconnectRef.current=true; client.connect(); }
+  }, [away, ended, returnDeadline, now, status, client]);
 
   // ——— Действия ———
 
@@ -332,7 +353,9 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     () => ({
       myColor,
       connection: status === "open" ? "green" : status === "closed" ? "red" : "yellow",
-      opponentName: opponent?.name ?? t("online.waiting"),
+      myName,
+      opponentName: opponent?.bot && opponent.botLevel ? `${t("online.bot")} · ${t(`bot.${opponent.botLevel}.name`)}` : opponent?.name ?? t("game.opponent"),
+      onResign: () => client.resign(),
       opponentConnected: opponent?.connected ?? false,
       /*
        * Таймер живёт на локальном состоянии, а не на `opponent.connected`:
@@ -372,6 +395,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
       status,
       drawIncoming,
       drawOutgoing,
+      disconnectTimer, myName, t,
     ],
   );
 
@@ -423,6 +447,12 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     );
   }
 
+  if (away) {
+    const seconds = returnDeadline === null ? null : Math.max(0, Math.ceil((returnDeadline - now) / 1000));
+    return <main className="lobby page" data-testid="lobby-return"><section className="lobby-wait">
+      {ended ? <><h2>{ended.winner === null ? t("game.draw") : ended.winner === myColor ? t("game.gameOver") : t("online.disconnectLoss")}</h2><button className="primary" onClick={()=>{client.suppressReconnect(false);closeOnlineSession(client);onExit();}}>{t("online.toMenu")}</button></> : <><h2>{t("online.youLeft")}</h2><p>{t("online.returnDeadline", {count: seconds ?? 60})}</p>{(seconds === null || seconds > 0) && <button className="primary" onClick={()=>{returnRequestedRef.current=true; if(status === "open") client.returnGame(); else client.connect();}}>{t("online.returnGame")}</button>}</>}
+    </section></main>;
+  }
   return (
     <>
       <Game
@@ -437,7 +467,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
             key={color}
             className={`clock-chip ${state.turn === color && state.status === "ongoing" ? "ticking" : ""} ${color === myColor ? "mine" : ""}`}
           >
-            {color === myColor ? t("online.you") : (opponent?.name ?? "—").toUpperCase()} ·{" "}
+            {color === myColor ? myName : (opponent?.bot && opponent.botLevel ? `${t("online.bot")} · ${t(`bot.${opponent.botLevel}.name`)}` : opponent?.name ?? t("game.opponent"))} ·{" "}
             {formatClock(displayedClock[color])}
           </span>
         ))}
@@ -514,8 +544,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
          * главного меню. Сдаться можно отдельной кнопкой «Сдаться».
          */
         exit={() => {
-          client.detach();
-          onExit();
+          if (ended) { client.detach(); onExit(); return; }
+          awayRef.current=true; setAway(true); setReturnDeadline(null); client.suppressReconnect(true); client.exitGame();
         }}
         rematch={() => {
           if (rematchAsked) return;
