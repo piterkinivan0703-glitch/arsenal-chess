@@ -313,7 +313,7 @@ describe("Builder: лимит веса режима (weightLimit)", () => {
     { type: "knight", square: "b2" },
     { type: "shieldbearer", square: "c2" },
     { type: "priest", square: "d2" },
-    { type: "striker", square: "f1" },
+    { type: "shieldbearer", square: "f1" },
   ] as const;
 
   function harnessWith(units: Array<{ type: string; square: string }>, limit = 50) {

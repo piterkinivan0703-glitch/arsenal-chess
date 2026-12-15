@@ -18,10 +18,11 @@ describe("App: интеграция режимов", () => {
     expect(hotseat.screen).toBe("game");
     expect(hotseat.mode).toBe("hotseat");
     expect(hotseat.game?.turn).toBe("white");
-    expect(hotseat.passEnabled).toBe(true);
+    expect(hotseat.passEnabled).toBe(false);
 
     const turn = enumerateLegalTurns(hotseat.game!)[0]!;
-    let state = appReducer(hotseat, { type: "move", value: turn.move });
+    let state = appReducer(hotseat, { type: "pass" });
+    state = appReducer(state, { type: "move", value: turn.move });
     state = appReducer(state, { type: "commit" });
     expect(state.game?.turn).toBe("black");
     expect(state.handoffPending).toBe(true);
@@ -69,12 +70,12 @@ describe("App: интеграция режимов", () => {
     expect(state.mode).toBe("bot");
   });
 
-  it("после партии с ботом хотсит снова включает передачу телефона", () => {
+  it("после партии с ботом хотсит оставляет передачу выключенной", () => {
     let state = appReducer(initialAppState, { type: "botStart", level: "casual" });
     expect(state.passEnabled).toBe(false);
     state = appReducer(state, { type: "screen", value: "builder" });
     state = appReducer(state, { type: "start" });
-    expect(state.passEnabled).toBe(true);
+    expect(state.passEnabled).toBe(false);
     expect(state.mode).toBe("hotseat");
   });
 });

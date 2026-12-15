@@ -25,6 +25,7 @@ export {
   createTestState,
   enumerateLegalTurns,
   getStatus,
+  getAbilityTargets,
   legalTurnExists,
   listCasts,
   listMoves,

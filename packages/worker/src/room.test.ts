@@ -106,12 +106,24 @@ describe("комната: жизненный цикл и ходы (юнит)", (
     if(action?.msg.type!=="action_update")throw Error("нет события");
     expect(action.msg.action).toBe("useAbility");
     expect(action.msg.state.pieces.some(p=>p.id==="victim")).toBe(false);
+    expect(action.msg.state.capturedPieces?.white).toEqual([{type:"pawn",color:"black"}]);
     expect(action.msg.events.some(e=>e.type==="cast")).toBe(true);
     expect(room.state.pieces.some(p=>p.id==="victim")).toBe(true);
     expect(room.cancelAbility(whiteSlot,0).ok).toBe(true);
     const rollback=sent.find(x=>x.msg.type==="action_update"&&x.msg.action==="cancelAbility");
     expect(rollback?.msg.type).toBe("action_update");
-    if(rollback?.msg.type==="action_update")expect(rollback.msg.state.pieces.some(p=>p.id==="victim")).toBe(true);
+    if(rollback?.msg.type==="action_update"){expect(rollback.msg.state.pieces.some(p=>p.id==="victim")).toBe(true);expect(rollback.msg.state.capturedPieces?.white).toEqual([]);}
+  });
+
+  it("имена и история взятий сохраняются при восстановлении комнаты", async () => {
+    const {room,whiteSlot,cfg,transport}=await startDuo();
+    room.phase="playing";
+    room.state=createTestState([{id:"wc",type:"commander",color:"white",square:"a1"},{id:"ws",type:"striker",color:"white",square:"e4"},{id:"bp",type:"pawn",color:"black",square:"d5"},{id:"bc",type:"commander",color:"black",square:"h8"}]);
+    expect(room.move(whiteSlot,{from:"e4",to:"d5",seq:1}).ok).toBe(true);
+    const restored=Room.restore(room.serialize(),cfg,transport);
+    expect(restored.state?.capturedPieces?.white).toEqual([{type:"pawn",color:"black"}]);
+    expect(restored.playersView().white?.name).toBe("Алиса");
+    expect(restored.playersView().black?.name).toBe("Боб");
   });
 
   it("передаёт выбор превращения в движок",async()=>{

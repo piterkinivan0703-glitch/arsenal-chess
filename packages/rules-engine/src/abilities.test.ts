@@ -427,7 +427,7 @@ describe("дыхание дракона", () => {
   });
 });
 
-describe("стрелок: способность вместо взятия (task 29)", () => {
+describe("стрелок: способность и обычное взятие", () => {
   const position = () =>
     createTestState(
       [
@@ -440,10 +440,13 @@ describe("стрелок: способность вместо взятия (task
       { turn: "white", mana: { white: 5, black: 0 } },
     );
 
-  it("обычным ходом стрелок не берёт соседнюю фигуру", () => {
+  it("обычным ходом стрелок берёт соседнюю фигуру", () => {
     const s = position();
     const moves = listMoves(s).filter((m) => m.pieceId === "ws");
-    expect(moves.map((m) => m.to)).not.toContain("d5");
+    expect(moves.map((m) => m.to)).toContain("d5");
+    const r=applyTurn(s,{casts:[],move:{pieceId:"ws",to:"d5"}});
+    expect(r.ok).toBe(true);
+    if(r.ok) expect(r.state.pieces.some(p=>p.id==="bp2")).toBe(false);
     // Ходы по 8 направлениям без взятия есть.
     expect(moves.map((m) => m.to)).toContain("d4");
     expect(moves.map((m) => m.to)).toContain("f4");

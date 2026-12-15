@@ -84,8 +84,8 @@ const CASES: Case[] = [
   ["striker", "white", "b2", [], ["a1", "a2", "a3", "b1", "b3", "c1", "c2", "c3"]],
   ["striker", "white", "e8", [], ["d7", "d8", "e7", "f7", "f8"]],
   ["striker", "white", "e4", [{ type: "pawn", color: "white", square: "d5" }], ["d3", "d4", "e3", "e5", "f3", "f4", "f5"]],
-  // Чёрная пешка на d5: без права взятия ход туда НЕ добавляется (блок).
-  ["striker", "white", "e4", [{ type: "pawn", color: "black", square: "d5" }], ["d3", "d4", "e3", "e5", "f3", "f4", "f5"]],
+  // Чёрную пешку на d5 стрелок может взять.
+  ["striker", "white", "e4", [{ type: "pawn", color: "black", square: "d5" }], ["d3", "d4", "d5", "e3", "e5", "f3", "f4", "f5"]],
   ["striker", "black", "a8", [], ["a7", "b7", "b8"]],
   // --- Щитоносец (вперёд/вбок) ---
   // Щитоносец после балансовой правки: вперёд/НАЗАД по вертикали и вбок,
@@ -206,7 +206,7 @@ describe("генерация ходов MVP-фигур", () => {
 });
 
 describe("балансовые изменения (task 29)", () => {
-  it("стрелок ходит как король по всем 8 направлениям, но не берёт обычным ходом", () => {
+  it("стрелок ходит как король и берёт обычным ходом", () => {
     // Без фигур — все 8 соседних клеток.
     expect(movesOf("striker", "white", "e4")).toEqual([
       "d3", "d4", "d5", "e3", "e5", "f3", "f4", "f5",
@@ -215,13 +215,13 @@ describe("балансовые изменения (task 29)", () => {
     const blocked = movesOf("striker", "white", "e4", [
       { type: "pawn", color: "black", square: "d5" },
     ]);
-    expect(blocked).not.toContain("d5");
-    expect(blocked).toEqual(["d3", "d4", "e3", "e5", "f3", "f4", "f5"]);
+    expect(blocked).toContain("d5");
+    expect(blocked).toEqual(["d3", "d4", "d5", "e3", "e5", "f3", "f4", "f5"]);
     // Чужая фигура на самом краю зоны не мешает другим направлениям.
     const corner = movesOf("striker", "white", "a1", [
       { type: "pawn", color: "black", square: "a2" },
     ]);
-    expect(corner).toEqual(["b1", "b2"]);
+    expect(corner).toEqual(["a2", "b1", "b2"]);
   });
 
   it("щитоносец ходит по вертикали в обе стороны и вбок, но не по диагонали", () => {

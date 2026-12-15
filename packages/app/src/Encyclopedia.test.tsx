@@ -468,7 +468,7 @@ describe('Справочник: яйцо дракона и три фазы', () 
 });
 
 
-describe('Справочник: сетка движения без «взятий» у стрелка', () => {
+describe('Справочник: сетка движения и взятий стрелка', () => {
   const cellClass = (h: ReturnType<typeof createHarness>, key: string): string => {
     const cell = h.getByTestId('codex-diagram');
     const found = collectAll([cell]).find((el) => el.props['data-cell'] === key && el.tag === 'span');
@@ -476,17 +476,17 @@ describe('Справочник: сетка движения без «взяти�
     return String(found.props.className ?? '');
   };
 
-  it('стрелок: 8 клеток-ходов и ни одного кольца взятия', () => {
+  it('стрелок: 8 клеток-ходов и взятий', () => {
     const h = createHarness({ initialId: 'striker' });
     // 8 соседних клеток — ходы.
     for (const key of ['-1,1', '0,1', '1,1', '-1,0', '1,0', '-1,-1', '0,-1', '1,-1']) {
       expect(cellClass(h, key), key).toContain('is-move');
-      expect(cellClass(h, key), key).not.toContain('is-attack');
+      expect(cellClass(h, key), key).toContain('is-attack');
     }
     // Ни в одной клетке сетки нет кольца.
-    expect(h.html()).not.toContain('codex-ring');
+    expect(h.html()).toContain('codex-ring');
     // И в легенде нет строки про взятия.
-    expect(collectText(h.getByTestId('codex-detail'))).not.toContain('Взятие / атака');
+    expect(collectText(h.getByTestId('codex-detail'))).toContain('Взятие / атака');
   });
 
   it('конь: регрессия — 8 клеток, каждая и ход, и взятие', () => {
@@ -497,10 +497,10 @@ describe('Справочник: сетка движения без «взяти�
     expect(collectText(h.getByTestId('codex-detail'))).toContain('Взятие / атака');
   });
 
-  it('стрелок с cannotCapture в каталоге — источник правды', () => {
-    expect(defaultCatalog.pieces.find((p) => p.type === 'striker')!.movement.cannotCapture).toBe(true);
+  it('каталог подтверждает взятие стрелком', () => {
+    expect(defaultCatalog.pieces.find((p) => p.type === 'striker')!.movement.cannotCapture).not.toBe(true);
     // Мутация: если запрет снять, сетка снова нарисует кольца — тест выше упадёт.
-    expect(buildMovementGrid(getEntry('striker')!).filter((cell) => cell.attack)).toHaveLength(0);
+    expect(buildMovementGrid(getEntry('striker')!).filter((cell) => cell.attack)).toHaveLength(8);
   });
 });
 

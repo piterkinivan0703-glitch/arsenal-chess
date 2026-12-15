@@ -196,6 +196,7 @@ export function applyCast(state: GameState, cast: Cast, catalog: Catalog): Apply
       target.shield = false;
       events.push({ type: "shieldBreak", pieceId: target.id });
     } else {
+      next.capturedPieces![piece.color].push({type:target.type,color:target.color});
       next.pieces = next.pieces.filter((p) => p.id !== target.id);
       events.push({ type: "capture", pieceId: target.id, byPieceId: piece.id, shielded: false });
     }

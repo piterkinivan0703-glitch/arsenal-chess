@@ -101,7 +101,7 @@ describe('мобильная панель хода: DOM и управление'
   it('секции и единственная кнопка подтверждения сохранены, отмена работает', () => {
     mount();
     const aside = host.querySelector('.game-aside')!;
-    expect([...aside.children].map(el => el.className)).toEqual(['turn-card', 'selected-panel', 'pending-panel', 'pass-toggle']);
+    expect([...aside.children].map(el => el.className)).toEqual(['turn-card', 'selected-panel', 'pending-panel', 'manual-handoff', 'pass-toggle']);
     expect(host.querySelectorAll('.confirm')).toHaveLength(1);
     expect(confirm().textContent).toContain('Подтвердить ход');
     expect(panel().textContent).toContain('СБОРКА ХОДА');
@@ -192,4 +192,26 @@ it('без настройки сразу применяет ход на доск
   click(square('b2')); click(square('b3'));
   expect(square('b3').querySelector('[data-piece="pawn"]')).not.toBeNull();
   expect(square('b2').querySelector('[data-piece="pawn"]')).toBeNull();
+});
+
+describe('выбор способности и ручная передача', () => {
+  it('подсвечивает законные цели, блокирует ход и позволяет отменить выбор', () => {
+    mount();
+    click(square('d4'));
+    click(host.querySelector<HTMLButtonElement>('.ability-button')!);
+    expect(square('c5').className).toContain('ability-target-active');
+    click(square('b2'));
+    expect(host.querySelector('.cancel-ability')).not.toBeNull();
+    expect(confirm().disabled).toBe(true);
+    click(host.querySelector<HTMLButtonElement>('.cancel-ability')!);
+    click(square('b2')); click(square('b3'));
+    expect(confirm().disabled).toBe(false);
+  });
+  it('открывает и закрывает ручной экран передачи', () => {
+    mount();
+    click(host.querySelector<HTMLButtonElement>('.manual-handoff')!);
+    expect(host.querySelector('.handoff')?.textContent).toContain('Передайте телефон противнику');
+    click(host.querySelector<HTMLButtonElement>('.handoff .primary')!);
+    expect(host.querySelector('.handoff')).toBeNull();
+  });
 });

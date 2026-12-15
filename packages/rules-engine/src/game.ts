@@ -1,6 +1,6 @@
 import { defaultCatalog } from "@arsenal/catalog";
 import type { Catalog } from "@arsenal/catalog";
-import { isValidSquare, parseSquare } from "./board";
+import { breathZone, isValidSquare, parseSquare } from "./board";
 import { applyCast, listCastsForState } from "./casts";
 import { getPieceDef, pseudoMoves } from "./moves";
 import { startingPhaseOf } from "./phases";
@@ -197,6 +197,7 @@ export function createGame(armies: Armies, options: CreateGameOptions): GameStat
   addArmy(armies.black, "black");
   const state: GameState = {
     pieces,
+    capturedPieces: {white: [], black: []},
     turn: "white",
     mana: { white: 0, black: 0 },
     halfmoveClock: 0,
@@ -255,6 +256,7 @@ export function createTestState(specs: TestPieceSpec[], options: TestStateOption
   });
   const state: GameState = {
     pieces,
+    capturedPieces: {white: [], black: []},
     turn: options.turn ?? "white",
     mana: { white: options.mana?.white ?? 0, black: options.mana?.black ?? 0 },
     halfmoveClock: options.halfmoveClock ?? 0,
@@ -299,6 +301,7 @@ function applyMoveToState(
       events[0] = { type: "move", pieceId: piece.id, from, to: from };
       return { state: next, events, captured };
     }
+    next.capturedPieces![piece.color].push({type:target.type,color:target.color});
     next.pieces = next.pieces.filter((p) => p.id !== target.id);
     events.push({ type: "capture", pieceId: target.id, byPieceId: piece.id, shielded: false });
   }
@@ -409,6 +412,7 @@ export function applyTurn(state: GameState, turn: Turn, options: EngineOptions =
 export function previewCasts(
   state: GameState,
   pendingCasts: Cast[],
+  options: EngineOptions = {},
 ): { state: GameState; events: GameEvent[] } | { error: string } {
   if (pendingCasts.length > 2) {
     return { error: "За один ход можно активировать не более двух способностей." };
@@ -416,7 +420,7 @@ export function previewCasts(
   let working = cloneState(state);
   const events: GameEvent[] = [];
   for (const cast of pendingCasts) {
-    const result = applyCast(working, cast, defaultCatalog);
+    const result = applyCast(working, cast, options.catalog ?? defaultCatalog);
     if (!result.ok) return { error: result.error.message };
     working = result.state;
     events.push(...result.events);
@@ -432,6 +436,15 @@ export function listCasts(
   const catalog = options.catalog ?? defaultCatalog;
   if (state.status !== "ongoing") return [];
   return listCastsForState(state, pendingCasts, catalog);
+}
+
+/** Cells selectable for a legal ability, respecting mana, cooldown and pending casts. */
+export function getAbilityTargets(state: GameState, pieceId: string, abilityId: string, pendingCasts: Cast[] = [], options: EngineOptions = {}): string[] {
+  const preview = previewCasts(state, pendingCasts, options);
+  if (!("state" in preview)) return [];
+  const piece = preview.state.pieces.find(p => p.id === pieceId);
+  if (!piece) return [];
+  return [...new Set(listCasts(state, pendingCasts, options).filter(c => c.pieceId === pieceId && c.abilityId === abilityId).flatMap(c => c.target ? [c.target] : c.direction ? breathZone(piece.square, c.direction) : []))];
 }
 
 export function listMoves(
