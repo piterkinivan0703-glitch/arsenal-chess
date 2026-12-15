@@ -115,6 +115,7 @@ export type ServerMessage =
       /** Аддитивно: счётчики за партию (взятия/касты/полуходы). */
       stats?: GameStats;
     }
+  | { type: "action_update"; action: "useAbility" | "cancelAbility"; color: Color; state: GameState; previous: GameState; events: GameEvent[] }
   | { type: "clock_sync"; white: number; black: number }
   | {
       type: "game_over";
@@ -608,10 +609,10 @@ export class ArsenalClient {
     this.rawSend({ type: "army_submit", army, ...(limit !== undefined ? { limit } : {}) });
   }
 
-  sendMove(from: string, to: string): number {
+  sendMove(from: string, to: string, promotionPiece?: "bishop"|"knight"|"rook"|"queen"): number {
     this.moveSeq += 1;
     const seq = this.moveSeq;
-    this.rawSend({ type: "move", from, to, seq });
+    this.rawSend({ type: "move", from, to, seq, ...(promotionPiece ? {promotionPiece} : {}) });
     return seq;
   }
 

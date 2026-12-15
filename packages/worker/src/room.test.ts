@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listMoves } from "@arsenal/rules-engine";
+import { createTestState, listMoves } from "@arsenal/rules-engine";
 import type { Color } from "@arsenal/rules-engine";
 import { defaultConfig, type WorkerConfig } from "./config";
 import type { FinishedGameInfo } from "./d1";
@@ -95,6 +95,31 @@ describe("комната: жизненный цикл и ходы (юнит)", (
     room.startArmyPhase(Date.now());
     return { cfg, sent, transport, room, whiteSlot, blackSlot };
   }
+
+  it("немедленно отправляет действие и откат сопернику, не завершая ход", async () => {
+    const {room,sent,whiteSlot}=await startDuo();
+    room.phase="playing";
+    room.state=createTestState([{id:"wc",type:"commander",color:"white",square:"a1"},{id:"archer",type:"archer",color:"white",square:"d4"},{id:"victim",type:"pawn",color:"black",square:"d6"},{id:"bc",type:"commander",color:"black",square:"h8"}],{mana:{white:10,black:0}});
+    expect(room.ability(whiteSlot,{figureId:"archer",target:"d6"}).ok).toBe(true);
+    const action=sent.find(x=>x.color==="black"&&x.msg.type==="action_update");
+    expect(action?.msg.type).toBe("action_update");
+    if(action?.msg.type!=="action_update")throw Error("нет события");
+    expect(action.msg.action).toBe("useAbility");
+    expect(action.msg.state.pieces.some(p=>p.id==="victim")).toBe(false);
+    expect(action.msg.events.some(e=>e.type==="cast")).toBe(true);
+    expect(room.state.pieces.some(p=>p.id==="victim")).toBe(true);
+    expect(room.cancelAbility(whiteSlot,0).ok).toBe(true);
+    const rollback=sent.find(x=>x.msg.type==="action_update"&&x.msg.action==="cancelAbility");
+    expect(rollback?.msg.type).toBe("action_update");
+    if(rollback?.msg.type==="action_update")expect(rollback.msg.state.pieces.some(p=>p.id==="victim")).toBe(true);
+  });
+
+  it("передаёт выбор превращения в движок",async()=>{
+    const {room,whiteSlot}=await startDuo();room.phase="playing";
+    room.state=createTestState([{id:"wc",type:"commander",color:"white",square:"h1"},{id:"wp",type:"pawn",color:"white",square:"d7"},{id:"bc",type:"commander",color:"black",square:"h8"}]);
+    expect(room.move(whiteSlot,{from:"d7",to:"d8",seq:1,promotionPiece:"bishop"}).ok).toBe(true);
+    expect(room.state?.pieces.find(p=>p.id==="wp")?.type).toBe("bishop");
+  });
 
   it("вход второго игрока запускает фазу армий", async () => {
     const { room } = await startDuo();

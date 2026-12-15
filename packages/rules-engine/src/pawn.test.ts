@@ -102,3 +102,25 @@ describe("пешка в партии", () => {
     expect(piece(s2, "bp").type).toBe("queen");
   });
 });
+
+describe('выбор превращения', () => {
+  it.each(['bishop','knight','rook','queen'] as const)('превращает пешку в %s и меняет её ходы', type => {
+    const state=createTestState([{id:'wc',type:'commander',color:'white',square:'h1'},{id:'wp',type:'pawn',color:'white',square:'d7'},{id:'bc',type:'commander',color:'black',square:'h8'}]);
+    const result=applyTurn(state,{casts:[],move:{pieceId:'wp',to:'d8',promotionPiece:type}});
+    expect(result.ok).toBe(true);if(!result.ok)return;
+    expect(piece(result.state,'wp').type).toBe(type);
+    expect(result.events).toContainEqual({type:'promotion',pieceId:'wp',from:'pawn',to:type});
+    const forWhite={...result.state,status:'ongoing' as const,turn:'white' as const};
+    const targets=listMoves(forWhite).filter(m=>m.pieceId==='wp').map(m=>m.to);
+    if(type==='knight') { expect(targets).toContain('e6'); expect(targets).not.toContain('d5'); }
+    if(type==='bishop') { expect(targets).toContain('a5'); expect(targets).not.toContain('d5'); }
+    if(type==='rook') { expect(targets).toContain('d5'); expect(targets).not.toContain('a5'); }
+    if(type==='queen') { expect(targets).toContain('d5'); expect(targets).toContain('a5'); }
+  });
+  it('отклоняет неизвестный тип и сохраняет ферзя по умолчанию',()=>{
+    const state=createTestState([{id:'wc',type:'commander',color:'white',square:'h1'},{id:'wp',type:'pawn',color:'white',square:'d7'},{id:'bc',type:'commander',color:'black',square:'h8'}]);
+    expect(applyTurn(state,{casts:[],move:{pieceId:'wp',to:'d8',promotionPiece:'dragon' as never}}).ok).toBe(false);
+    const result=applyTurn(state,{casts:[],move:{pieceId:'wp',to:'d8'}});expect(result.ok).toBe(true);
+    if(result.ok)expect(piece(result.state,'wp').type).toBe('queen');
+  });
+});

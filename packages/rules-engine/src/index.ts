@@ -10,6 +10,7 @@ export type {
   Move,
   Piece,
   PieceType,
+  PromotionPiece,
   Square,
   Turn,
   TurnError,

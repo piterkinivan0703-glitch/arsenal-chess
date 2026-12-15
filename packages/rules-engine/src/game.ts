@@ -307,8 +307,8 @@ function applyMoveToState(
     const pos = parseSquare(move.to);
     const lastRank = piece.color === "white" ? 7 : 0;
     if (pos && pos.rank === lastRank) {
-      piece.type = "queen";
-      events.push({ type: "promotion", pieceId: piece.id, from: "pawn", to: "queen" });
+      piece.type = move.promotionPiece ?? "queen";
+      events.push({ type: "promotion", pieceId: piece.id, from: "pawn", to: piece.type });
     }
   }
   return { state: next, events, captured };
@@ -334,6 +334,7 @@ function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTur
     working = r.state;
     events.push(...r.events);
   }
+  if (turn.move.promotionPiece !== undefined && !["bishop", "knight", "rook", "queen"].includes(turn.move.promotionPiece)) return turnError("INVALID_MOVE", "Некорректное превращение пешки.");
   const piece = working.pieces.find((p) => p.id === turn.move.pieceId);
   if (!piece) return turnError("UNKNOWN_PIECE", `Фигура ${turn.move.pieceId} не найдена.`);
   if (piece.color !== working.turn) {

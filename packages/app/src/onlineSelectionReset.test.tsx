@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestState } from '@arsenal/rules-engine';
+import { createTestState, previewCasts } from '@arsenal/rules-engine';
 import type { Cast } from '@arsenal/rules-engine';
 import OnlineGame from './OnlineGame';
 import type { ServerMessage } from './network';
@@ -38,7 +38,8 @@ function mount() {
   act(() => root!.render(createElement(OnlineGame, { client: client as never, meta: meta as never, onExit: () => undefined, onToast: () => undefined })));
   const snapshot = (casts: Cast[]) => act(() => listener({ type: 'state_snapshot', roomId: 'room', seq: 1, phase: 'playing', state: game, events: [], clock: { white: 600000, black: 600000 }, pending: { white: casts, black: [] }, players } as unknown as ServerMessage));
   snapshot([]);
-  return { client, snapshot };
+  const emit=(message:ServerMessage)=>act(()=>listener(message));
+  return { client, snapshot, emit };
 }
 const square = (sq: string) => host.querySelector<HTMLButtonElement>(`[data-square="${sq}"]`)!;
 const click = (element: HTMLElement) => act(() => element.click());
@@ -107,4 +108,19 @@ it('без кнопки сразу отправляет выбранный хо�
   click(square('b2')); click(square('b3'));
   expect(client.sendMove).toHaveBeenCalledOnce();
   expect(client.sendMove).toHaveBeenCalledWith('b2','b3');
+});
+
+
+it('получает действие соперника до хода, затем откат, и сразу перерисовывает доску', () => {
+  const {emit}=mount();
+  const before=createTestState([{id:'wc',type:'commander',color:'white',square:'a1'}, {id:'victim',type:'pawn',color:'white',square:'d3'}, {id:'archer',type:'archer',color:'black',square:'d5'}, {id:'bc',type:'commander',color:'black',square:'h8'}],{turn:'black',mana:{white:0,black:10}});
+  emit({type:'state_snapshot',roomId:'room',seq:1,phase:'playing',state:before,events:[],clock:{white:1,black:1},pending:{white:[],black:[]},players} as unknown as ServerMessage);
+  const preview=previewCasts(before,[{pieceId:'archer',abilityId:'shot',target:'d3'}]);
+  expect('state' in preview).toBe(true);if(!('state' in preview))return;
+  expect(square('d3').querySelector('[data-piece="pawn"]')).not.toBeNull();
+  emit({type:'action_update',action:'useAbility',color:'black',previous:before,state:preview.state,events:preview.events});
+  expect(square('d3').querySelector('[data-piece="pawn"]')).toBeNull();
+  expect(host.querySelector('.ability-fx-shot')).not.toBeNull();
+  emit({type:'action_update',action:'cancelAbility',color:'black',previous:preview.state,state:before,events:[]});
+  expect(square('d3').querySelector('[data-piece="pawn"]')).not.toBeNull();
 });

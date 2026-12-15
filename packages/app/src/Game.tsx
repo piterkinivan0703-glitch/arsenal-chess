@@ -107,7 +107,8 @@ const reasonKey:Record<string,string>={checkmate:'status.checkmate',stalemate:'s
 export default function Game(p:Props){
  const {t}=useI18n();
  const confirmMoveEnabled=isConfirmMoveEnabled();
- const chooseMove=(move:Move)=>{if(!confirmMoveEnabled&&p.playMove)p.playMove(move);else p.chooseMove(move);};
+ const completeMove=(move:Move)=>{if(!confirmMoveEnabled&&p.playMove)p.playMove(move);else p.chooseMove(move);};
+ const [promotionMove,setPromotionMove]=useState<Move|null>(null);
  const colorLabel=(color:Color):string=>t(`color.${color}`);
  const pieceLabel=(type:string):string=>{const value=t(`piece.${type}`);return value===`piece.${type}`?(def(type)?.name??t('piece.queen')):value;};
  // Многофазные фигуры («Яйцо дракона»): текущая фаза и индикатор из точек рядом с иконкой.
@@ -136,6 +137,13 @@ export default function Game(p:Props){
  const myColor=mySideColor(online); const perspective=online?myColor:'white';
  const boardSquares=boardSquaresFor(perspective); const rankLabels=rankLabelsFor(perspective);
  const preview=previewCasts(game,pending); const working='state' in preview?preview.state:game;
+ function chooseMove(move:Move){
+  const moving=working.pieces.find(piece=>piece.id===move.pieceId);
+  const target=working.pieces.find(piece=>piece.square===move.to);
+  if(moving?.type==='pawn' && move.to[1]===(moving.color==='white'?'8':'1') && !target?.shield){setPromotionMove(move);return;}
+  completeMove(move);
+ }
+
  const casts=listCasts(game,pending);const moves=listMoves(game,pending);
  /*
   * Ходы ВЫБРАННОЙ фигуры — из единого источника (legalMoves). Раньше точки
@@ -255,6 +263,7 @@ export default function Game(p:Props){
         </div>
       </div>}
  {online&&online.drawIncoming&&game.status==='ongoing'&&<div className="overlay" role="alertdialog"><div className="modal"><div className="modal-symbol">⇄</div><div className="eyebrow">{t('game.drawEyebrow')}</div><h2>{t('game.drawTitle')}</h2><p>{t('game.drawBody')}</p><button className="primary" onClick={online.onDrawOffer}>{t('game.acceptDraw')} <span>↗</span></button><button className="cancel-turn" onClick={online.onDrawDecline}>{t('game.decline')}</button></div></div>}
+ {promotionMove&&<div className="overlay promotion-overlay" role="dialog" aria-modal="true" aria-labelledby="promotion-title"><div className="modal promotion-modal"><h2 id="promotion-title">{t('game.promotionTitle')}</h2><div className="promotion-options">{(['bishop','knight','rook','queen'] as const).map(type=><button key={type} type="button" data-promotion={type} onClick={()=>{const move={...promotionMove,promotionPiece:type};setPromotionMove(null);completeMove(move);}}><Glyph type={type} color={working.pieces.find(piece=>piece.id===promotionMove.pieceId)?.color} skin={cosmetic.figures} shapes={cosmetic.figureShapes} palette={cosmetic.figurePalette}/><span>{t(`piece.${type}`)}</span></button>)}</div><button type="button" className="cancel-turn" onClick={()=>setPromotionMove(null)}>{t('game.promotionCancel')}</button></div></div>}
  {confirmResign&&online?.rated&&<div className="overlay" role="alertdialog" aria-modal="true"><div className="modal"><div className="modal-symbol">⚠</div><div className="eyebrow">{t('game.resignEyebrow')}</div><h2>{t('game.resignTitle')}</h2><p>{t('game.resignBody')}</p><button className="primary danger-confirm" onClick={()=>{setConfirmResign(false);online.rated!.onResign();}}>{t('game.resignConfirm')} <span>↗</span></button><button className="cancel-turn" onClick={()=>setConfirmResign(false)}>{t('game.keepPlaying')}</button></div></div>}
  {game.status!=='ongoing'&&<div className="overlay"><div className="modal"><div className="modal-symbol">✳</div><div className="eyebrow">{t('game.endedEyebrow')}</div><h2>{t(reasonKey[game.status] ?? 'game.gameOver')}</h2><p>{game.winner?t('game.victory',{color:colorLabel(game.winner)}):t('game.draw')}</p><div className="end-stat">{t('game.halfmoves')} <b>{game.totalHalfmoves}</b> <small className="end-stat-hint">{t('game.halfmovesHint')}</small></div><div className="end-stat">{t('game.captures')} <b>{p.captures}</b></div><div className="end-stat">{t('game.castsCount')} <b>{p.castCount}</b></div>{online?.rated&&online.rated.myDelta&&<div className={`end-stat rating-delta ${online.rated.myDelta.delta>=0?'plus':'minus'}`}>{t('game.rating')} <b>{online.rated.myDelta.delta>=0?'+':''}{online.rated.myDelta.delta.toFixed(1)}</b> <small>→ {Math.round(online.rated.myDelta.after)}</small></div>}{online?.rated&&online.rated.opponentDelta&&<div className={`end-stat rating-delta ${online.rated.opponentDelta.delta>=0?'plus':'minus'}`}>{t('game.opponentRating')} <b>{online.rated.opponentDelta.delta>=0?'+':''}{online.rated.opponentDelta.delta.toFixed(1)}</b></div>}<button className="primary" onClick={p.rematch}>{t('game.rematch')} <span>↗</span></button><button className="cancel-turn" onClick={p.exit}>{p.exitLabel??t('game.toBuilder')}</button></div></div>}
  {previewOpen&&<PreviewModal title={t('preview.current')} figures={{skin:cosmetic.figures,shapes:cosmetic.figureShapes,palette:cosmetic.figurePalette}} theme={getCosmeticItem(typeof document==='undefined'?'site-default':document.documentElement.dataset.theme??'site-default')?.siteTheme} themeId={typeof document==='undefined'?'site-default':document.documentElement.dataset.theme??'site-default'} onClose={()=>setPreviewOpen(false)}/>}

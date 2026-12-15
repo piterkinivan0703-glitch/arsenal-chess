@@ -113,6 +113,8 @@ export function pseudoMoves(state: GameState, piece: Piece, catalog: Catalog): M
   const board = buildBoard(state.pieces);
   const toMoves = (squares: Square[]): Move[] => squares.map((to) => ({ pieceId: piece.id, to }));
   // Встроенный ферзь (превращение пешки) — не запись каталога.
+  if (piece.type === "bishop") return toMoves(slide(board, piece, DIAG_DIRS, 7, false));
+  if (piece.type === "rook") return toMoves(slide(board, piece, KING_DIRS.slice(0, 4), 7, false));
   if (piece.type === "queen") return toMoves(slide(board, piece, KING_DIRS, 7, false));
   const def = getPieceDef(catalog, piece.type);
   if (!def) return [];
@@ -150,6 +152,8 @@ export function pseudoMoves(state: GameState, piece: Piece, catalog: Catalog): M
 /** Клетки, которые фигура атакует (для расчёта шаха). */
 export function attackSquares(state: GameState, piece: Piece, catalog: Catalog): Square[] {
   const board = buildBoard(state.pieces);
+  if (piece.type === "bishop") return slide(board, piece, DIAG_DIRS, 7, true);
+  if (piece.type === "rook") return slide(board, piece, KING_DIRS.slice(0, 4), 7, true);
   if (piece.type === "queen") return slide(board, piece, KING_DIRS, 7, true);
   const def = getPieceDef(catalog, piece.type);
   if (!def) return [];

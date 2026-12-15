@@ -66,7 +66,8 @@ export interface MoveMsg {
   type: "move";
   from: string;
   to: string;
-  promotion?: string;
+  promotion?: "queen";
+  promotionPiece?: "bishop" | "knight" | "rook" | "queen";
   seq: number;
 }
 
@@ -214,6 +215,16 @@ export interface SnapshotMsg {
   stats?: GameStats;
 }
 
+/** A reversible, server-validated ability draft; final move remains authoritative. */
+export interface ActionUpdateMsg {
+  type: "action_update";
+  action: "useAbility" | "cancelAbility";
+  color: Color;
+  state: GameState;
+  previous: GameState;
+  events: GameEvent[];
+}
+
 export interface ClockSyncMsg {
   type: "clock_sync";
   white: number;
@@ -348,6 +359,7 @@ export type ServerMessage =
   | RoomUpdateMsg
   | ArmyRevealMsg
   | SnapshotMsg
+  | ActionUpdateMsg
   | ClockSyncMsg
   | GameOverMsg
   | ErrorMsg
@@ -551,6 +563,9 @@ export function parseClientMessage(input: unknown): ParseResult {
         return fail("BAD_REQUEST", "Ход задаётся клетками вида «e2».");
       }
       if (!isSeq(input.seq)) return fail("BAD_REQUEST", "Поле seq — целое число > 0.");
+      if (input.promotionPiece !== undefined && (typeof input.promotionPiece !== "string" || !["bishop", "knight", "rook", "queen"].includes(input.promotionPiece))) {
+        return fail("UNSUPPORTED_PROMOTION", "Некорректное превращение пешки.");
+      }
       if (input.promotion !== undefined && input.promotion !== "queen") {
         return fail("UNSUPPORTED_PROMOTION", "Поддерживается только превращение в ферзя.");
       }
@@ -560,7 +575,8 @@ export function parseClientMessage(input: unknown): ParseResult {
           type: "move",
           from: input.from,
           to: input.to,
-          ...(input.promotion === "queen" ? { promotion: "queen" } : {}),
+          ...(input.promotion === "queen" ? { promotion: "queen" as const } : {}),
+          ...(input.promotionPiece !== undefined ? { promotionPiece: input.promotionPiece as "bishop" | "knight" | "rook" | "queen" } : {}),
           seq: input.seq,
         },
       };

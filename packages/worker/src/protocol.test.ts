@@ -124,3 +124,12 @@ describe("parseClientMessage: форма сообщений", () => {
     expect(ok.ok).toBe(true);
   });
 });
+
+describe('выбор превращения',()=>{
+  it.each(['bishop','knight','rook','queen'])('принимает %s',promotionPiece=>{
+    const parsed=parseClientMessage({type:'move',from:'d7',to:'d8',seq:1,promotionPiece});
+    expect(parsed.ok).toBe(true);
+    if(parsed.ok&&parsed.msg.type==='move')expect(parsed.msg.promotionPiece).toBe(promotionPiece);
+  });
+  it('отклоняет неверный тип',()=>expect(parseClientMessage({type:'move',from:'d7',to:'d8',seq:1,promotionPiece:'dragon'}).ok).toBe(false));
+});
