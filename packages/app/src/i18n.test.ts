@@ -123,7 +123,8 @@ describe('i18n RU/EN', () => {
     );
     expect(html).toContain('BATTLEFIELD');
     expect(html).toContain('CURRENT TURN');
-    expect(html).toContain('Confirm move');
+    expect(html).not.toContain('Confirm move');
+    expect(t('game.confirmMove')).toBe('Confirm move');
     expect(html).toContain('YOUR ARMY');
     expect(html).not.toContain('ПОЛЕ БОЯ');
     expect(html).not.toContain('Подтвердить ход');

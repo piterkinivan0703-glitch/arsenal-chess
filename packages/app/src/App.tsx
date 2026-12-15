@@ -1367,6 +1367,7 @@ export default function App() {
           addCast={(value) => dispatch({ type: 'cast', value })}
           removeCast={(index) => dispatch({ type: 'remove', index })}
           chooseMove={(value) => dispatch({ type: 'move', value })}
+          playMove={(value) => { dispatch({ type: 'move', value }); dispatch({ type: 'commit' }); }}
           clear={() => dispatch({ type: 'clear' })}
           commit={() => dispatch({ type: 'commit' })}
           continueTurn={() => dispatch({ type: 'continue' })}

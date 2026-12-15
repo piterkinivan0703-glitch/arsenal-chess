@@ -56,7 +56,7 @@ describe("сценарий обучения", () => {
       // проверяются ниже, на своих позициях (phaseMarks + mountBoard).
       if (!isBuilderStep && item.state === tutorialSteps.find((entry) => entry.state)!.state) {
         for (const phase of item.phases) {
-          if (!phase.target) continue;
+          if (!phase.target || phase.target === "cmd-confirm") continue;
           expect(
             screen.includes(`data-tutorial-target="${phase.target}"`),
             `шаг ${item.id}: цель фазы ${phase.target}`,

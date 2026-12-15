@@ -164,6 +164,7 @@ function gameProps(game: GameState, overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  window.localStorage.setItem("confirmMoveEnabled", "true");
   // Подсказки фаз — через i18n; тест проверяет русские тексты.
   setLanguage("ru");
   Object.defineProperty(window, "innerWidth", { value: VIEWPORT.width, configurable: true });
@@ -174,6 +175,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.localStorage.removeItem("confirmMoveEnabled");
   restoreLayout();
   document.body.innerHTML = "";
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = false;

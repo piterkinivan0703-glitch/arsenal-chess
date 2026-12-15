@@ -41,6 +41,7 @@ interface Props {
 export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, onGameEnd }: Props) {
   const { t } = useI18n();
   const [state, setState] = useState<GameState | null>(null);
+  const stateRef = useRef<GameState | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [previous, setPrevious] = useState<GameState | null>(null);
   const [pending, setPending] = useState<Record<Color, Cast[]>>({
@@ -110,7 +111,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
     const offMsg = client.onMessage((msg: ServerMessage) => {
       switch (msg.type) {
         case "state_snapshot": {
-          setPrevious(state);
+          setPrevious(stateRef.current);
+          stateRef.current = msg.state;
           setState(msg.state);
           setEvents(msg.events);
           const cancelling = switchingResetRef.current && msg.events.length === 0;
@@ -139,6 +141,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           switchingResetRef.current = false;
           setDisconnectTimer(null);
           if (msg.state) {
+            stateRef.current = msg.state;
             setState(msg.state);
             setEvents(msg.events);
             setPending(msg.pending);
@@ -429,6 +432,10 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           setCasts(casts.filter((_, i) => i !== index));
         }}
         chooseMove={(m) => setMove(m)}
+        playMove={(m) => {
+          const piece = (workingState ?? state).pieces.find(x => x.id === m.pieceId);
+          if (piece) sendMove(piece.square, m.to);
+        }}
         switchBaseState={state}
         resetDraftForSwitch={() => {
           const count = pending[myColor].length + casts.length;

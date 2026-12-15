@@ -6,6 +6,7 @@ import { tags } from './data';
 
 const PIECE_IDS = [
   'pawn',
+  'queen',
   'knight',
   'shieldbearer',
   'commander',
@@ -69,6 +70,7 @@ const CYAN = {
 
 const CORE_POSITIONS: Record<PieceId, { x: number; y: number; radius: number }> = {
   pawn: { x: 32, y: 41, radius: 4.2 },
+  queen: { x: 32, y: 35, radius: 4.2 },
   knight: { x: 31, y: 39, radius: 4.1 },
   shieldbearer: { x: 32, y: 31, radius: 4.2 },
   commander: { x: 32, y: 31, radius: 4.2 },
@@ -83,6 +85,7 @@ const CORE_POSITIONS: Record<PieceId, { x: number; y: number; radius: number }> 
 
 const ENGRAVINGS: Record<PieceId, string[]> = {
   pawn: ['M25 38 Q32 42 39 38', 'M27 46 H37'],
+  queen: ['M24 39 Q32 43 40 39', 'M25 47 H39'],
   knight: ['M24 27 L29 24', 'M22 33 L28 30', 'M22 39 L28 36'],
   shieldbearer: ['M21 18 Q32 13 43 18', 'M21 42 Q32 48 43 42'],
   commander: ['M18 38 H46', 'M22 41 H42'],
@@ -97,6 +100,7 @@ const ENGRAVINGS: Record<PieceId, string[]> = {
 
 const RIVETS: Record<PieceId, Array<[number, number]>> = {
   pawn: [[21, 44], [43, 44]],
+  queen: [[22, 44], [42, 44]],
   knight: [[20, 42], [34, 47]],
   shieldbearer: [[19, 18], [45, 18], [17, 31], [47, 31], [23, 44], [41, 44]],
   commander: [[17, 39], [47, 39]],
@@ -111,6 +115,7 @@ const RIVETS: Record<PieceId, Array<[number, number]>> = {
 
 const RIM_LINES: Record<PieceId, string[]> = {
   pawn: ['M22 19 C22 11 27 7 32 7'],
+  queen: ['M18 14 L24 23 L32 9 L40 23 L46 14'],
   knight: ['M23 18 L29 21 L31 14 C33 12 36 11 39 12'],
   shieldbearer: ['M17 14 L32 7 L45 13', 'M17 15 V26'],
   commander: ['M12 29 L10 15 L21 23 L31 7'],
@@ -141,6 +146,8 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
   );
 
   switch (piece) {
+    case 'queen':
+      return <g className="glyph-silhouette glyph-queen">{shape('M18 50 L22 39 L17 15 L25 23 L32 8 L39 23 L47 15 L42 39 L46 50 Z')}<path d="M22 39 Q32 43 42 39" fill="none" stroke={OUTLINE} strokeWidth="2"/></g>;
     case 'pawn':
       return (
         <g className="glyph-silhouette glyph-pawn">
@@ -437,7 +444,7 @@ export default function Glyph({
   const showDetails = detail === 'full' || logicalSize >= 40;
   // Новые наборы: собственные силуэты вместо классических.
   const shapeSet = shapesFor(shapes ?? skin);
-  const geometry = shapeSet ? shapeSet[piece] : null;
+  const geometry = shapeSet && piece !== 'queen' ? shapeSet[piece] : null;
   const core = CORE_POSITIONS[piece];
   const glyphStyle: CSSProperties | undefined = size === undefined
     ? undefined

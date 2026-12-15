@@ -364,7 +364,7 @@ export const tutorialSteps: TutorialStep[] = [
   {
     id: 5,
     title: "Конструктор",
-    hint: "Замени пехотинца на лучника, уложившись в вес: выбери лучника в каталоге и поставь его на место пехотинца.",
+    hint: "Замени пешку на лучника, уложившись в вес: выбери лучника в каталоге и поставь его на место пешки.",
     target: "piece-card-archer",
     watches: ["builder-board", "weight-meter", "mirror"],
     builder: builderTask,
