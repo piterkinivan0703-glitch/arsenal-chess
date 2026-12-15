@@ -8,6 +8,7 @@ import {
   getEntry,
 } from '@arsenal/catalog';
 import type { EncyclopediaEntry, EncyclopediaRole, PatternOffset } from '@arsenal/catalog';
+import { effectiveMovement } from '@arsenal/rules-engine';
 import Glyph from './Glyph';
 import BookIcon from './CodexIcon';
 import { PREVIEW_HALF, buildAbilityPreview, previewPhases } from './abilityPreview';
@@ -470,6 +471,166 @@ function previewNote(t: Translate, preview: AbilityPreview): string {
   return t(note.key, note.params);
 }
 
+function AbilityDiagram({ t, entry, phase, preview }: { t: Translate; entry: EncyclopediaEntry; phase: number; preview: AbilityPreview }) {
+  return (
+    <div
+      className="codex-ability-preview"
+      data-testid={`codex-ability-preview-${entry.id}-${phase}`}
+      data-phase={phase}
+    >
+      {entry.id !== 'egg' && entry.phases && entry.phases.length > 0 && (
+        <p className="codex-preview-phase">
+          {t('codex.ability_note_phase', {
+            n: phase,
+            name: entry.phases.find((item) => item.phase === phase)?.name ?? t('codex.ability'),
+          })}
+          {' · '}
+          <strong>{preview.ability.name}</strong>
+        </p>
+      )}
+      <div
+        className="codex-diagram codex-ability-diagram"
+        data-testid={`codex-ability-diagram-${entry.id}-${phase}`}
+        data-grid={`${PREVIEW_HALF * 2 + 1}x${PREVIEW_HALF * 2 + 1}`}
+      >
+        {previewCells(preview, entry.id).map((cell) => (
+          <span
+            key={`${cell.dx},${cell.dy}`}
+            data-row={PREVIEW_HALF - cell.dy}
+            data-col={cell.dx + PREVIEW_HALF}
+            className={[
+              'codex-grid-cell',
+              cell.center ? 'is-center' : '',
+              cell.kind === 'ability' ? 'codex-ability-cell' : '',
+              cell.kind === 'ally' ? 'codex-ally-cell' : '',
+              cell.kind === 'self' ? 'codex-self-cell' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            data-cell={`${cell.dx},${cell.dy}`}
+            data-kind={cell.kind ?? undefined}
+            aria-hidden="true"
+          >
+            {cell.center && <Glyph type={entry.id === 'egg' && phase === 3 ? 'dragon' : entry.id} phase={phase} small detail="full" />}
+            {!cell.center && cell.kind === 'self' && <i className="codex-self-icon">✧</i>}
+          </span>
+        ))}
+      </div>
+      <div className="codex-legend">
+        {preview.cells.some((cell) => cell.kind === 'ability') && (
+          <span>
+            <i className="codex-ability-swatch" /> {t('codex.legend_ability')}
+          </span>
+        )}
+        {preview.cells.some((cell) => cell.kind === 'ally') && (
+          <span>
+            <i className="codex-ability-swatch ally" /> {t('codex.legend_ally')}
+          </span>
+        )}
+        {preview.cells.some((cell) => cell.kind === 'self') && (
+          <span>
+            <i className="codex-self-swatch">✧</i> {t('codex.legend_self')}
+          </span>
+        )}
+      </div>
+      <p className="codex-preview-note">{previewNote(t, preview)}</p>
+    </div>
+  );
+}
+
+
+function MovementDiagram({ entry, grid, t, phase = 1, half = 2, testId = 'codex-diagram' }: { entry: EncyclopediaEntry; grid: DiagramCell[]; t: Translate; phase?: number; half?: number; testId?: string }) {
+  return <>
+  <div className={half === 3 ? "codex-diagram codex-phase-move-diagram" : "codex-diagram"} data-testid={testId} data-grid={half === 3 ? "7x7" : undefined}>
+    {grid.map((cell) => {
+      const key = `${cell.dx},${cell.dy}`;
+      const cls = [
+        'codex-grid-cell',
+        cell.center ? 'is-center' : '',
+        cell.lit ? 'is-lit' : '',
+        cell.move ? 'is-move' : '',
+        cell.initial ? 'is-initial' : '',
+        cell.attack ? 'is-attack' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return (
+        <span key={key} className={cls} data-cell={key} aria-hidden="true">
+          {cell.center && <Glyph type={entry.id === 'egg' && phase === 3 ? 'dragon' : entry.id} phase={phase} small detail="full" />}
+          {!cell.center && cell.attack && <i className="codex-ring" />}
+          {!cell.center && cell.move && <i className="codex-dot" />}
+          {!cell.center && cell.initial && <i className="codex-dot initial" />}
+        </span>
+      );
+    })}
+  </div>
+  <div className="codex-legend">
+    {grid.some((cell) => cell.move) && (
+      <span>
+        <i className="codex-dot" /> {t('codex.legend_move')}
+      </span>
+    )}
+    {grid.some((cell) => cell.initial) && (
+      <span>
+        <i className="codex-dot initial" /> {t('codex.legend_initial')}
+      </span>
+    )}
+    {/* Кольца показываем только если сетка их реально нарисовала:
+        при запрете взятия паттерн хода не рисуется как атака. */}
+    {grid.some((cell) => cell.attack) && (
+      <span>
+        <i className="codex-ring" /> {t('codex.legend_attack')}
+      </span>
+    )}
+  </div>
+  </>;
+}
+
+
+/** Геометрия фаз яйца берётся из того же каталога и effectiveMovement, что и движок. */
+export function eggPhaseMovementGrid(phase: number): DiagramCell[] {
+  const movement = effectiveMovement(defaultCatalog, { type: 'egg', phase });
+  const cells: DiagramCell[] = [];
+  for (let dy = 3; dy >= -3; dy--) for (let dx = -3; dx <= 3; dx++) {
+    const center = dx === 0 && dy === 0;
+    const distance = Math.max(Math.abs(dx), Math.abs(dy));
+    const orthogonal = dx === 0 || dy === 0;
+    const diagonal = Math.abs(dx) === Math.abs(dy);
+    const move = !center && (movement?.kind === 'verticalOrSide' ? orthogonal && distance === 1 : movement?.kind === 'queenSlide' ? (orthogonal || diagonal) && distance <= (movement.maxDistance ?? 7) : false);
+    const attack = move && movement?.cannotCapture !== true;
+    cells.push({ dx, dy, center, move, initial: false, attack, lit: move || attack });
+  }
+  return cells;
+}
+
+function EggPhases({ t, entry, previews }: { t: Translate; entry: EncyclopediaEntry; previews: { phase: number; preview: AbilityPreview }[] }) {
+  return <section className="codex-block codex-phases-block" aria-label={t('egg.phase')}>
+    <ol className="codex-phases" data-testid="codex-phases">
+      {entry.phases?.map((phase) => {
+        const item = previews.find((p) => p.phase === phase.phase);
+        const text = phase.phase === 1 ? entry.ability : phase.phase === 3 ? getEntry('dragon')?.ability : null;
+        return <li key={phase.phase} className="codex-phase" data-testid={`codex-phase-${phase.phase}`} data-phase={phase.phase}>
+          <h3><span className="codex-phase-badge">{t('egg.phase')} {phase.phase}</span><strong className="codex-phase-name">{phase.name}</strong></h3>
+          <div data-testid={`codex-phase-movement-${phase.phase}`}>
+            <h4 className="codex-block-title">{t('codex.movement')}</h4>
+            <p className="codex-block-text">{t(`codex.egg_move_${phase.phase}`)}</p>
+            <MovementDiagram t={t} entry={entry} grid={eggPhaseMovementGrid(phase.phase)} phase={phase.phase} half={3} testId={`codex-movement-diagram-egg-${phase.phase}`} />
+          </div>
+          {item && <div className="codex-ability-block" data-testid={`codex-phase-ability-${phase.phase}`}>
+            <h4 className="codex-block-title">{t('codex.ability')}</h4>
+            <div className="codex-ability-head"><strong>{item.preview.ability.name}</strong></div>
+            <div className="codex-ability-meta"><span className="codex-mini-stat mana"><ManaIcon /> {t('codex.mana_cost')}: <b>{item.preview.ability.cost}</b></span><span className="codex-mini-stat cd"><CooldownIcon /> {t('codex.cooldown')}: <b>{item.preview.ability.cooldown}</b></span></div>
+            <p className="codex-block-text">{text?.description ?? t('codex.egg_transform_description')}</p>
+            <p className="codex-range"><span>{t('codex.range')}:</span> {text?.range ?? t('codex.egg_transform_range')}</p>
+            <h4 className="codex-block-title">{t('codex.ability_preview')}</h4>
+            <AbilityDiagram t={t} entry={entry} phase={phase.phase} preview={item.preview} />
+          </div>}
+        </li>;
+      })}
+    </ol>
+  </section>;
+}
+
 function EntryDetail({
   t,
   entry,
@@ -542,51 +703,11 @@ function EntryDetail({
         <div className="codex-detail-body">
           {entry.lore && <p className="codex-lore">{entry.lore}</p>}
 
+          {entry.id === 'egg' ? <EggPhases t={t} entry={entry} previews={previews} /> : <>
           <section className="codex-block" aria-label={t('codex.movement')}>
             <h3 className="codex-block-title">{t('codex.movement')}</h3>
             <p className="codex-block-text">{entry.movement}</p>
-            <div className="codex-diagram" data-testid="codex-diagram">
-              {grid.map((cell) => {
-                const key = `${cell.dx},${cell.dy}`;
-                const cls = [
-                  'codex-grid-cell',
-                  cell.center ? 'is-center' : '',
-                  cell.lit ? 'is-lit' : '',
-                  cell.move ? 'is-move' : '',
-                  cell.initial ? 'is-initial' : '',
-                  cell.attack ? 'is-attack' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-                return (
-                  <span key={key} className={cls} data-cell={key} aria-hidden="true">
-                    {cell.center && <Glyph type={entry.id} small detail="full" />}
-                    {!cell.center && cell.attack && <i className="codex-ring" />}
-                    {!cell.center && cell.move && <i className="codex-dot" />}
-                    {!cell.center && cell.initial && <i className="codex-dot initial" />}
-                  </span>
-                );
-              })}
-            </div>
-            <div className="codex-legend">
-              {entry.movementPattern.length > 0 && (
-                <span>
-                  <i className="codex-dot" /> {t('codex.legend_move')}
-                </span>
-              )}
-              {(entry.initialMovePattern?.length ?? 0) > 0 && (
-                <span>
-                  <i className="codex-dot initial" /> {t('codex.legend_initial')}
-                </span>
-              )}
-              {/* Кольца показываем только если сетка их реально нарисовала:
-                  при запрете взятия паттерн хода не рисуется как атака. */}
-              {grid.some((cell) => cell.attack) && (
-                <span>
-                  <i className="codex-ring" /> {t('codex.legend_attack')}
-                </span>
-              )}
-            </div>
+            <MovementDiagram entry={entry} grid={grid} t={t} />
             {isDirectional(entry) && <p className="codex-orientation">{t('codex.orientation')}</p>}
           </section>
 
@@ -619,73 +740,11 @@ function EntryDetail({
           {previews.length > 0 && (
             <section className="codex-block codex-ability-preview-block" aria-label={t('codex.ability_preview')}>
               <h3 className="codex-block-title">{t('codex.ability_preview')}</h3>
-              {previews.map(({ phase, preview }) => (
-                <div
-                  key={phase}
-                  className="codex-ability-preview"
-                  data-testid={`codex-ability-preview-${entry.id}-${phase}`}
-                  data-phase={phase}
-                >
-                  {entry.phases && entry.phases.length > 0 && (
-                    <p className="codex-preview-phase">
-                      {t('codex.ability_note_phase', {
-                        n: phase,
-                        name: entry.phases.find((item) => item.phase === phase)?.name ?? t('codex.ability'),
-                      })}
-                      {' · '}
-                      <strong>{preview.ability.name}</strong>
-                    </p>
-                  )}
-                  <div
-                    className="codex-diagram codex-ability-diagram"
-                    data-testid={`codex-ability-diagram-${entry.id}-${phase}`}
-                    data-grid={`${PREVIEW_HALF * 2 + 1}x${PREVIEW_HALF * 2 + 1}`}
-                  >
-                    {previewCells(preview, entry.id).map((cell) => (
-                      <span
-                        key={`${cell.dx},${cell.dy}`}
-                        data-row={PREVIEW_HALF - cell.dy}
-                        data-col={cell.dx + PREVIEW_HALF}
-                        className={[
-                          'codex-grid-cell',
-                          cell.center ? 'is-center' : '',
-                          cell.kind === 'ability' ? 'codex-ability-cell' : '',
-                          cell.kind === 'ally' ? 'codex-ally-cell' : '',
-                          cell.kind === 'self' ? 'codex-self-cell' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        data-cell={`${cell.dx},${cell.dy}`}
-                        data-kind={cell.kind ?? undefined}
-                        aria-hidden="true"
-                      >
-                        {cell.center && <Glyph type={entry.id} small detail="full" />}
-                        {!cell.center && cell.kind === 'self' && <i className="codex-self-icon">✧</i>}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="codex-legend">
-                    {preview.cells.some((cell) => cell.kind === 'ability') && (
-                      <span>
-                        <i className="codex-ability-swatch" /> {t('codex.legend_ability')}
-                      </span>
-                    )}
-                    {preview.cells.some((cell) => cell.kind === 'ally') && (
-                      <span>
-                        <i className="codex-ability-swatch ally" /> {t('codex.legend_ally')}
-                      </span>
-                    )}
-                    {preview.cells.some((cell) => cell.kind === 'self') && (
-                      <span>
-                        <i className="codex-self-swatch">✧</i> {t('codex.legend_self')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="codex-preview-note">{previewNote(t, preview)}</p>
-                </div>
-              ))}
+              {previews.map(({ phase, preview }) => <AbilityDiagram key={phase} t={t} entry={entry} phase={phase} preview={preview} />)}
             </section>
           )}
+
+          </>}
 
           {passive && (
             <section className="codex-block" aria-label={t('codex.passive')}>
@@ -695,7 +754,7 @@ function EntryDetail({
             </section>
           )}
 
-          {entry.phases && entry.phases.length > 0 && (
+          {entry.id !== 'egg' && entry.phases && entry.phases.length > 0 && (
             <section className="codex-block codex-phases-block" aria-label={t('egg.phase')}>
               <h3 className="codex-block-title">{t('egg.phase')}</h3>
               <ol className="codex-phases" data-testid="codex-phases">
