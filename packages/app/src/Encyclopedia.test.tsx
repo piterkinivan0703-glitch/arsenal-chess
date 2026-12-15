@@ -3,11 +3,14 @@ import type { Dispatch, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultCatalog, encyclopediaEntries, getEntry } from '@arsenal/catalog';
+import { createTestState } from '@arsenal/rules-engine';
+import { pseudoMoves } from '../../rules-engine/src/moves';
 import type { EncyclopediaRole } from '@arsenal/catalog';
 import Glyph from './Glyph';
 import Encyclopedia, {
   EncyclopediaView,
   buildMovementGrid,
+  eggPhaseMovementGrid,
   codexReducer,
   filterEntries,
   handleCodexEscape,
@@ -454,6 +457,48 @@ describe('Справочник: яйцо дракона и три фазы', () 
     expect(all).toContain('Дракон');
     // Способность и пассивка тоже на месте.
     expect(collectText(h.byTestId('codex-detail')[0]!)).toContain('Пробуждение');
+  });
+
+  it('три доски ходов предшествуют своим способностям и их доскам, пассивка и советы внизу', () => {
+    const h = createHarness({initialId:'egg'});
+    const detail = h.getByTestId('codex-detail');
+    const all = collectAll([detail]);
+    for (const phase of [1, 2, 3]) {
+      const group = h.getByTestId(`codex-phase-${phase}`);
+      const nodes = collectAll([group]);
+      const index = (id:string) => nodes.findIndex(n => n.props['data-testid'] === id);
+      const movement = index(`codex-movement-diagram-egg-${phase}`);
+      const ability = index(`codex-phase-ability-${phase}`);
+      const action = index(`codex-ability-diagram-egg-${phase}`);
+      expect(movement).toBeGreaterThan(-1);
+      expect(ability).toBeGreaterThan(movement);
+      expect(action).toBeGreaterThan(ability);
+      expect(nodes[movement]!.children).toHaveLength(49);
+    }
+    const phase3 = all.findIndex(n => n.props['data-testid'] === 'codex-phase-3');
+    expect(all.findIndex(n => n.props['aria-label'] === t('codex.passive'))).toBeGreaterThan(phase3);
+    expect(all.findIndex(n => n.props['aria-label'] === t('codex.tips'))).toBeGreaterThan(phase3);
+    const first = h.getByTestId('codex-movement-diagram-egg-1');
+    expect(collectAll([first]).filter(n => String(n.props.className ?? '').includes('is-move'))).toHaveLength(0);
+    expect(collectText(h.getByTestId('codex-phase-1'))).toContain('Не двигается и не берёт фигуры');
+    expect(h.byTestId('codex-diagram')).toHaveLength(0);
+  });
+
+  it.each([1, 2, 3])('фаза %s: показанные ходы и взятия совпадают с движком', phase => {
+    const state=createTestState([{id:'egg',type:'egg',color:'white',square:'e4',phase}]);
+    const piece=state.pieces[0]!;
+    const files='abcdefgh';
+    const offsets=(squares: string[]) => squares.map(square => `${files.indexOf(square[0]!)-4},${Number(square[1])-4}`).sort();
+    const actual = offsets(pseudoMoves(state,piece,defaultCatalog).map(move=>move.to));
+    const grid=eggPhaseMovementGrid(phase);
+    expect(grid.filter(c=>c.move).map(c=>`${c.dx},${c.dy}`).sort()).toEqual(actual);
+    expect(actual).toHaveLength(phase===1?0:phase===2?4:24);
+    for (const cell of grid.filter(c=>c.attack)) {
+      const square=`${files[4+cell.dx]}${4+cell.dy}`;
+      const target=createTestState([{id:'egg',type:'egg',color:'white',square:'e4',phase},{id:'enemy',type:'pawn',color:'black',square}]);
+      expect(pseudoMoves(target,target.pieces[0]!,defaultCatalog).map(m=>m.to)).toContain(square);
+    }
+    expect(grid.filter(c=>c.attack).length).toBe(actual.length);
   });
 
   it('у карточки egg виден индикатор фаз в списке', () => {

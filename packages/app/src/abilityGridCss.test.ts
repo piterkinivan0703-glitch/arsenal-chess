@@ -38,6 +38,7 @@ describe('CSS сеток справочника', () => {
   it('узкий экран: клетки мельче, но колонок по-прежнему 7 (переноса нет)', () => {
     const media = css.match(/@media \(max-width: 380px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(media).toContain('.codex-diagram.codex-ability-diagram');
+    expect(media).toContain('.codex-diagram.codex-phase-move-diagram');
     expect(media).toContain('repeat(7, 20px)');
     expect(media).not.toContain('repeat(5');
   });
