@@ -246,7 +246,8 @@ export default function TutorialOverlay({
   const hand = measurement?.hand ?? (measurement ? { left: 24, top: window.innerHeight - 220 } : null);
 
   return (
-    <div className="tutorial-overlay" aria-live="polite" ref={overlayRef}>
+    <>
+    <div className="tutorial-overlay" ref={overlayRef}>
       {spotlight ? (
         <div
           className="tutorial-spotlight"
@@ -322,7 +323,8 @@ export default function TutorialOverlay({
         </svg>
       </div>
 
-      <div className="tutorial-hint" key={hintKey}>
+    </div>
+      <div className="tutorial-hint" aria-live="polite" key={hintKey}>
         <div className="tutorial-hint-step">
           ШАГ {index + 1} / {total} · {step.title.toUpperCase()}
         </div>
@@ -333,6 +335,6 @@ export default function TutorialOverlay({
           </p>
         )}
       </div>
-    </div>
+    </>
   );
 }
