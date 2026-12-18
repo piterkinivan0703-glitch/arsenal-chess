@@ -36,7 +36,7 @@
 .tutorial-progress i.active{width:11px;height:11px;background:#e5ad55;box-shadow:0 0 10px #e5ad55}
 .tutorial-skip{pointer-events:auto;background:#1d211df2;border:1px solid #4a4f46;color:#e7e9e0;padding:9px 16px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.02em}
 .tutorial-skip:hover{border-color:#e5ad55;color:#fff}
-.tutorial-hint{position:absolute;left:0;right:0;bottom:0;padding:26px 18px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#080a0a 26%,#080a0a);animation:tutorialHint .3s ease-out}
+.tutorial-hint{position:fixed;z-index:30;pointer-events:none;left:0;right:0;bottom:0;padding:26px 18px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#080a0a 26%,#080a0a);animation:tutorialHint .3s ease-out}
 .tutorial-hint-step{text-align:center;font-size:10px;letter-spacing:.18em;color:#e5ad55;font-weight:800}
 .tutorial-hint p{max-width:660px;margin:8px auto 0;text-align:center;font-size:clamp(16px,2.3vw,20px);line-height:1.45;font-weight:600;color:#f5f5ee}
 .tutorial-hand{position:absolute;display:flex;align-items:flex-end;filter:drop-shadow(0 8px 14px #000a);animation:tutorialTap 1.9s ease-in-out infinite;transition:top .25s ease,left .25s ease}
@@ -1967,3 +1967,18 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 
 .codex-phases > .codex-phase > h3 { margin: 0 0 12px; }
 .codex-phase .codex-ability-block { margin: 12px 0 0; }
+
+/* Общая мобильная раскладка выбора армии во всех режимах. */
+@media (max-width: 480px) {
+  .preset-picker-modal { width: 100%; max-width: 100%; min-width: 0; padding: 24px 16px; }
+  .preset-picker-list { min-width: 0; max-width: 100%; overflow-x: hidden; overflow-y: auto; }
+  .preset-picker-card { min-width: 0; max-width: 100%; }
+  .preset-picker-head { min-width: 0; flex-wrap: wrap; }
+  .preset-picker-head strong { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .preset-picker-badges { min-width: 0; max-width: 100%; flex-wrap: wrap; flex-shrink: 1; }
+  .preset-picker-meta { max-width: 100%; overflow-wrap: anywhere; }
+  .preset-picker-card .preset-preview { max-width: 100%; }
+  /* Только обучение: выбор фигуры и способность сразу после доски. */
+  .tutorial-root .game-aside .selected-panel { order: -2; }
+  .tutorial-root .tutorial-hint { position: static; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); background: #080a0a; }
+}
