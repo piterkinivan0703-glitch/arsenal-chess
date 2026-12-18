@@ -549,6 +549,11 @@ export class RoomDO extends DurableObject<Env> {
         if (!res.ok) sendErr(res.code, res.message);
         return;
       }
+      case "turn_commit": {
+        const res = room.commitSelfCasts(slot, msg.seq, now);
+        if (!res.ok) sendErr(res.code, res.message);
+        return;
+      }
       case "move": {
         const res = room.move(slot, msg, now);
         if (!res.ok) sendErr(res.code, res.message);

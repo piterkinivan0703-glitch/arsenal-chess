@@ -139,6 +139,7 @@ export type ClientMessage =
   | { type: "game_exit" }
   | { type: "game_return" }
   | MoveMsg
+  | { type: "turn_commit"; seq: number }
   | AbilityMsg
   | AbilityCancelMsg
   | { type: "resign" }
@@ -564,6 +565,10 @@ export function parseClientMessage(input: unknown): ParseResult {
       const limit = input.limit === undefined ? undefined : parseLimit(input.limit);
       if (limit === null) return fail("BAD_REQUEST", "Некорректный limit.");
       return { ok: true, msg: { type: "army_submit", army, ...(limit !== undefined ? { limit } : {}) } };
+    }
+    case "turn_commit": {
+      if (!isSeq(input.seq)) return fail("BAD_REQUEST", "Поле seq — целое число > 0.");
+      return { ok: true, msg: { type: "turn_commit", seq: input.seq } };
     }
     case "move": {
       if (!isSquare(input.from) || !isSquare(input.to)) {

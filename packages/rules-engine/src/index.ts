@@ -21,6 +21,7 @@ export {
   ArmyValidationError,
   agreeDraw,
   applyTurn,
+  canFinishWithSelfCasts,
   createGame,
   createTestState,
   enumerateLegalTurns,

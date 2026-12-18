@@ -282,7 +282,7 @@ export const tutorialSteps: TutorialStep[] = [
       { mode: "all-moves", pieceSquare: "g1", hint: "tutorial.anyHighlightedSquare", trigger: "square-selected" },
       { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
     ],
-    validate: (v) => !!v.turn && pieceTypeOf(v.before, v.turn.move.pieceId) === "knight",
+    validate: (v) => !!v.turn?.move && pieceTypeOf(v.before, v.turn.move.pieceId) === "knight",
   },
   {
     id: 3,
@@ -357,7 +357,7 @@ export const tutorialSteps: TutorialStep[] = [
       const shot = v.turn?.casts.some(
         (cast) => cast.pieceId === id && cast.abilityId === "shot",
       );
-      return !!v.turn && !!shot && v.turn.move.pieceId === id &&
+      return !!v.turn && !!shot && v.turn.move?.pieceId === id &&
         v.after.mana.white < v.before.mana.white;
     },
   },

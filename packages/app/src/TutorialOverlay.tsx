@@ -190,6 +190,15 @@ export default function TutorialOverlay({
       const resolved = targetElements(document, next.targetId ?? step.target)[0];
       scrollTargetIntoView(resolved ?? targetElements(document, step.target)[0] ?? null);
     }
+    // На телефоне интерактивная кнопка должна оставаться ниже фиксированной подсказки.
+    if (window.innerWidth <= 480 && activeTarget === "cmd-ability") {
+      const target = targetElements(document, activeTarget)[0];
+      const hint = document.querySelector(".tutorial-hint");
+      const rect = target?.getBoundingClientRect();
+      if (rect && hint && rect.top < hint.getBoundingClientRect().bottom + 8 && rect.height < window.innerHeight / 2) {
+        (target as HTMLElement).scrollIntoView?.({ block: "center", inline: "nearest" });
+      }
+    }
   }, [index, step, measured]);
 
   useEffect(() => {

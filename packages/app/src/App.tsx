@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { applyTurn, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
+import { applyTurn, canFinishWithSelfCasts, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
 import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } from '@arsenal/rules-engine';
 import { BOT_LEVELS } from '@arsenal/bot';
 import type { BotLevel, BotMove } from '@arsenal/bot';
@@ -527,7 +527,7 @@ export function appReducer(s: State, a: Action): State {
     case 'clear':
       return { ...s, pending: [], move: null, selected: null, targeting: false, error: null };
     case 'commit': {
-      if (!s.game || !s.move || s.handoff) return s;
+      if (!s.game || (!s.move && !canFinishWithSelfCasts(s.game, s.pending)) || s.handoff) return s;
       const result = applyTurn(s.game, { casts: s.pending, move: s.move });
       if (!result.ok) return { ...s, error: result.error.message };
       return {
@@ -1115,14 +1115,14 @@ export default function App() {
       if (s.screen !== 'game' || !s.game || s.handoff) return;
       if (event.key === 'Escape') dispatch({ type: 'escape' });
       if (event.key.toLowerCase() === 'u') dispatch({ type: 'clear' });
-      if (event.key === 'Enter' && s.move) {
+      if (event.key === 'Enter' && (s.move || canFinishWithSelfCasts(s.game, s.pending))) {
         event.preventDefault();
         dispatch({ type: 'commit' });
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [s.screen, s.game, s.handoff, s.move]);
+  }, [s.screen, s.game, s.handoff, s.move, s.pending]);
 
   const completeTutorial = () => {
     writeFlag(TUTORIAL_KEY, 'true');

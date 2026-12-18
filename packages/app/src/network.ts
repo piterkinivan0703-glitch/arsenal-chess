@@ -632,6 +632,12 @@ export class ArsenalClient {
     return seq;
   }
 
+  commitSelfCasts(): number {
+    const seq = ++this.moveSeq;
+    this.rawSend({ type: "turn_commit", seq });
+    return seq;
+  }
+
   sendAbility(figureId: string, target?: string, direction?: Direction): void {
     this.rawSend({
       type: "ability",

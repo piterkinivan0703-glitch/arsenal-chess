@@ -6,7 +6,7 @@ export type BotLevel = "novice" | "casual" | "tactician" | "master" | "grandmast
 /** Ход, выбранный ботом: те же данные, что принимает applyTurn. */
 export interface BotMove {
   casts: Cast[];
-  move: Move;
+  move: Move | null;
 }
 
 /** Метаданные уровня — используются UI (карточки выбора сложности) и воркером. */

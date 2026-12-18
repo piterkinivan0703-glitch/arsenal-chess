@@ -3,7 +3,7 @@ import type { Catalog } from "@arsenal/catalog";
 import { breathZone, isValidSquare, parseSquare } from "./board";
 import { applyCast, listCastsForState } from "./casts";
 import { getPieceDef, pseudoMoves } from "./moves";
-import { startingPhaseOf } from "./phases";
+import { effectiveAbilities, startingPhaseOf } from "./phases";
 import { hashState } from "./serialize";
 import { isFrozenThisTurn, isInCheck } from "./threats";
 import { cloneState, DEFAULT_MAX_HALFMOVES, opponent } from "./types";
@@ -331,37 +331,53 @@ function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTur
   }
   let working = state;
   const events: GameEvent[] = [];
+  if (!turn.move && turn.casts.length === 0) return turnError("INVALID_MOVE", "Пустой ход запрещён.");
   for (const cast of turn.casts) {
+    if (!turn.move) {
+      const actor = working.pieces.find(p => p.id === cast.pieceId);
+      const ability = actor && effectiveAbilities(catalog, actor).find(a => a.id === cast.abilityId);
+      if (ability?.target !== "self") return turnError("INVALID_MOVE", "Без перемещения разрешены только способности на себя.");
+    }
     const r = applyCast(working, cast, catalog);
     if (!r.ok) return r;
     working = r.state;
     events.push(...r.events);
   }
-  if (turn.move.promotionPiece !== undefined && !["bishop", "knight", "rook", "queen"].includes(turn.move.promotionPiece)) return turnError("INVALID_MOVE", "Некорректное превращение пешки.");
-  const piece = working.pieces.find((p) => p.id === turn.move.pieceId);
-  if (!piece) return turnError("UNKNOWN_PIECE", `Фигура ${turn.move.pieceId} не найдена.`);
-  if (piece.color !== working.turn) {
-    return turnError("WRONG_COLOR", "Ходить может только игрок, чей ход.");
+  let captured = false;
+  if (turn.move) {
+    const move = turn.move;
+    if (move.promotionPiece !== undefined && !["bishop", "knight", "rook", "queen"].includes(move.promotionPiece)) return turnError("INVALID_MOVE", "Некорректное превращение пешки.");
+    const piece = working.pieces.find((p) => p.id === move.pieceId);
+    if (!piece) return turnError("UNKNOWN_PIECE", `Фигура ${move.pieceId} не найдена.`);
+    if (piece.color !== working.turn) {
+      return turnError("WRONG_COLOR", "Ходить может только игрок, чей ход.");
+    }
+    if (isFrozenThisTurn(working, piece)) {
+      return turnError("FROZEN_PIECE", "Фигура заморожена и не может ходить.");
+    }
+    const legal = pseudoMoves(working, piece, catalog);
+    if (!legal.some((m) => m.to === move.to)) {
+      return turnError("INVALID_MOVE", "Недопустимый ход фигуры.");
+    }
+    const moved = applyMoveToState(working, move);
+    working = moved.state;
+    events.push(...moved.events);
+    captured = moved.captured;
   }
-  if (isFrozenThisTurn(working, piece)) {
-    return turnError("FROZEN_PIECE", "Фигура заморожена и не может ходить.");
-  }
-  const legal = pseudoMoves(working, piece, catalog);
-  if (!legal.some((m) => m.to === turn.move.to)) {
-    return turnError("INVALID_MOVE", "Недопустимый ход фигуры.");
-  }
-  const moved = applyMoveToState(working, turn.move);
-  working = moved.state;
-  events.push(...moved.events);
   if (isInCheck(working, working.turn, catalog)) {
     return turnError("COMMANDER_IN_CHECK", "Ход оставляет командира под боем.");
   }
-  working.halfmoveClock = turn.casts.length > 0 || moved.captured ? 0 : working.halfmoveClock + 1;
+  working.halfmoveClock = turn.casts.length > 0 || captured ? 0 : working.halfmoveClock + 1;
   working.totalHalfmoves += 1;
   working.turn = opponent(working.turn);
   events.push(...startOfTurn(working));
   working.history = [...working.history, hashState(working)];
   return { ok: true, state: working, events };
+}
+
+/** Непустой и легальный ход из self-способностей без перемещения. */
+export function canFinishWithSelfCasts(state: GameState, casts: Cast[], options: EngineOptions = {}): boolean {
+  return state.status === "ongoing" && casts.length > 0 && applyTurnCore(state, { casts, move: null }, options.catalog ?? defaultCatalog).ok;
 }
 
 export function applyTurn(state: GameState, turn: Turn, options: EngineOptions = {}): ApplyTurnResult {
@@ -486,6 +502,7 @@ export function legalTurnExists(state: GameState, options: EngineOptions = {}): 
   for (const cast of casts) {
     const r1 = applyCast(state, cast, catalog);
     if (!r1.ok) continue;
+    if (applyTurnCore(state, { casts: [cast], move: null }, catalog).ok) return true;
     if (listMoves(r1.state, [], { catalog }).length > 0) return true;
   }
   for (const c1 of casts) {
@@ -494,6 +511,7 @@ export function legalTurnExists(state: GameState, options: EngineOptions = {}): 
     for (const c2 of listCastsForState(r1.state, [], catalog)) {
       const r2 = applyCast(r1.state, c2, catalog);
       if (!r2.ok) continue;
+      if (applyTurnCore(state, { casts: [c1, c2], move: null }, catalog).ok) return true;
       if (listMoves(r2.state, [], { catalog }).length > 0) return true;
     }
   }
@@ -518,6 +536,7 @@ export function enumerateLegalTurns(
   }
   const casts = listCastsForState(state, [], catalog);
   for (const cast of casts) {
+    pushIfLegal({ casts: [cast], move: null });
     for (const move of listMoves(state, [cast], { catalog })) {
       pushIfLegal({ casts: [cast], move });
       if (results.length >= cap) return results;
@@ -525,6 +544,7 @@ export function enumerateLegalTurns(
   }
   for (const c1 of casts) {
     for (const c2 of listCastsForState(state, [c1], catalog)) {
+      pushIfLegal({ casts: [c1, c2], move: null });
       for (const move of listMoves(state, [c1, c2], { catalog })) {
         pushIfLegal({ casts: [c1, c2], move });
         if (results.length >= cap) return results;

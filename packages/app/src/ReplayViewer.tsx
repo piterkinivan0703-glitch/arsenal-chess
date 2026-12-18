@@ -132,7 +132,7 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
       out.push({
         index: i + 1,
         label: `Ход ${i + 1}`,
-        detail: `${casts ? `касты: ${casts}; ` : ""}переход → ${turn.move.to.toUpperCase()}`,
+        detail: `${casts ? `касты: ${casts}; ` : ""}${turn.move ? `переход → ${turn.move.to.toUpperCase()}` : "без перемещения"}`,
       });
     });
     return out;
@@ -167,7 +167,7 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
   const currentMove = index > 0 ? replay.turns[index - 1] : null;
   // Откуда ушла фигура — по предыдущей позиции (доска read-only, без мутаций).
   const fromSquare =
-    currentMove && stepPositions ? states[index - 1]?.pieces.find((p) => p.id === currentMove.move.pieceId)?.square : null;
+    currentMove && stepPositions ? states[index - 1]?.pieces.find((p) => p.id === currentMove.move?.pieceId)?.square : null;
 
   return (
     <main className="replay page">
@@ -198,7 +198,7 @@ export default function ReplayViewer({ data, title, onExit, onToast }: Props) {
             <div className="board game-board replay-board" aria-label="Доска реплея (только просмотр)">
               {squares.map((sq, i) => {
                 const occupant = position?.pieces.find((p) => p.square === sq);
-                const movedTo = currentMove && currentMove.move.to === sq && stepPositions;
+                const movedTo = currentMove && currentMove.move?.to === sq && stepPositions;
                 const isFrom = fromSquare === sq;
                 const isMoved = movedTo || isFrom;
                 return (

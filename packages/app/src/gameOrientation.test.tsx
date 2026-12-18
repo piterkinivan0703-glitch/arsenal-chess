@@ -104,6 +104,7 @@ describe("Game: доска у белых не перевёрнута", () => {
     const html = render(null, { level: "master", thinking: false });
     expect(squareOrder(html)[0]).toBe("a8");
     expect(rankLabels(html)[0]).toBe("8");
+    expect(html).not.toContain("БОТ · БОТ");
   });
 
   it("хотсит (без bot и online): доска как у белых", () => {
