@@ -3,6 +3,7 @@ import type { TutorialStep } from "./tutorialSteps";
 import { useI18n } from "./i18n";
 import {
   TUTORIAL_PAD,
+  TUTORIAL_MARK_PAD,
   measureTutorialStep,
   scrollTargetIntoView,
   targetElements,
@@ -160,17 +161,26 @@ export default function TutorialOverlay({
       origin,
       viewport: { width: window.innerWidth, height: window.innerHeight },
     });
-    // Не рисуем ни рамку, ни кольца поверх закреплённых элементов управления.
+    // Считаем перекрытие самой видимой цели, а не увеличенной рамки:
+    // касание отступа рамки не должно прятать карточку каталога.
     const obstacles = [...document.querySelectorAll('.header, .tutorial-skip, .tutorial-progress, .bottom-bar')];
-    const collides = (box: {left:number; top:number; width:number; height:number}) => {
+    const overlapRatio = (box: {left:number; top:number; width:number; height:number}) => {
       const left = box.left + (origin?.left ?? 0), top = box.top + (origin?.top ?? 0);
-      return obstacles.some(element => {
+      const area = box.width * box.height;
+      if (area <= 0) return 0;
+      return Math.max(0, ...obstacles.map(element => {
         const rect = element.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && left < rect.right && left + box.width > rect.left && top < rect.bottom && top + box.height > rect.top;
-      });
+        const width = Math.max(0, Math.min(left + box.width, rect.right) - Math.max(left, rect.left));
+        const height = Math.max(0, Math.min(top + box.height, rect.bottom) - Math.max(top, rect.top));
+        return width * height / area;
+      }));
     };
-    if (next.spotlight && collides(next.spotlight)) { next.spotlight = null; next.target = null; next.hand = null; }
-    next.marks = next.marks.filter(mark => !collides(mark.box));
+    const targetOverlap = next.target ? overlapRatio(next.target) : 0;
+    if (targetOverlap > 0.3) { next.spotlight = null; next.target = null; next.hand = null; }
+    next.marks = next.marks.filter(mark => {
+      const box = mark.box, pad = TUTORIAL_MARK_PAD;
+      return overlapRatio({ left: box.left + pad, top: box.top + pad, width: Math.max(0, box.width - 2 * pad), height: Math.max(0, box.height - 2 * pad) }) <= 0.3;
+    });
     setMeasurement((previous) => (sameMeasurement(previous, next) ? previous : next));
 
     // DEV-самопроверка: у шага не оказалось ни одной цели в DOM — предупреждаем
@@ -200,9 +210,14 @@ export default function TutorialOverlay({
     }
     // Цель целиком или частично за пределами скролл-контейнера — подтягиваем:
     // подсветка обязана стоять на видимом элементе.
-    if (allowScroll && !(window.innerWidth <= 480 && step.builder) && next.targetClipped) {
-      const resolved = targetElements(document, next.targetId ?? step.target)[0];
-      scrollTargetIntoView(resolved ?? targetElements(document, step.target)[0] ?? null);
+    if (allowScroll && (next.targetClipped || targetOverlap > 0)) {
+      const resolved = targetElements(document, next.targetId ?? step.target)[0] ?? targetElements(document, step.target)[0];
+      if (resolved && (targetOverlap > 0 || (window.innerWidth <= 480 && step.builder))) {
+        // Только при входе в фазу: ручной скролл пользователя не отменяем.
+        (resolved as HTMLElement).scrollIntoView?.({ block: "center", inline: "nearest" });
+      } else {
+        scrollTargetIntoView(resolved ?? null);
+      }
     }
     // На телефоне интерактивная кнопка должна оставаться ниже фиксированной подсказки.
     if (allowScroll && window.innerWidth <= 480 && activeTarget === "cmd-ability") {

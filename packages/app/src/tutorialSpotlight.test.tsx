@@ -910,6 +910,44 @@ describe("прогон обучения: на каждом шаге цель в 
   });
 });
 
+describe("spotlight и реальное перекрытие контролами", () => {
+  it("в начале фазы пытается вывести частично перекрытую цель в безопасную зону, но не отменяет ручной скролл", async () => {
+    const target = document.createElement("button"); target.setAttribute("data-tutorial-target", "safe-zone-test");
+    target.getBoundingClientRect = () => new DOMRect(100, 300, 200, 100);
+    target.scrollIntoView = vi.fn();
+    const bar = document.createElement("div"); bar.className = "bottom-bar";
+    bar.getBoundingClientRect = () => new DOMRect(100, 395, 200, 100);
+    document.body.append(target, bar);
+    const step = { ...tutorialSteps[0]!, target: "safe-zone-test" };
+    const {root,host}=mount(createElement(TutorialOverlay,{step,index:0,total:6,shakeKey:0,hintKey:0,onSkip:noop}));
+    expect(target.scrollIntoView).toHaveBeenCalledWith({block:"center",inline:"nearest"});
+    vi.mocked(target.scrollIntoView).mockClear();
+    await act(async()=>{window.dispatchEvent(new Event("scroll"));await new Promise(r=>setTimeout(r,80));});
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+    unmount(root,host);target.remove();bar.remove();
+  });
+  it("касание рамки сохраняет цель, перекрытие более 30% скрывает её", async () => {
+    const target = document.createElement("button");
+    target.setAttribute("data-tutorial-target", "overlap-test");
+    target.getBoundingClientRect = () => new DOMRect(100, 300, 200, 100);
+    const bar = document.createElement("div"); bar.className = "bottom-bar";
+    let barTop = 395;
+    bar.getBoundingClientRect = () => new DOMRect(100, barTop, 200, 100);
+    document.body.append(target, bar);
+    const step = { ...tutorialSteps[0]!, target: "overlap-test" };
+    const {root,host}=mount(createElement(TutorialOverlay,{step,index:0,total:6,shakeKey:0,hintKey:0,onSkip:noop}));
+    await act(async()=>{await new Promise(r=>setTimeout(r,80));});
+    expect(spotlightBox(host)).not.toBeNull(); // 5% площади, отступ рамки касается бара
+    barTop=369; // 31% цели закрыто
+    await act(async()=>{window.dispatchEvent(new Event("scroll"));await new Promise(r=>setTimeout(r,60));});
+    expect(spotlightBox(host)).toBeNull();
+    barTop=395;
+    await act(async()=>{window.dispatchEvent(new Event("scroll"));await new Promise(r=>setTimeout(r,60));});
+    expect(spotlightBox(host)).not.toBeNull();
+    unmount(root,host); target.remove(); bar.remove();
+  });
+});
+
 describe("spotlight при прокрутке", () => {
   it("после scroll рамка сразу следует за целью и исчезает вне viewport", async () => {
     const target=document.createElement('button');
