@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { applyTurn, canFinishWithSelfCasts, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
+import { applyInstantEggCast, previewCasts, applyTurn, canFinishWithSelfCasts, createGame, enumerateLegalTurns, resign } from '@arsenal/rules-engine';
 import type { Armies, ArmyUnit, Cast, Color, GameEvent, GameState, Move, Turn } from '@arsenal/rules-engine';
 import { BOT_LEVELS } from '@arsenal/bot';
 import type { BotLevel, BotMove } from '@arsenal/bot';
@@ -156,6 +156,7 @@ type Action =
   | { type: 'select'; value: string | null }
   | { type: 'target'; value: boolean }
   | { type: 'cast'; value: Cast }
+  | { type: 'instantEggCast'; value: Cast }
   | { type: 'remove'; index: number }
   | { type: 'move'; value: Move }
   | { type: 'clear' }
@@ -518,6 +519,13 @@ export function appReducer(s: State, a: Action): State {
       return { ...s, selected: a.value, targeting: false };
     case 'target':
       return { ...s, targeting: a.value };
+    case 'instantEggCast': {
+      if (!s.game || s.handoff || s.pending.length + (s.game.instantCasts?.length ?? 0) >= 2) return s;
+      const result = applyInstantEggCast(s.game, a.value);
+      if (!result.ok) return { ...s, error: result.error.message };
+      if (!("state" in previewCasts(result.state, s.pending))) return { ...s, error: 'Способность несовместима с текущей сборкой хода' };
+      return { ...s, game: result.state, previous: s.game, events: result.events, casts: s.casts + 1, move: null, targeting: false, error: null };
+    }
     case 'cast':
       return { ...s, pending: [...s.pending, a.value], targeting: false, move: null, error: null };
     case 'remove':
@@ -1367,7 +1375,7 @@ export default function App() {
           select={(value) => dispatch({ type: 'select', value })}
           setTargeting={(value) => dispatch({ type: 'target', value })}
           addCast={(value) => dispatch({ type: 'cast', value })}
-          playSelfCast={(value) => { dispatch({ type: 'cast', value }); dispatch({ type: 'commit' }); }}
+          playSelfCast={(value) => dispatch({ type: 'instantEggCast', value })}
           removeCast={(index) => dispatch({ type: 'remove', index })}
           chooseMove={(value) => dispatch({ type: 'move', value })}
           playMove={(value) => { dispatch({ type: 'move', value }); dispatch({ type: 'commit' }); }}

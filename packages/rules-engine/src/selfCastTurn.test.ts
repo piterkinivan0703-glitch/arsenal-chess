@@ -10,12 +10,12 @@ function position(phase: number) {
   ],{mana:{white:10}});
 }
 
-describe('ход только из способностей на себя',()=>{
+describe('старые реплеи и новый мгновенный self-cast',()=>{
   it.each([[1,'awakening','egg',2],[2,'transformation','dragon',undefined]] as const)(
-    'фаза %i: %s завершает ход без перемещения', (phase, abilityId, type, nextPhase)=>{
+    'фаза %i: %s не предлагается как новый ход, но старый реплей читается', (phase, abilityId, type, nextPhase)=>{
       const state=position(phase); const casts=[{pieceId:'egg',abilityId}];
-      expect(canFinishWithSelfCasts(state,casts)).toBe(true);
-      expect(enumerateLegalTurns(state).some(t=>t.move===null && t.casts[0]?.abilityId===abilityId)).toBe(true);
+      expect(canFinishWithSelfCasts(state,casts)).toBe(false);
+      expect(enumerateLegalTurns(state).some(t=>t.move===null && t.casts[0]?.abilityId===abilityId)).toBe(false);
       const result=applyTurn(state,{casts,move:null});
       expect(result.ok).toBe(true); if(!result.ok)return;
       const egg=result.state.pieces.find(p=>p.id==='egg')!;

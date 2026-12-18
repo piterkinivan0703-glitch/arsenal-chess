@@ -4,6 +4,7 @@ import { defaultCatalog } from "@arsenal/catalog";
 import {
   agreeDraw,
   applyTurn,
+  applyInstantEggCast,
   createGame,
   listCasts,
   listMoves,
@@ -442,8 +443,28 @@ export class Room {
     if (!match) {
       return err("CAST_NOT_AVAILABLE", "Способность недоступна: мана, КД, заморозка или цель.");
     }
-    if (slot.pendingCasts.length >= 2) {
+    if (slot.pendingCasts.length + (state.instantCasts?.length ?? 0) >= 2) {
       return err("TOO_MANY_CASTS", "За один ход можно активировать не более двух способностей.");
+    }
+    const actor = state.pieces.find(p => p.id === match.pieceId);
+    if (actor?.type === "egg" && (match.abilityId === "awakening" || match.abilityId === "transformation")) {
+      // Сначала проверяем обе очереди: отменяемые касты не должны стать невалидны.
+      const immediate = applyInstantEggCast(state, match);
+      if (!immediate.ok) return { ok: false, code: immediate.error.code, message: immediate.error.message };
+      const afterDraft = previewCasts(immediate.state, slot.pendingCasts);
+      if (!("state" in afterDraft)) return err("CAST_NOT_AVAILABLE", "Мгновенный каст несовместим с текущей сборкой хода.");
+      const beforeDraft = previewCasts(state, slot.pendingCasts);
+      this.state = immediate.state;
+      this.casts += 1;
+      this.broadcastSnapshot([]);
+      const update = {
+        type: "action_update" as const, action: "useAbility" as const, color: slot.color,
+        previous: "state" in beforeDraft ? beforeDraft.state : state,
+        state: afterDraft.state, events: immediate.events,
+      };
+      this.transport.sendToSlot(this.id, opponent(slot.color), update);
+      this.transport.sendToSlot(this.id, slot.color, update);
+      return { ok: true };
     }
     const before = previewCasts(state, slot.pendingCasts);
     slot.pendingCasts.push(match);
@@ -531,7 +552,7 @@ export class Room {
     this.casts += turn.casts.length;
     slot.pendingCasts = [];
     slot.lastSeq = Math.max(slot.lastSeq, seq);
-    this.replay.push(turn);
+    this.replay.push({ ...turn, casts: [...(state.instantCasts ?? []), ...turn.casts] });
     this.seq += 1;
     this.clock?.addIncrement(slot.color);
     this.broadcastSnapshot(result.events);
