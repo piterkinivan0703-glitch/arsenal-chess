@@ -1990,3 +1990,9 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 @media (max-width:480px) {
   .tutorial-builder .tutorial-hint { position: relative; top: auto; bottom: auto; margin-top: 60px; padding: 12px 16px; }
 }
+
+/* Оверлей не должен перехватывать жесты прокрутки каталога. */
+.tutorial-dim, .tutorial-spotlight, .tutorial-mark, .tutorial-hand { pointer-events: none; }
+@media (max-width:480px) {
+  .tutorial-builder .palette { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+}
