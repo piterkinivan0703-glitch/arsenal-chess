@@ -1367,6 +1367,7 @@ export default function App() {
           select={(value) => dispatch({ type: 'select', value })}
           setTargeting={(value) => dispatch({ type: 'target', value })}
           addCast={(value) => dispatch({ type: 'cast', value })}
+          playSelfCast={(value) => { dispatch({ type: 'cast', value }); dispatch({ type: 'commit' }); }}
           removeCast={(index) => dispatch({ type: 'remove', index })}
           chooseMove={(value) => dispatch({ type: 'move', value })}
           playMove={(value) => { dispatch({ type: 'move', value }); dispatch({ type: 'commit' }); }}

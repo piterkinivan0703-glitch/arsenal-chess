@@ -73,6 +73,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
   const [targeting, setTargeting] = useState(false);
   const [move, setMove] = useState<Move | null>(null);
   const [casts, setCasts] = useState<Cast[]>([]);
+  // В онлайне сначала ждём серверного подтверждения очереди способности.
+  const autoSelfCastRef = useRef<Cast | null>(null);
   // Пока сервер подтверждает отмену очереди, промежуточные снимки не должны
   // возвращать старые касты или сбрасывать новую выбранную фигуру/ход.
   const switchingResetRef = useRef(false);
@@ -148,6 +150,11 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
             setTargeting(false);
             setMove(null);
             setCasts([]);
+          }
+          const automatic = autoSelfCastRef.current;
+          if (automatic && msg.pending[myColor].some(c => c.pieceId === automatic.pieceId && c.abilityId === automatic.abilityId && c.target === automatic.target && c.direction === automatic.direction)) {
+            autoSelfCastRef.current = null;
+            client.commitSelfCasts();
           }
           setClock(msg.clock);
           setClockAt(Date.now());
@@ -258,6 +265,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
           break;
         }
         case "error": {
+          autoSelfCastRef.current = null;
           if (awayRef.current && (msg.code === "BAD_REQUEST" || msg.code === "UNKNOWN_MESSAGE")) { awayRef.current=false; setAway(false); setReturnDeadline(null); client.suppressReconnect(false); }
           if (switchingResetRef.current) {
             switchingResetRef.current = false;
@@ -506,6 +514,7 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
         }}
         setTargeting={(v) => setTargeting(v)}
         addCast={(cast) => toggleCast(cast)}
+        playSelfCast={(cast) => { if (autoSelfCastRef.current) return; autoSelfCastRef.current = cast; toggleCast(cast); }}
         removeCast={(index) => {
           const cast = casts[index];
           if (cast) client.cancelAbility(index);

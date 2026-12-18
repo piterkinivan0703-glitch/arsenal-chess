@@ -68,6 +68,9 @@ function fakeRect(element: Element): DOMRect {
 function installFakeLayout() {
   Element.prototype.getBoundingClientRect = function getBoundingClientRect(this: Element) {
     const testId = this.getAttribute("data-testid");
+    if (this.classList.contains("tutorial-skip")) return new DOMRect(1130, 12, 130, 34);
+    if (this.classList.contains("tutorial-progress")) return new DOMRect(14, 12, 170, 34);
+    if (this.classList.contains("header")) return new DOMRect(0, 0, VIEWPORT.width, 70);
     if (testId === "aria-label") return new DOMRect(0, 0, 0, 0);
     if (
       this.hasAttribute("data-square") ||
@@ -904,6 +907,30 @@ describe("прогон обучения: на каждом шаге цель в 
     expect(centerDistance(mark.box, own)).toBeLessThanOrEqual(3);
     expect(mark.box.left).toBeCloseTo(own.left - 4, 5);
     unmount(root, host);
+  });
+});
+
+describe("spotlight при прокрутке", () => {
+  it("после scroll рамка сразу следует за целью и исчезает вне viewport", async () => {
+    const target=document.createElement('button');
+    target.setAttribute('data-tutorial-target','scroll-test');
+    let top=300;
+    target.getBoundingClientRect=()=>new DOMRect(100,top,100,40);
+    document.body.append(target);
+    const step={...tutorialSteps[0]!,target:'scroll-test',focus:[]};
+    const {root,host}=mount(createElement(TutorialOverlay,{step,index:0,total:6,shakeKey:0,hintKey:0,onSkip:noop}));
+    await act(async()=>{await new Promise(r=>setTimeout(r,80));}); // settle initial rAF/observers
+    expect(spotlightBox(host)?.top).toBe(294);
+    top=180;
+    await act(async()=>{window.dispatchEvent(new Event('scroll'));await new Promise(r=>setTimeout(r,50));});
+    expect(spotlightBox(host)?.top).toBe(174);
+    top=-100;
+    await act(async()=>{window.dispatchEvent(new Event('scroll'));await new Promise(r=>setTimeout(r,50));});
+    expect(spotlightBox(host)).toBeNull();
+    top=450;
+    await act(async()=>{window.dispatchEvent(new Event('scroll'));await new Promise(r=>setTimeout(r,50));});
+    expect(spotlightBox(host)?.top).toBe(444);
+    unmount(root,host);target.remove();
   });
 });
 

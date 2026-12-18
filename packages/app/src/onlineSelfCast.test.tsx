@@ -7,7 +7,8 @@ import OnlineGame from './OnlineGame';
 import type {ServerMessage} from './network';
 
 describe('онлайн self-каст',()=>{
- it('серверная очередь даёт подтверждение без хода и обновляет доску',()=>{
+ it.each([true,false])('серверная очередь и подтверждение: confirmMove=%s', (confirmation)=>{
+  localStorage.setItem('confirmMoveEnabled',String(confirmation));
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
   const handlers:Array<(msg:ServerMessage)=>void>=[]; const commit=vi.fn(), ability=vi.fn();
   const client={getStatus:()=> 'open',onStatus:()=>()=>{},onMessage:(f:(m:ServerMessage)=>void)=>{handlers.push(f);return ()=>{};},requestState:()=>{},sendAbility:ability,commitSelfCasts:commit,getSession:()=>null};
@@ -21,11 +22,20 @@ describe('онлайн self-каст',()=>{
   act(()=>host.querySelector<HTMLButtonElement>('[data-square="e4"]')!.click());
   act(()=>host.querySelector<HTMLButtonElement>('[data-tutorial-target="cmd-ability"]')!.click());
   expect(ability).toHaveBeenCalledWith('egg',undefined,undefined);
-  const cast={pieceId:'egg',abilityId:'awakening'}; act(()=>emit(state,[cast]));
-  const button=host.querySelector<HTMLButtonElement>('[data-tutorial-target="cmd-confirm"]')!;
-  expect(button).not.toBeNull(); expect(button.disabled).toBe(false);act(()=>button.click());expect(commit).toHaveBeenCalledOnce();
+  const cast={pieceId:'egg',abilityId:'awakening'};
+  if (confirmation) {
+    expect(commit).not.toHaveBeenCalled(); act(()=>emit(state,[cast]));
+    const button=host.querySelector<HTMLButtonElement>('[data-tutorial-target="cmd-confirm"]')!;
+    expect(button).not.toBeNull(); expect(button.disabled).toBe(false);act(()=>button.click());
+  } else {
+    expect(host.querySelector('[data-tutorial-target="cmd-confirm"]')).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    act(()=>emit(state,[cast]));
+    expect(ability.mock.invocationCallOrder[0]!).toBeLessThan(commit.mock.invocationCallOrder[0]!);
+  }
+  expect(commit).toHaveBeenCalledOnce();
   const next=applyTurn(state,{casts:[cast],move:null});expect(next.ok).toBe(true);if(next.ok)act(()=>emit(next.state,[]));
   expect(host.querySelector('[data-square="e4"] .glyph-egg-hatchling')).not.toBeNull();
-  act(()=>root.unmount());host.remove();
+  act(()=>root.unmount());host.remove();localStorage.removeItem('confirmMoveEnabled');
  });
 });

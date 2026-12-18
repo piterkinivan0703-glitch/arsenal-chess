@@ -464,6 +464,9 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
         phaseMode={currentPhase.mode}
         phaseHint={currentPhase.hint ?? null}
         phaseError={phaseError}
+        builderStatus={builder && step.builder ? `${step.builder.progress(army)} · ${lastPhase(step).mode === "target-only"
+          ? `Задание: поставь лучника на клетку ${step.builder.targetSquare?.toUpperCase() ?? "a2"}.`
+          : "Задание: замени пешку на лучника, не превысив лимит веса."}` : null}
         shakeKey={shakeKey}
         hintKey={hintKey}
         onSkip={onSkip}
@@ -475,13 +478,7 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
         </div>
       )}
 
-      {builder && step.builder && (
-        <div className="tutorial-builder-status">
-          {step.builder.progress(army)} · {lastPhase(step).mode === "target-only"
-            ? `Задание: поставь лучника на клетку ${step.builder.targetSquare?.toUpperCase() ?? "a2"}.`
-            : "Задание: замени пешку на лучника, не превысив лимит веса."}
-        </div>
-      )}
+
     </div>
   );
 }
