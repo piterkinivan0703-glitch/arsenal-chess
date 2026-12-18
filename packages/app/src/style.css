@@ -1985,3 +1985,8 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 }
 
 .tutorial-hint .tutorial-builder-status { position: static; transform: none; margin: 10px auto 0; border-radius: 10px; }
+
+/* На мобильном конструкторе подсказка занимает место в потоке, а не накрывает доску при скролле. */
+@media (max-width:480px) {
+  .tutorial-builder .tutorial-hint { position: relative; top: auto; bottom: auto; margin-top: 60px; padding: 12px 16px; }
+}

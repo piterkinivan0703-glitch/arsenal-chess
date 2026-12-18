@@ -386,7 +386,25 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
   const phaseTarget = currentPhase.target ?? step.target;
 
   return (
-    <div className="tutorial-root">
+    <div className={`tutorial-root${builder ? " tutorial-builder" : ""}`}>
+      <TutorialOverlay
+        step={step}
+        index={index}
+        total={tutorialSteps.length}
+        phaseIndex={phaseIndex}
+        phaseTarget={phaseTarget}
+        marks={marks}
+        markSquare={currentPhase.markSquare ?? null}
+        phaseMode={currentPhase.mode}
+        phaseHint={currentPhase.hint ?? null}
+        phaseError={phaseError}
+        builderStatus={builder && step.builder ? `${step.builder.progress(army)} · ${lastPhase(step).mode === "target-only"
+          ? `Задание: поставь лучника на клетку ${step.builder.targetSquare?.toUpperCase() ?? "a2"}.`
+          : "Задание: замени пешку на лучника, не превысив лимит веса."}` : null}
+        shakeKey={shakeKey}
+        hintKey={hintKey}
+        onSkip={onSkip}
+      />
       {builder ? (
         <Builder
           armies={{ white: army, black: blackArmy }}
@@ -453,24 +471,7 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
         />
       ) : null}
 
-      <TutorialOverlay
-        step={step}
-        index={index}
-        total={tutorialSteps.length}
-        phaseIndex={phaseIndex}
-        phaseTarget={phaseTarget}
-        marks={marks}
-        markSquare={currentPhase.markSquare ?? null}
-        phaseMode={currentPhase.mode}
-        phaseHint={currentPhase.hint ?? null}
-        phaseError={phaseError}
-        builderStatus={builder && step.builder ? `${step.builder.progress(army)} · ${lastPhase(step).mode === "target-only"
-          ? `Задание: поставь лучника на клетку ${step.builder.targetSquare?.toUpperCase() ?? "a2"}.`
-          : "Задание: замени пешку на лучника, не превысив лимит веса."}` : null}
-        shakeKey={shakeKey}
-        hintKey={hintKey}
-        onSkip={onSkip}
-      />
+
 
       {flash && (
         <div className={`tutorial-flash${flash === "Верно!" ? " ok" : ""}`} role="status">

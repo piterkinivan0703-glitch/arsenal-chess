@@ -89,7 +89,7 @@ export function listCastsForState(state: GameState, pendingCasts: Cast[], catalo
     if (!r.ok) return [];
     working = r.state;
   }
-  if (pendingCasts.length >= 2) return [];
+  if (pendingCasts.length + (state.instantCasts?.length ?? 0) >= 2) return [];
   const out: Cast[] = [];
   for (const piece of working.pieces) {
     if (piece.color !== working.turn) continue;

@@ -981,13 +981,16 @@ describe("prefers-reduced-motion", () => {
       removeListener: noop,
       dispatchEvent: () => false,
     })) as never;
+    const target = document.createElement("div");
+    target.setAttribute("data-tutorial-target", "motion-test");
+    document.body.appendChild(target);
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     act(() => {
       root.render(
         createElement(TutorialOverlay, {
-          step: tutorialSteps[0]!,
+          step: { ...tutorialSteps[0]!, target: "motion-test" },
           index: 0,
           total: 8,
           shakeKey: 0,
@@ -998,7 +1001,7 @@ describe("prefers-reduced-motion", () => {
     });
     expect(host.querySelector(".tutorial-hand.still")).not.toBeNull();
     act(() => root.unmount());
-    host.remove();
+    host.remove(); target.remove();
     window.matchMedia = original;
   });
 });

@@ -44,6 +44,7 @@ const stepNumber = (): number => Number(stepTitle().match(/ШАГ (\d+)/)?.[1] ?
 const originalRect = Element.prototype.getBoundingClientRect;
 function installFakeLayout(): void {
   Element.prototype.getBoundingClientRect = function getBoundingClientRect(this: Element) {
+    if (this.matches(".bottom-bar")) return new DOMRect(1000, 800, 160, 50);
     if (this.classList.contains("tutorial-skip")) return new DOMRect(1130, 12, 130, 34);
     if (this.classList.contains("tutorial-progress")) return new DOMRect(14, 12, 170, 34);
     if (this.classList.contains("header")) return new DOMRect(0, 0, 1280, 70);

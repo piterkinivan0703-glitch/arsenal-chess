@@ -21,6 +21,7 @@ export {
   ArmyValidationError,
   agreeDraw,
   applyTurn,
+  applyInstantEggCast,
   canFinishWithSelfCasts,
   createGame,
   createTestState,

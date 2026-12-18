@@ -326,7 +326,7 @@ function turnError(code: TurnError["code"], message: string): ApplyTurnResult {
  * Без финального статуса (мат/ничьи) — используется при переборе.
  */
 function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTurnResult {
-  if (turn.casts.length > 2) {
+  if (turn.casts.length + (state.instantCasts?.length ?? 0) > 2) {
     return turnError("TOO_MANY_CASTS", "За один ход можно активировать не более двух способностей.");
   }
   let working = state;
@@ -367,7 +367,8 @@ function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTur
   if (isInCheck(working, working.turn, catalog)) {
     return turnError("COMMANDER_IN_CHECK", "Ход оставляет командира под боем.");
   }
-  working.halfmoveClock = turn.casts.length > 0 || captured ? 0 : working.halfmoveClock + 1;
+  working.halfmoveClock = turn.casts.length > 0 || (state.instantCasts?.length ?? 0) > 0 || captured ? 0 : working.halfmoveClock + 1;
+  delete working.instantCasts;
   working.totalHalfmoves += 1;
   working.turn = opponent(working.turn);
   events.push(...startOfTurn(working));
@@ -375,9 +376,14 @@ function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTur
   return { ok: true, state: working, events };
 }
 
+/** Старые записи могут содержать ход только из каста яйца; новые намерения — нет. */
+function containsEggInstant(state: GameState, casts: Cast[]): boolean {
+  return casts.some(c => state.pieces.some(p => p.id === c.pieceId && p.type === "egg") && (c.abilityId === "awakening" || c.abilityId === "transformation"));
+}
+
 /** Непустой и легальный ход из self-способностей без перемещения. */
 export function canFinishWithSelfCasts(state: GameState, casts: Cast[], options: EngineOptions = {}): boolean {
-  return state.status === "ongoing" && casts.length > 0 && applyTurnCore(state, { casts, move: null }, options.catalog ?? defaultCatalog).ok;
+  return state.status === "ongoing" && casts.length > 0 && !containsEggInstant(state, casts) && applyTurnCore(state, { casts, move: null }, options.catalog ?? defaultCatalog).ok;
 }
 
 export function applyTurn(state: GameState, turn: Turn, options: EngineOptions = {}): ApplyTurnResult {
@@ -424,13 +430,27 @@ export function applyTurn(state: GameState, turn: Turn, options: EngineOptions =
   return { ok: true, state: next, events };
 }
 
+/** Необратимое действие яйца: не передаёт ход и не изменяет исходный объект. */
+export function applyInstantEggCast(state: GameState, cast: Cast, options: EngineOptions = {}): ApplyTurnResult {
+  if (state.status !== "ongoing") return turnError("GAME_OVER", "Партия уже завершена.");
+  if ((state.instantCasts?.length ?? 0) >= 2) return turnError("TOO_MANY_CASTS", "За один ход можно активировать не более двух способностей.");
+  const piece = state.pieces.find(p => p.id === cast.pieceId);
+  if (piece?.type !== "egg" || !["awakening", "transformation"].includes(cast.abilityId) || cast.target !== undefined || cast.direction !== undefined) {
+    return turnError("UNKNOWN_ABILITY", "Мгновенно применяются только способности яйца.");
+  }
+  const result = applyCast(state, cast, options.catalog ?? defaultCatalog);
+  if (!result.ok) return result;
+  result.state.instantCasts = [...(state.instantCasts ?? []), { ...cast }];
+  return result;
+}
+
 /** Предварительно применяет касты, не завершая ход и не изменяя исходное состояние. */
 export function previewCasts(
   state: GameState,
   pendingCasts: Cast[],
   options: EngineOptions = {},
 ): { state: GameState; events: GameEvent[] } | { error: string } {
-  if (pendingCasts.length > 2) {
+  if (pendingCasts.length + (state.instantCasts?.length ?? 0) > 2) {
     return { error: "За один ход можно активировать не более двух способностей." };
   }
   let working = cloneState(state);
@@ -469,7 +489,7 @@ export function listMoves(
   options: EngineOptions = {},
 ): Move[] {
   const catalog = options.catalog ?? defaultCatalog;
-  if (state.status !== "ongoing") return [];
+  if (state.status !== "ongoing" || pendingCasts.length + (state.instantCasts?.length ?? 0) > 2) return [];
   let working = state;
   for (const cast of pendingCasts) {
     const r = applyCast(working, cast, catalog);
@@ -502,16 +522,17 @@ export function legalTurnExists(state: GameState, options: EngineOptions = {}): 
   for (const cast of casts) {
     const r1 = applyCast(state, cast, catalog);
     if (!r1.ok) continue;
-    if (applyTurnCore(state, { casts: [cast], move: null }, catalog).ok) return true;
+    if (!containsEggInstant(state, [cast]) && applyTurnCore(state, { casts: [cast], move: null }, catalog).ok) return true;
     if (listMoves(r1.state, [], { catalog }).length > 0) return true;
   }
+  if ((state.instantCasts?.length ?? 0) > 0) return false;
   for (const c1 of casts) {
     const r1 = applyCast(state, c1, catalog);
     if (!r1.ok) continue;
     for (const c2 of listCastsForState(r1.state, [], catalog)) {
       const r2 = applyCast(r1.state, c2, catalog);
       if (!r2.ok) continue;
-      if (applyTurnCore(state, { casts: [c1, c2], move: null }, catalog).ok) return true;
+      if (!containsEggInstant(state, [c1, c2]) && applyTurnCore(state, { casts: [c1, c2], move: null }, catalog).ok) return true;
       if (listMoves(r2.state, [], { catalog }).length > 0) return true;
     }
   }
@@ -536,7 +557,7 @@ export function enumerateLegalTurns(
   }
   const casts = listCastsForState(state, [], catalog);
   for (const cast of casts) {
-    pushIfLegal({ casts: [cast], move: null });
+    if (!containsEggInstant(state, [cast])) pushIfLegal({ casts: [cast], move: null });
     for (const move of listMoves(state, [cast], { catalog })) {
       pushIfLegal({ casts: [cast], move });
       if (results.length >= cap) return results;
@@ -544,7 +565,7 @@ export function enumerateLegalTurns(
   }
   for (const c1 of casts) {
     for (const c2 of listCastsForState(state, [c1], catalog)) {
-      pushIfLegal({ casts: [c1, c2], move: null });
+      if (!containsEggInstant(state, [c1, c2])) pushIfLegal({ casts: [c1, c2], move: null });
       for (const move of listMoves(state, [c1, c2], { catalog })) {
         pushIfLegal({ casts: [c1, c2], move });
         if (results.length >= cap) return results;

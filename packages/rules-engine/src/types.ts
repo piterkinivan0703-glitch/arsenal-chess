@@ -36,6 +36,8 @@ export interface GameState {
   pieces: Piece[];
   /** Фигуры, действительно взятые каждой стороной; отсутствует в старых сохранениях. */
   capturedPieces?: Record<Color, Array<{type: PieceType; color: Color}>>;
+  /** Необратимые касты текущего хода, для лимита и воспроизведения. */
+  instantCasts?: Cast[];
   turn: Color;
   mana: Record<Color, number>;
   /** Полуходов без взятий и кастов (для правила 60). */
@@ -132,6 +134,7 @@ export function opponent(color: Color): Color {
 export function cloneState(state: GameState): GameState {
   return {
     ...state,
+    ...(state.instantCasts ? { instantCasts: state.instantCasts.map(c => ({ ...c })) } : {}),
     pieces: state.pieces.map((p) => ({ ...p, cooldowns: { ...p.cooldowns } })),
     capturedPieces: {white: (state.capturedPieces?.white ?? []).map(p => ({...p})), black: (state.capturedPieces?.black ?? []).map(p => ({...p}))},
     mana: { ...state.mana },

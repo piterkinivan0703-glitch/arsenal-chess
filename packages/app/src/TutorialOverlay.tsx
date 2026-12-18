@@ -160,17 +160,17 @@ export default function TutorialOverlay({
       origin,
       viewport: { width: window.innerWidth, height: window.innerHeight },
     });
-    // Не обводить элементы управления и шапку, если цель прокрутили под них.
-    if (next.spotlight) {
-      const box = next.spotlight;
+    // Не рисуем ни рамку, ни кольца поверх закреплённых элементов управления.
+    const obstacles = [...document.querySelectorAll('.header, .tutorial-skip, .tutorial-progress, .bottom-bar')];
+    const collides = (box: {left:number; top:number; width:number; height:number}) => {
       const left = box.left + (origin?.left ?? 0), top = box.top + (origin?.top ?? 0);
-      const right = left + box.width, bottom = top + box.height;
-      const collides = [...document.querySelectorAll('.header, .tutorial-skip, .tutorial-progress')].some(element => {
+      return obstacles.some(element => {
         const rect = element.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0 && left < rect.right && right > rect.left && top < rect.bottom && bottom > rect.top;
+        return rect.width > 0 && rect.height > 0 && left < rect.right && left + box.width > rect.left && top < rect.bottom && top + box.height > rect.top;
       });
-      if (collides) { next.spotlight = null; next.target = null; next.hand = null; }
-    }
+    };
+    if (next.spotlight && collides(next.spotlight)) { next.spotlight = null; next.target = null; next.hand = null; }
+    next.marks = next.marks.filter(mark => !collides(mark.box));
     setMeasurement((previous) => (sameMeasurement(previous, next) ? previous : next));
 
     // DEV-самопроверка: у шага не оказалось ни одной цели в DOM — предупреждаем
@@ -200,7 +200,7 @@ export default function TutorialOverlay({
     }
     // Цель целиком или частично за пределами скролл-контейнера — подтягиваем:
     // подсветка обязана стоять на видимом элементе.
-    if (allowScroll && next.targetClipped) {
+    if (allowScroll && !(window.innerWidth <= 480 && step.builder) && next.targetClipped) {
       const resolved = targetElements(document, next.targetId ?? step.target)[0];
       scrollTargetIntoView(resolved ?? targetElements(document, step.target)[0] ?? null);
     }
@@ -266,7 +266,7 @@ export default function TutorialOverlay({
 
   const spotlight = measurement?.spotlight ?? null;
   const targetRect = measurement?.target ?? null;
-  const hand = measurement?.hand ?? (measurement ? { left: 24, top: window.innerHeight - 220 } : null);
+  const hand = measurement?.hand ?? null;
 
   return (
     <>
@@ -324,7 +324,7 @@ export default function TutorialOverlay({
         </button>
       </div>
 
-      <div className={`tutorial-hand${reduced ? " still" : ""}`} style={hand ?? undefined} aria-hidden="true">
+      {hand && <div className={`tutorial-hand${reduced ? " still" : ""}`} style={hand} aria-hidden="true">
         <svg viewBox="0 0 40 52" width="40" height="52">
           <path
             d="M13 20V8a4 4 0 1 1 8 0v10h1V6a4 4 0 1 1 8 0v12h1V9a4 4 0 1 1 8 0v15c0 9-4 15-12 15h-3c-5 0-8-3-10-7l-5-9a4 4 0 0 1 6-5l3 3z"
@@ -344,7 +344,7 @@ export default function TutorialOverlay({
           />
           <path d="M6 46l14-6-3 15z" fill="#e5ad55" />
         </svg>
-      </div>
+      </div>}
 
     </div>
       <div className="tutorial-hint" aria-live="polite" key={hintKey}>
