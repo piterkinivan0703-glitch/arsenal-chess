@@ -931,7 +931,7 @@ describe("цель за пределами скролл-контейнера (п
     const measurement = measureTutorialStep(document, step);
     expect(measurement.targetId).toBe("piece-card-archer");
     // Рамка не уходит в отрицательные координаты — подсветка по видимой части.
-    expect(measurement.spotlight!.top).toBeGreaterThanOrEqual(0);
+    expect(measurement.spotlight).toBeNull();
     expect(measurement.targetClipped).toBe(true);
 
     // Полностью в кадре — подтягивать нечего.

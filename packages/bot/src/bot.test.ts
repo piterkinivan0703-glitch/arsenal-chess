@@ -85,7 +85,7 @@ function midgamePosition(): GameState {
 }
 
 const sameMove = (turn: Turn, move: { pieceId: string; to: string } | undefined): boolean =>
-  !!move && turn.move.pieceId === move.pieceId && turn.move.to === move.to;
+  !!move && turn.move?.pieceId === move.pieceId && turn.move?.to === move.to;
 
 describe("оценка позиции", () => {
   // Белый конь d5 может взять чёрного ферзя на b6 или пешку на c7.
@@ -100,10 +100,10 @@ describe("оценка позиции", () => {
   it("ценит ферзя выше пешки и предпочитает взятие ферзя", () => {
     const knight = position.pieces.find((piece) => piece.type === "knight")!;
     const queenCapture = enumerateLegalTurns(position).find(
-      (turn) => turn.move.pieceId === knight.id && turn.move.to === "b6",
+      (turn) => turn.move?.pieceId === knight.id && turn.move?.to === "b6",
     );
     const pawnCapture = enumerateLegalTurns(position).find(
-      (turn) => turn.move.pieceId === knight.id && turn.move.to === "c7",
+      (turn) => turn.move?.pieceId === knight.id && turn.move?.to === "c7",
     );
     expect(queenCapture).toBeDefined();
     expect(pawnCapture).toBeDefined();
@@ -123,7 +123,7 @@ describe("оценка позиции", () => {
 
     const chosen = getBotMove(position, "casual", 500);
     expect(chosen).not.toBeNull();
-    expect(chosen!.move).toEqual({ pieceId: knight.id, to: "b6" });
+    expect(chosen!.move ?? undefined).toEqual({ pieceId: knight.id, to: "b6" });
     expect(apply(position, chosen!)?.pieces.some((p) => p.type === "queen")).toBe(false);
   });
 });
@@ -184,8 +184,8 @@ describe("уровни бота", () => {
 
     const chosen = getBotMove(position, "tactician", 900);
     expect(chosen).not.toBeNull();
-    const inWinners = winners.some((turn) => sameMove(turn, chosen!.move));
-    expect(inWinners, `Выбран ход ${chosen!.move.pieceId}->${chosen!.move.to}`).toBe(true);
+    const inWinners = winners.some((turn) => sameMove(turn, chosen!.move ?? undefined));
+    expect(inWinners, `Выбран ход ${chosen!.move?.pieceId}->${chosen!.move?.to}`).toBe(true);
   });
 
   it("находит мат в 1 напрямую", () => {

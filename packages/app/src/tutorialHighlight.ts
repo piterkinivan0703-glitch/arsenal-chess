@@ -256,7 +256,7 @@ export function scrollTargetIntoView(element: Element | null): boolean {
       Math.abs(visible.left - full.left) > 0.5 ||
       Math.abs(visible.width - full.width) > 0.5 ||
       Math.abs(visible.height - full.height) > 0.5);
-  if (!clipped) return false;
+  if (visible && !clipped) return false;
   const scrollIntoView = (element as HTMLElement).scrollIntoView;
   if (typeof scrollIntoView !== "function") return false;
   try {
@@ -365,7 +365,7 @@ export function measureTutorialStep(
   const targetOffscreen = !!fullRect && !clippedRect;
   const all = doc ? [...(step.focus ?? []), step.target].flatMap((id) => targetElements(doc, id)) : [];
   const present = all.length > 0;
-  const rawTarget = resolved ? (clippedRect ?? boxOfRect(resolved.element.getBoundingClientRect())) : null;
+  const rawTarget = clippedRect;
   const target = rawTarget ? toLocal(rawTarget) : null;
   // Рамка подсветки не выходит за экран: цель, наполовину уехавшую под скролл,
   // показываем по видимой части, иначе рука за краем.
@@ -382,8 +382,8 @@ export function measureTutorialStep(
       if (!element) continue;
       // Видимая часть клетки: у builder-доски и палитры есть скролл-контейнеры,
       // и кольцо по полному прямоугольнику уезжало за край экрана.
-      const rect = visibleRectOf(element) ?? boxOfRect(element.getBoundingClientRect());
-      if (rect.width <= 0 || rect.height <= 0) continue;
+      const rect = visibleRectOf(element);
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
       marks.push({
         id: squareTargetId(square),
         box: paddedBox(toLocal(clampBoxToViewport(boxOfRect(rect), viewport, markPad)), markPad),

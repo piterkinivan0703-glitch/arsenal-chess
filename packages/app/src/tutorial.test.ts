@@ -79,7 +79,7 @@ describe("сценарий обучения", () => {
     expect(s.validate({ before: state, after: result.state, turn, events: result.events })).toBe(true);
 
     // Не-матовый ход не засчитывается.
-    const quiet = firstValid(state, (candidate) => candidate.move.to !== turn.move.to);
+    const quiet = firstValid(state, (candidate) => candidate.move?.to !== turn.move?.to);
     const quietResult = applyTurn(state, quiet);
     if (quietResult.ok) {
       expect(
@@ -92,7 +92,7 @@ describe("сценарий обучения", () => {
     const s = step(2);
     const state = s.state!;
     const knight = state.pieces.find((piece) => piece.type === "knight")!;
-    const knightTurn = firstValid(state, (turn) => turn.move.pieceId === knight.id);
+    const knightTurn = firstValid(state, (turn) => turn.move?.pieceId === knight.id);
     const knightResult = applyTurn(state, knightTurn);
     expect(knightResult.ok).toBe(true);
     if (!knightResult.ok) return;
@@ -101,7 +101,7 @@ describe("сценарий обучения", () => {
     ).toBe(true);
 
     const commander = state.pieces.find((piece) => piece.type === "commander")!;
-    const commanderTurn = firstValid(state, (turn) => turn.move.pieceId === commander.id);
+    const commanderTurn = firstValid(state, (turn) => turn.move?.pieceId === commander.id);
     const commanderResult = applyTurn(state, commanderTurn);
     if (commanderResult.ok) {
       expect(

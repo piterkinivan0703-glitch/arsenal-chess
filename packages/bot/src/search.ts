@@ -84,14 +84,14 @@ function staticPriority(state: GameState, turn: Turn, catalog: Catalog): number 
   const color = state.turn;
   const enemyCommander = findCommander(state, opponent(color))?.square;
   let priority = 0;
-  const mover = state.pieces.find((p) => p.id === turn.move.pieceId);
-  const victim = state.pieces.find((p) => p.square === turn.move.to);
+  const mover = state.pieces.find((p) => p.id === turn.move?.pieceId);
+  const victim = state.pieces.find((p) => p.square === turn.move?.to);
   if (victim && victim.color !== color) {
     priority += pieceWeight(victim.type, catalog) * 10 + 40 + (victim.shield ? 15 : 0);
   }
-  if (mover?.type === "pawn") {
+  if (mover?.type === "pawn" && turn.move) {
     const lastRank = color === "white" ? 7 : 0;
-    if (rankOf(turn.move.to) === lastRank) priority += 80;
+    if (rankOf(turn.move!.to) === lastRank) priority += 80;
   }
   for (const cast of turn.casts) {
     priority += 5;
@@ -106,7 +106,7 @@ function staticPriority(state: GameState, turn: Turn, catalog: Catalog): number 
     if (cast.abilityId === "freeze") priority += 10;
     if (cast.abilityId === "shield") priority += 6;
   }
-  priority += proximityBonus(turn.move.to, enemyCommander);
+  if (turn.move) priority += proximityBonus(turn.move.to, enemyCommander);
   return priority;
 }
 
@@ -253,7 +253,7 @@ function searchMove(state: GameState, level: Exclude<BotLevel, "novice" | "casua
 
 /** Ход-взятие по статическому признаку (жертва под боем или цель способности). */
 function isCaptureTurn(state: GameState, turn: Turn): boolean {
-  const victim = state.pieces.find((p) => p.square === turn.move.to);
+  const victim = state.pieces.find((p) => p.square === turn.move?.to);
   if (victim && victim.color !== state.turn) return true;
   return turn.casts.some((cast) => {
     if (!cast.target) return cast.abilityId === "breath";
@@ -320,6 +320,6 @@ export function getBotMove(state: GameState, level: BotLevel, timeLimitMs: numbe
     chosen = fallbackTurn(state);
   }
   if (!chosen) return null;
-  const move: Move = { pieceId: chosen.move.pieceId, to: chosen.move.to };
+  const move: Move | null = chosen.move ? { ...chosen.move } : null;
   return { casts: chosen.casts.map((cast) => ({ ...cast })), move };
 }

@@ -87,6 +87,17 @@ describe("Menu: режимы игры с ботом", () => {
     expect(modes.map((node) => Number(node.getAttribute("data-weight-limit")))).toEqual([24, 36, 50]);
   });
 
+  it("три карточки веса у бота совпадают с хотситом", () => {
+    const el=mountMenu();
+    act(()=>el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
+    const bot=[...el.querySelectorAll('.bot-mode-card')].map(x=>x.textContent);
+    act(()=>el.querySelector<HTMLButtonElement>('[data-testid="weight-mode-cancel"]')!.click());
+    act(()=>el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-hotseat"]')!.click());
+    const hotseat=[...el.querySelectorAll('.bot-mode-card')].map(x=>x.textContent);
+    expect(bot).toEqual(hotseat);
+    expect(bot).toHaveLength(3);
+  });
+
   it("BOT_MODES соответствует трём типам колод: 24 / 36 / 50", () => {
     expect(BOT_MODE_ORDER).toEqual(["novice", "expert", "master"]);
     expect(BOT_MODES.novice.limit).toBe(24);
@@ -98,16 +109,16 @@ describe("Menu: режимы игры с ботом", () => {
     expect((BOT_MODES as Record<string, unknown>).amateur).toBeUndefined();
   });
 
-  it("названия режимов локализованы (Новичок/Опытный/Мастер)", () => {
+  it("названия режимов как в хотсите (Лёгкий/Средний/Тяжёлый)", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
-    expect(text(card(el, "bot-mode-novice")!)).toContain("Новичок");
-    expect(text(card(el, "bot-mode-expert")!)).toContain("Опытный");
-    expect(text(card(el, "bot-mode-master")!)).toContain("Мастер");
+    expect(text(card(el, "bot-mode-novice")!)).toContain("Лёгкий");
+    expect(text(card(el, "bot-mode-expert")!)).toContain("Средний");
+    expect(text(card(el, "bot-mode-master")!)).toContain("Тяжёлый");
     // Подписи лимита: 24 / 36 / 50.
-    expect(text(el)).toContain("Лимит 24");
-    expect(text(el)).toContain("Лимит 36");
-    expect(text(el)).toContain("Лимит 50");
+    expect(text(el)).toContain("Вес армии 0–24");
+    expect(text(el)).toContain("Вес армии 25–36");
+    expect(text(el)).toContain("Вес армии 37–50");
     // «Любителя» (30) больше нет.
     expect(text(el)).not.toContain("Любитель");
   });
@@ -184,12 +195,9 @@ describe("Menu: режимы игры с ботом", () => {
   it("карточка режима показывает класс и диапазон армии", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
-    expect(card(el, "bot-weight-class-novice")!.textContent).toContain("Лёгкая армия · 1–24");
-    expect(card(el, "bot-weight-class-expert")!.textContent).toContain("Средняя армия · 25–36");
-    expect(card(el, "bot-weight-class-master")!.textContent).toContain("Тяжёлая армия · 37–50");
-    expect(card(el, "bot-weight-class-novice")!.className).toContain("class-light");
-    expect(card(el, "bot-weight-class-expert")!.className).toContain("class-medium");
-    expect(card(el, "bot-weight-class-master")!.className).toContain("class-heavy");
+    expect(text(card(el, "bot-mode-novice")!)).toContain("Вес армии 0–24");
+    expect(text(card(el, "bot-mode-expert")!)).toContain("Вес армии 25–36");
+    expect(text(card(el, "bot-mode-master")!)).toContain("Вес армии 37–50");
   });
 
   it("отмена модалки режимов закрывает её без запуска игры", () => {
@@ -217,12 +225,12 @@ describe("Menu: режимы игры с ботом", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
     expect(text(el)).toContain("Bot game mode");
-    expect(text(el)).toContain("Novice");
-    expect(text(el)).toContain("Expert");
-    expect(text(el)).toContain("Master");
-    expect(text(el)).toContain("Limit 24");
-    expect(text(el)).toContain("Limit 36");
-    expect(text(el)).toContain("Limit 50");
+    expect(text(el)).toContain("Light");
+    expect(text(el)).toContain("Medium");
+    expect(text(el)).toContain("Heavy");
+    expect(text(el)).toContain("Army weight 0–24");
+    expect(text(el)).toContain("Army weight 25–36");
+    expect(text(el)).toContain("Army weight 37–50");
     expect(text(el)).not.toContain("Amateur");
     expect(text(el)).not.toContain("Любитель");
   });
@@ -231,8 +239,8 @@ describe("Menu: режимы игры с ботом", () => {
     const el = mountMenu();
     act(() => el.querySelector<HTMLButtonElement>('[data-tutorial-target="menu-bot"]')!.click());
     const badge = card(el, "bot-mode-expert")!.querySelector(".bot-mode-limit")!;
-    expect(badge.getAttribute("aria-label")).toContain("Вес армии до 36");
-    expect(badge.textContent).toContain("Лимит 36");
+    expect(badge.textContent).toContain("36");
+    expect(text(card(el, "bot-mode-expert")!)).toContain("Вес армии 25–36");
   });
 
   it("модалка режимов доступна по клавиатуре (кнопки, не div)", () => {

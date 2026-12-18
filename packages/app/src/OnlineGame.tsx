@@ -539,6 +539,8 @@ export default function OnlineGame({ client, meta, onExit, onToast, cosmetics, o
             // from берём из выбранной фигуры: Move в движке = {pieceId, to}.
             const piece = workingState?.pieces.find((x) => x.id === move.pieceId);
             if (piece) sendMove(piece.square, move.to, move.promotionPiece);
+          } else {
+            client.commitSelfCasts();
           }
         }}
         continueTurn={() => {}}

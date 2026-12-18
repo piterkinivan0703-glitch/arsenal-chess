@@ -24,10 +24,10 @@ describe('мобильная модалка пресетов и обучение
     expect(rule('.preset-picker-meta')).toMatch(/overflow-wrap:\s*anywhere/);
     expect(styles).not.toContain('.hotseat-preset-picker');
   });
-  it('способность следует за доской, объяснение находится в потоке ниже игровых панелей', () => {
+  it('способность следует за доской, объяснение закреплено вверху', () => {
     expect(rule('.tutorial-root .game-aside .selected-panel')).toMatch(/order:\s*-2/);
-    expect(rule('.tutorial-root .tutorial-hint')).toMatch(/position:\s*static/);
+    expect(rule('.tutorial-root .tutorial-hint')).toMatch(/position:\s*fixed/);
     expect(overlay).toMatch(/<\/div>\s*<div className="tutorial-hint"/);
-    expect(styles).not.toMatch(/\.tutorial-root \.tutorial-hint\s*\{[^}]*position:\s*(fixed|absolute)/);
+    expect(rule('.tutorial-root .tutorial-hint')).toMatch(/top:\s*60px/);
   });
 });

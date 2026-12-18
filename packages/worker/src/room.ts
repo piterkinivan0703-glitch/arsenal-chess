@@ -499,6 +499,13 @@ export class Room {
     );
   }
 
+  commitSelfCasts(slot: RoomSlot, seq: number, now = Date.now()): StepResult {
+    if (seq <= slot.lastSeq) return { ok: true, duplicate: true };
+    const bad = this.actingCheck(slot);
+    if (bad) return bad;
+    return this.commit(slot, { casts: slot.pendingCasts, move: null }, seq, now);
+  }
+
   private commit(slot: RoomSlot, turn: Turn, seq: number, now = Date.now()): StepResult {
     const state = this.state;
     if (!state) return err("INTERNAL", "Нет состояния партии.");

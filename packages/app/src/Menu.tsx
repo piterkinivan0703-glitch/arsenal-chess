@@ -25,7 +25,6 @@ export function weightRangeForMode(mode: BotMode): WeightRange {
 import type { BotLevel } from "@arsenal/bot";
 import {
   WEIGHT_CLASS_RANGES,
-  getWeightClassLabel,
   type WeightClass,
   type WeightRange,
   WEIGHT_CLASS_ORDER,
@@ -420,21 +419,22 @@ export default function Menu({
         </div>
       </section>
 
-      {hotseatModePick && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="hotseat-mode-title">
-          <div className="modal bot-mode-modal hotseat-mode-modal" data-testid="hotseat-mode-modal">
+      {(hotseatModePick || modePick) && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="weight-mode-title">
+          <div className="modal bot-mode-modal hotseat-mode-modal" data-testid={hotseatModePick ? "hotseat-mode-modal" : "bot-mode-modal"}>
             <div className="modal-symbol" aria-hidden="true">⛨</div>
-            <div className="eyebrow">{t("menu.hotseat")}</div>
-            <h2 id="hotseat-mode-title">{t("hotseat_mode.title")}</h2>
+            <div className="eyebrow">{hotseatModePick ? t("menu.hotseat") : t("bot_mode.title")}</div>
+            <h2 id="weight-mode-title">{t("hotseat_mode.title")}</h2>
             <p>{t("hotseat_mode.subtitle")}</p>
             <div className="bot-modes">
               {WEIGHT_CLASS_ORDER.map((weightClass, index) => {
                 const limit = WEIGHT_LIMITS[index]!;
+                const mode = BOT_MODE_ORDER[index]!;
                 const min = weightClass === "light" ? 0 : WEIGHT_CLASS_RANGES[weightClass].min;
                 return (
                   <button type="button" key={weightClass} className={`bot-mode-card hotseat-mode-card class-${weightClass}`}
-                    data-testid={`hotseat-mode-${weightClass}`} data-weight-limit={limit}
-                    onClick={() => { setHotseatModePick(false); onHotseat(limit); }}>
+                    data-testid={hotseatModePick ? `hotseat-mode-${weightClass}` : `bot-mode-${mode}`} data-weight-limit={limit}
+                    onClick={() => { if (hotseatModePick) { setHotseatModePick(false); onHotseat(limit); } else { setModePick(false); setChosenMode(mode); setPicking(true); } }}>
                     <span className="bot-mode-icon" aria-hidden="true">{["❖", "✦", "✵"][index]}</span>
                     <span className="bot-mode-copy"><strong>{t(`hotseat_mode.${weightClass}`)}</strong>
                       <small>{t("hotseat_mode.range", { min, max: limit })}</small></span>
@@ -443,61 +443,7 @@ export default function Menu({
                 );
               })}
             </div>
-            <button type="button" className="cancel-turn" data-testid="hotseat-mode-cancel" onClick={() => setHotseatModePick(false)}>{t("common.cancel")}</button>
-          </div>
-        </div>
-      )}
-      {modePick && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label={t("bot_mode.title")}>
-          <div className="modal bot-mode-modal" data-testid="bot-mode-modal">
-            <div className="modal-symbol">⛨</div>
-            <div className="eyebrow">{t("bot_mode.title")}</div>
-            <h2>{t("bot_mode.select")}</h2>
-            <p>{t("bot_mode.subtitle")}</p>
-            <div className="bot-modes">
-              {BOT_MODE_ORDER.map((mode) => {
-                const profile = BOT_MODES[mode];
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    className="bot-mode-card"
-                    data-testid={`bot-mode-${mode}`}
-                    data-weight-limit={profile.limit}
-                    onClick={() => {
-                      setModePick(false);
-                      setChosenMode(mode);
-                      setPicking(true);
-                    }}
-                  >
-                    <span className="bot-mode-icon" aria-hidden="true">
-                      {profile.icon}
-                    </span>
-                    <span className="bot-mode-copy">
-                      <strong>{t(`bot_mode.${mode}`)}</strong>
-                      <small>{t(profile.sub)}</small>
-                      <small
-                        className={`bot-mode-class class-${profile.weightClass}`}
-                        data-testid={`bot-weight-class-${mode}`}
-                        data-weight-class={profile.weightClass}
-                      >
-                        {t("bot_mode.classBadge", {
-                          label: getWeightClassLabel(profile.weightClass, lang),
-                          min: WEIGHT_CLASS_RANGES[profile.weightClass].min,
-                          max: WEIGHT_CLASS_RANGES[profile.weightClass].max,
-                        })}
-                      </small>
-                    </span>
-                    <span className="bot-mode-limit" aria-label={t("bot_mode.weightHint", { limit: profile.limit })}>
-                      {t("bot_mode.weightBadge", { limit: profile.limit })}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <button type="button" className="cancel-turn" onClick={() => setModePick(false)}>
-              {t("common.cancel")}
-            </button>
+            <button type="button" className="cancel-turn" data-testid={hotseatModePick ? "hotseat-mode-cancel" : "weight-mode-cancel"} onClick={() => {setHotseatModePick(false); setModePick(false);}}>{t("common.cancel")}</button>
           </div>
         </div>
       )}

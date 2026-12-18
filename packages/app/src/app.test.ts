@@ -22,7 +22,7 @@ describe("App: интеграция режимов", () => {
 
     const turn = enumerateLegalTurns(hotseat.game!)[0]!;
     let state = appReducer(hotseat, { type: "pass" });
-    state = appReducer(state, { type: "move", value: turn.move });
+    state = appReducer(state, { type: "move", value: turn.move! });
     state = appReducer(state, { type: "commit" });
     expect(state.game?.turn).toBe("black");
     expect(state.handoffPending).toBe(true);
@@ -42,7 +42,7 @@ describe("App: интеграция режимов", () => {
 
     // Игрок ходит белыми.
     const whiteTurn = enumerateLegalTurns(state.game!)[0]!;
-    state = appReducer(state, { type: "move", value: whiteTurn.move });
+    state = appReducer(state, { type: "move", value: whiteTurn.move! });
     state = appReducer(state, { type: "commit" });
     expect(state.game?.turn).toBe("black");
     expect(state.handoffPending).toBe(false);

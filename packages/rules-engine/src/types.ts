@@ -71,7 +71,7 @@ export interface Move {
 
 export interface Turn {
   casts: Cast[];
-  move: Move;
+  move: Move | null;
 }
 
 export type GameEvent =
