@@ -36,6 +36,19 @@ describe('настройка подтверждения', () => {
     expect(host.textContent).toContain('Верно!');
     vi.useRealTimers();
   });
+  it('выстрел по цели не завершает ход и сочетается с немедленным перемещением', () => {
+    vi.useFakeTimers();
+    act(()=>root.render(createElement(Tutorial,{onComplete:()=>{},onSkip:()=>{},startAt:3})));
+    const click=(selector:string)=>act(()=>host.querySelector<HTMLButtonElement>(selector)!.click());
+    click('[data-square="d4"]'); click('[data-tutorial-target="cmd-ability"]');
+    expect(host.querySelector('[data-square="d6"] [data-piece="pawn"]')).not.toBeNull();
+    click('[data-square="d6"]');
+    expect(host.querySelector('.confirm')).toBeNull();
+    click('[data-square="d4"]'); click('[data-square="c3"]');
+    expect(host.querySelector('[data-square="c3"] [data-piece="archer"]')).not.toBeNull();
+    expect(host.textContent).toContain('Верно!');
+    vi.useRealTimers();
+  });
   it('в обучении кнопка видна при включённой настройке', () => {
     localStorage.setItem('confirmMoveEnabled','true');
     act(()=>root.render(createElement(Tutorial,{onComplete:()=>{},onSkip:()=>{},startAt:1})));

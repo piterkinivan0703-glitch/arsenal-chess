@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TutorialStep } from "./tutorialSteps";
 import { useI18n } from "./i18n";
 import {
@@ -42,6 +42,7 @@ type Props = {
   phaseHint?: string | null;
   /** Ошибка фазы: подсказка, как исправить (и шейк текущей цели). */
   phaseError?: string | null;
+  builderStatus?: string | null;
   shakeKey: number;
   hintKey: number;
   onSkip: () => void;
@@ -75,6 +76,7 @@ export default function TutorialOverlay({
   phaseMode = null,
   phaseHint = null,
   phaseError = null,
+  builderStatus = null,
   shakeKey,
   hintKey,
   onSkip,
@@ -126,12 +128,12 @@ export default function TutorialOverlay({
       return uiTarget ? (step.builder?.targetSquare ?? null) : null;
     })();
   // Шаг для замера: объединяем фазу с шагом (marks/markSquare — динамика фазы).
-  const measured = {
+  const measured = useMemo(() => ({
     ...step,
     target: activeTarget,
     marks: emphasisSquare && !marks.includes(emphasisSquare) ? [...marks, emphasisSquare] : marks,
     markSquare: emphasisSquare,
-  };
+  }), [step, activeTarget, marks, emphasisSquare]);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const [measurement, setMeasurement] = useState<TutorialMeasurement | null>(null);
   const [reduced, setReduced] = useState(false);
@@ -151,12 +153,24 @@ export default function TutorialOverlay({
 
   // Замер цели и клеток-подсветок. Пересчитываем при смене шага, скролле,
   // ресайзе, перерисовке доски и появлении/скрытии кнопок после действия.
-  const measure = useCallback(() => {
+  const measure = useCallback((allowScroll = false) => {
     const overlay = overlayRef.current;
+    const origin = overlay?.getBoundingClientRect() ?? null;
     const next = measureTutorialStep(document, measured, {
-      origin: overlay ? overlay.getBoundingClientRect() : null,
+      origin,
       viewport: { width: window.innerWidth, height: window.innerHeight },
     });
+    // Не обводить элементы управления и шапку, если цель прокрутили под них.
+    if (next.spotlight) {
+      const box = next.spotlight;
+      const left = box.left + (origin?.left ?? 0), top = box.top + (origin?.top ?? 0);
+      const right = left + box.width, bottom = top + box.height;
+      const collides = [...document.querySelectorAll('.header, .tutorial-skip, .tutorial-progress')].some(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && left < rect.right && right > rect.left && top < rect.bottom && bottom > rect.top;
+      });
+      if (collides) { next.spotlight = null; next.target = null; next.hand = null; }
+    }
     setMeasurement((previous) => (sameMeasurement(previous, next) ? previous : next));
 
     // DEV-самопроверка: у шага не оказалось ни одной цели в DOM — предупреждаем
@@ -186,12 +200,12 @@ export default function TutorialOverlay({
     }
     // Цель целиком или частично за пределами скролл-контейнера — подтягиваем:
     // подсветка обязана стоять на видимом элементе.
-    if (next.targetClipped) {
+    if (allowScroll && next.targetClipped) {
       const resolved = targetElements(document, next.targetId ?? step.target)[0];
       scrollTargetIntoView(resolved ?? targetElements(document, step.target)[0] ?? null);
     }
     // На телефоне интерактивная кнопка должна оставаться ниже фиксированной подсказки.
-    if (window.innerWidth <= 480 && activeTarget === "cmd-ability") {
+    if (allowScroll && window.innerWidth <= 480 && activeTarget === "cmd-ability") {
       const target = targetElements(document, activeTarget)[0];
       const hint = document.querySelector(".tutorial-hint");
       const rect = target?.getBoundingClientRect();
@@ -205,13 +219,13 @@ export default function TutorialOverlay({
     let frame = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+      frame = requestAnimationFrame(() => measure(false));
     };
     // Первый замер — до отрисовки кадра, чтобы рамка не «прыгала» с нуля.
-    measure();
+    measure(true);
     schedule();
 
-    const interval = window.setInterval(measure, 400);
+    const interval = window.setInterval(() => measure(false), 400);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     observer?.observe(document.documentElement);
     if (overlayRef.current?.parentElement) observer?.observe(overlayRef.current.parentElement);
@@ -343,6 +357,7 @@ export default function TutorialOverlay({
             {text(phaseError)}
           </p>
         )}
+        {builderStatus && <div className="tutorial-builder-status">{builderStatus}</div>}
       </div>
     </>
   );

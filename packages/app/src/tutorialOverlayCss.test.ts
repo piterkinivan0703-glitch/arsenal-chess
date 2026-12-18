@@ -48,4 +48,14 @@ describe('затемнение вокруг подсветки обучения'
       expect(dimmed.every((v, i) => v > background[i]! * 0.5), id).toBe(true);
     }
   });
+  it('статус конструктора встроен в подсказку и не плавает поверх текста', () => {
+    const combined=rule('.tutorial-hint .tutorial-builder-status');
+    expect(combined).toMatch(/position:\s*static/);
+    expect(combined).toMatch(/transform:\s*none/);
+    expect(combined).toMatch(/margin:\s*10px auto 0/);
+  });
+  it('рамка не интерполирует старые координаты при scroll', () => {
+    expect(rule('.tutorial-spotlight')).toMatch(/transition:\s*none/);
+  });
+
 });

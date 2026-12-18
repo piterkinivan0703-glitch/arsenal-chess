@@ -20,7 +20,7 @@
 .tutorial-root{position:relative;min-height:100vh}
 .tutorial-overlay{position:fixed;inset:0;z-index:30;pointer-events:none}
 .tutorial-dim{position:absolute;inset:0;background:rgba(8,10,10,.4)}
-.tutorial-spotlight{position:absolute;border-radius:12px;border:1px solid #e5ad55cc;box-shadow:0 0 0 100vmax rgba(8,10,10,.4),0 0 18px #e5ad5566;transition:top .25s ease,left .25s ease,width .25s ease,height .25s ease;will-change:top,left,width,height}
+.tutorial-spotlight{position:absolute;border-radius:12px;border:1px solid #e5ad55cc;box-shadow:0 0 0 100vmax rgba(8,10,10,.4),0 0 18px #e5ad5566;transition:none;will-change:top,left,width,height}
 /* Прозрачная рамка самого элемента-цели: отладочный ориентир и граница попадания. */
 .tutorial-target-box{position:absolute;pointer-events:none;border:0}
 .tutorial-mark{position:absolute;border:2px solid #f0c37e;border-radius:8px;box-shadow:0 0 14px #f0c37e88;animation:tutorialMark 1.6s ease-in-out infinite}
@@ -1983,3 +1983,5 @@ body{background:var(--bg-primary);color:var(--text-primary)}
   .tutorial-root .tutorial-hint { position: fixed; top: 60px; bottom: auto; padding: 12px 16px; background: #151817f2; border-bottom: 1px solid #4a4f46; }
   .tutorial-root .tutorial-hint p { font-size: 14px; line-height: 1.35; }
 }
+
+.tutorial-hint .tutorial-builder-status { position: static; transform: none; margin: 10px auto 0; border-radius: 10px; }
