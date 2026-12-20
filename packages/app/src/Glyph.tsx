@@ -171,7 +171,7 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
         </g>
       );
     case 'knight':
-      return <g className="glyph-silhouette glyph-knight">{shape('M13 51 L17 45 C20 40 25 36 28 31 C30 28 30 25 30 22 L23 26 L16 25 L12 21 L16 14 L23 11 L26 3 L31 9 C40 9 47 14 49 23 C51 32 46 39 45 45 L51 51 Z')}</g>;
+      return <g className="glyph-silhouette glyph-knight">{shape('M11 51 L18 45 C20 40 15 34 16 25 C17 17 22 12 30 11 L32 3 L36 9 L41 5 L42 14 L50 18 L55 24 L53 29 L46 31 L38 26 C38 32 41 38 47 43 L52 51 Z')}</g>;
     case 'shieldbearer':
       return (
         <g className="glyph-silhouette glyph-shieldbearer">
