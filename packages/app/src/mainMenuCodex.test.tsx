@@ -73,7 +73,7 @@ describe('Справочник в главном меню (Menu)', () => {
     expect(html).toContain('data-testid="main-menu-codex-open"');
     expect(html).toContain('Settings');
     expect(html).toContain('Encyclopedia');
-    expect(html).toContain("Commander&#x27;s Handbook");
+    expect(html).toContain("King&#x27;s Handbook");
     expect(html).not.toContain('Справочник');
   });
 
@@ -124,9 +124,9 @@ describe('Справочник в главном меню (Menu)', () => {
     expect(MainMenuCodexDialog({ open: codexOpen, onClose: handleClose })).toBeNull();
   });
 
-  it('не рендерит кнопку «Добавить в армию» ни для одной из 11 фигур в read-only режиме', () => {
+  it('не рендерит кнопку «Добавить в армию» ни для одной из 14 фигур в read-only режиме', () => {
     const html = renderToStaticMarkup(<Encyclopedia onClose={() => undefined} />);
-    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(11);
+    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(14);
     expect(html).not.toContain('codex-add');
   });
 });

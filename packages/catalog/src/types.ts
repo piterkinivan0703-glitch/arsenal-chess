@@ -8,6 +8,7 @@ export type MovementKind =
   | "pawn" // ход пешки (вперёд 1/2, взятие по диагонали, без взятия на проходе)
   | "knight" // прыжок конём
   | "diagonalStep" // 1 клетка по диагонали
+  | "orthogonalSlide" // скольжение по вертикали и горизонтали
   | "diagonalSlide" // скольжение по диагонали до maxDistance
   | "forwardOrSide" // 1 вперёд или 1 вбок (не назад, не по диагонали)
   | "verticalOrSide" // 1 вперёд/назад или 1 вбок (вертикаль и горизонталь, не по диагонали)
@@ -83,6 +84,7 @@ export interface PieceDef {
   type: string;
   name: string;
   weight: number;
+  rarity?: "common";
   movement: MovementDef;
   abilities: AbilityDef[];
   /** Имя пассивки (информационно, движок знает семантику по типу). */

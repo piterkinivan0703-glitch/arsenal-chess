@@ -18,9 +18,9 @@ export interface SuppressMark {
   expiresAt: number;
 }
 
-/** Встроенные фигуры превращения открывают статью пешки. */
+/** Классические фигуры имеют собственные статьи справочника. */
 export function codexPieceId(pieceType: string): string {
-  return ['queen', 'bishop', 'rook'].includes(pieceType) ? 'pawn' : pieceType;
+  return pieceType;
 }
 
 /** Long-press — для тача и пера; на мыши используется ПКМ, чтобы не ломать drag&drop. */

@@ -184,7 +184,7 @@ describe("щит жреца", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.error.code).toBe("INVALID_TARGET");
-      expect(r.error.message).toBe("Командир не нуждается в щите.");
+      expect(r.error.message).toBe("Король не нуждается в щите.");
     }
     expect(piece(s, "wc").shield).toBe(false);
   });

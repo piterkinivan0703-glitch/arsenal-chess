@@ -255,15 +255,15 @@ export const tutorialSteps: TutorialStep[] = [
   {
     id: 1,
     title: "Мат",
-    hint: "Поставь мат командиру за один ход. Присмотрись к дракону — он бьёт далеко по прямой.",
+    hint: "Поставь мат королю за один ход. Присмотрись к дракону — он бьёт далеко по прямой.",
     target: "board",
     watches: ["mana"],
     state: mateInOne,
     phases: [
-      // Старт: ТОЛЬКО дракон. Командиры f7/h8 в этой фазе не подсвечены —
+      // Старт: ТОЛЬКО дракон. Короли f7/h8 в этой фазе не подсвечены —
       // иначе непонятно, какую фигуру вести.
       { mode: "single", target: "piece-g5", trigger: "figure-selected" },
-      // Только МАТУЮЩИЕ ходы: в этой позиции их несколько (у командира h8
+      // Только МАТУЮЩИЕ ходы: в этой позиции их несколько (у короля h8
       // зажаты все поля), поэтому подсвечиваем все — любой из них засчитается.
       { mode: "mate-moves", pieceSquare: "g5", hint: "tutorial.mateMoves", trigger: "square-selected" },
       { mode: "single", target: "cmd-confirm", trigger: "button-clicked" },
@@ -287,7 +287,7 @@ export const tutorialSteps: TutorialStep[] = [
   {
     id: 3,
     title: "Взятие и шах",
-    hint: "Возьми фигуру — и заодно дай шах командиру.",
+    hint: "Возьми фигуру — и заодно дай шах королю.",
     target: "board",
     watches: ["selected-panel"],
     state: captureCheckStep,

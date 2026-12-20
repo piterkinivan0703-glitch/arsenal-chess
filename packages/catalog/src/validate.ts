@@ -6,6 +6,7 @@ const MOVEMENT_KINDS = [
   "knight",
   "diagonalStep",
   "diagonalSlide",
+  "orthogonalSlide",
   "forwardOrSide",
   "verticalOrSide",
   "queenSlide",

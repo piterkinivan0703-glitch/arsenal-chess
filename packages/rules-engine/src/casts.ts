@@ -50,7 +50,7 @@ export function castTargets(state: GameState, piece: Piece, ability: AbilityDef)
     case "allyRadius": {
       const radius = ability.radius ?? 2;
       for (const p of state.pieces) {
-        // Командир не может быть целью щита (DECISIONS D4).
+        // Король не может быть целью щита (DECISIONS D4).
         if (p.color !== piece.color || p.shield || p.type === "commander") continue;
         if (chebyshev(piece.square, p.square) <= radius) {
           out.push({ ...base, target: p.square });
@@ -169,7 +169,7 @@ export function applyCast(state: GameState, cast: Cast, catalog: Catalog): Apply
   if (ability.target === "allyRadius" && cast.target) {
     const t = state.pieces.find((p) => p.square === cast.target);
     if (t && t.color === piece.color && t.type === "commander") {
-      return err("INVALID_TARGET", "Командир не нуждается в щите.");
+      return err("INVALID_TARGET", "Король не нуждается в щите.");
     }
   }
   if (!isValidCastTarget(state, piece, ability, cast)) {
