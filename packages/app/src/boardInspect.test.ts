@@ -129,8 +129,10 @@ describe('Просмотр фигур на доске: режим «?» и ка�
     ).toEqual({ kind: 'play' });
   });
 
-  it('превращённый ферзь ведёт на статью пешки, остальные типы совпадают с каталогом', () => {
-    expect(codexPieceId('queen')).toBe('pawn');
+  it('классические фигуры открывают собственные статьи', () => {
+    expect(codexPieceId('queen')).toBe('queen');
+    expect(codexPieceId('rook')).toBe('rook');
+    expect(codexPieceId('bishop')).toBe('bishop');
     expect(codexPieceId('iceMage')).toBe('iceMage');
     expect(codexPieceId('dragon')).toBe('dragon');
   });

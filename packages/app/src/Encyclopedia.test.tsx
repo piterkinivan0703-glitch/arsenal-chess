@@ -139,8 +139,8 @@ describe('Справочник: рендер, фильтры и поиск', () 
   it('полный компонент рендерит заголовок, подзаголовок и сетку из 10 карточек', () => {
     const html = renderToStaticMarkup(createElement(Encyclopedia, { onClose: () => undefined }));
     expect(html).toContain('Справочник');
-    expect(html).toContain('Справочник командира');
-    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(11);
+    expect(html).toContain('Справочник короля');
+    expect(html.match(/data-testid="codex-card-/g) ?? []).toHaveLength(14);
     expect(html.match(/class="codex-grid-cell/g) ?? []).toHaveLength(0);
     // Read-only режим (без onPick) не содержит кнопки добавления.
     expect(html).not.toContain('codex-add');
@@ -160,7 +160,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     expect(pawn.props.className).toContain('role-melee');
   });
 
-  it('фильтр по роли через чипы: ranged → стрелок и лучник, сброс → все 11', () => {
+  it('фильтр по роли через чипы: ranged → стрелок и лучник, сброс → все 14', () => {
     const h = createHarness();
     h.click('codex-role-ranged');
     expect(h.getByTestId('codex-role-ranged').props['aria-pressed']).toBe(true);
@@ -171,7 +171,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     expect(cardCount(h)).toBe(1);
     expect(h.byTestId('codex-card-priest')).toHaveLength(1);
     h.click('codex-role-all');
-    expect(cardCount(h)).toBe(11);
+    expect(cardCount(h)).toBe(14);
   });
 
   it('у каждой из 6 ролей есть фигуры в фильтре', () => {
@@ -207,7 +207,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     expect(h.byTestId('codex-empty')).toHaveLength(1);
     const resetBtn = h.all().find((el) => el.text === 'Сбросить фильтры');
     (resetBtn?.props.onClick as ((e: unknown) => void) | undefined)?.(fakeMouseEvent(resetBtn));
-    expect(cardCount(h)).toBe(11);
+    expect(cardCount(h)).toBe(14);
     expect(h.getState().query).toBe('');
   });
 });
@@ -423,7 +423,7 @@ describe('Справочник: локализация UI', () => {
       createElement(Encyclopedia, { onClose: () => undefined, onPick: () => undefined, initialId: 'archer' }),
     );
     expect(html).toContain('Encyclopedia');
-    expect(html).toContain("Commander&#x27;s Handbook");
+    expect(html).toContain("King&#x27;s Handbook");
     expect(html).toContain('Add to army');
     expect(html).toContain('Creates threat');
     expect(html).toContain('Лучник');

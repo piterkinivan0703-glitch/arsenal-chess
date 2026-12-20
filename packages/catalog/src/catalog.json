@@ -3,7 +3,7 @@
   "pieces": [
     {
       "type": "commander",
-      "name": "Командир",
+      "name": "Король",
       "weight": 0,
       "movement": {
         "kind": "king"
@@ -196,6 +196,39 @@
       },
       "abilities": [],
       "passive": "mana"
+    },
+    {
+      "type": "rook",
+      "name": "Ладья",
+      "weight": 4,
+      "movement": {
+        "kind": "orthogonalSlide",
+        "maxDistance": 7
+      },
+      "abilities": [],
+      "rarity": "common"
+    },
+    {
+      "type": "bishop",
+      "name": "Слон",
+      "weight": 3,
+      "movement": {
+        "kind": "diagonalSlide",
+        "maxDistance": 7
+      },
+      "abilities": [],
+      "rarity": "common"
+    },
+    {
+      "type": "queen",
+      "name": "Ферзь",
+      "weight": 7,
+      "movement": {
+        "kind": "queenSlide",
+        "maxDistance": 7
+      },
+      "abilities": [],
+      "rarity": "common"
     }
   ]
 }

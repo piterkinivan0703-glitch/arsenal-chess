@@ -221,7 +221,7 @@ describe("RoomLobby: submit заблокирован при невалидной
     expect(submit).not.toBeNull();
     expect(submit!.disabled).toBe(true);
     expect(submit!.textContent).not.toContain("Готов");
-    expect(submit!.textContent).toMatch(/минимум|юнитов|командир/i);
+    expect(submit!.textContent).toMatch(/минимум|юнитов|король/i);
     // Клик по disabled-кнопке ничего не отправляет.
     act(() => submit!.click());
     expect(fake.submitted).toHaveLength(0);

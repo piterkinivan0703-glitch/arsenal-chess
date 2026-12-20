@@ -38,7 +38,7 @@ const RU = {
   },
   codex: {
     title: 'Справочник',
-    subtitle: 'Справочник командира',
+    subtitle: 'Справочник короля',
     add_to_army: 'Добавить в армию',
     already_in_army: 'Уже в армии',
     max_reached: 'Достигнут лимит',
@@ -83,7 +83,7 @@ const RU = {
     inspect_on: 'Режим просмотра: нажмите на любую фигуру',
     board_hint: 'Удерживайте фигуру 0,5 с или нажмите ПКМ — карточка в Справочнике',
     roles: {
-      commander: 'Командир',
+      commander: 'Король',
       melee: 'Ближний бой',
       ranged: 'Дальний бой',
       caster: 'Магия',
@@ -456,7 +456,7 @@ const RU = {
     currentTurn: 'ТЕКУЩИЙ ХОД',
     turnBotThinking: 'Бот обдумывает ответ. Ваш ввод заблокирован до его хода.',
     turnOpponentThinking: 'Соперник думает. Ваш ввод заблокирован до его хода.',
-    turnInCheck: 'Ваш командир под шахом. Найдите защиту.',
+    turnInCheck: 'Ваш король под шахом. Найдите защиту.',
     turnHint: 'Выберите фигуру, примените способность и сделайте ход.',
     casts: 'КАСТЫ',
     selectedPiece: 'ВЫБРАННАЯ ФИГУРА',
@@ -555,7 +555,7 @@ const RU = {
   },
   color: { white: 'Игрок 1', black: 'Игрок 2' },
   piece: {
-    commander: 'Командир',
+    commander: 'Король',
     pawn: 'Пешка',
     striker: 'Стрелок',
     shieldbearer: 'Щитоносец',
@@ -645,7 +645,7 @@ const EN: Resource = {
   },
   codex: {
     title: 'Encyclopedia',
-    subtitle: "Commander's Handbook",
+    subtitle: "King's Handbook",
     add_to_army: 'Add to army',
     already_in_army: 'Already in army',
     max_reached: 'Limit reached',
@@ -690,7 +690,7 @@ const EN: Resource = {
     inspect_on: 'Inspect mode: tap any piece',
     board_hint: 'Long-press a piece for 0.5s or right-click to open its Encyclopedia card',
     roles: {
-      commander: 'Commander',
+      commander: 'King',
       melee: 'Melee',
       ranged: 'Ranged',
       caster: 'Caster',
@@ -1063,7 +1063,7 @@ const EN: Resource = {
     currentTurn: 'CURRENT TURN',
     turnBotThinking: 'The bot is thinking. Your input is locked until its move.',
     turnOpponentThinking: 'The opponent is thinking. Your input is locked until their move.',
-    turnInCheck: 'Your commander is in check. Find a defence.',
+    turnInCheck: 'Your king is in check. Find a defence.',
     turnHint: 'Select a piece, cast an ability and make a move.',
     casts: 'CASTS',
     selectedPiece: 'SELECTED PIECE',
@@ -1162,7 +1162,7 @@ const EN: Resource = {
   },
   color: { white: 'Player 1', black: 'Player 2' },
   piece: {
-    commander: 'Commander',
+    commander: 'King',
     pawn: 'Pawn',
     striker: 'Striker',
     shieldbearer: 'Shieldbearer',

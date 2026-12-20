@@ -16,9 +16,9 @@ describe("справочник «Кодекс» (@arsenal/catalog)", () => {
     expect(validateEncyclopedia(encyclopediaJson)).toEqual([]);
   });
 
-  it("loadEncyclopedia возвращает все 11 записей, getEntry ищет по id", async () => {
+  it("loadEncyclopedia возвращает все 14 записей, getEntry ищет по id", async () => {
     const loaded = await loadEncyclopedia();
-    expect(loaded).toHaveLength(11);
+    expect(loaded).toHaveLength(14);
     expect(getEntry("striker")?.name).toBe("Стрелок");
     expect(getEntry("dragon")?.role).toBe("caster");
     expect(getEntry("egg")?.name).toBe("Яйцо дракона");

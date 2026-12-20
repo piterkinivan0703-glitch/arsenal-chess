@@ -73,12 +73,12 @@ export function validateArmy(
   }
   const commanders = units.filter((u) => u.type === "commander").length;
   if (commanders === 0) {
-    errors.push({ code: "MISSING_COMMANDER", message: `Армия ${who}: отсутствует командир.` });
+    errors.push({ code: "MISSING_COMMANDER", message: `Армия ${who}: отсутствует король.` });
   }
   if (commanders > 1) {
     errors.push({
       code: "MULTIPLE_COMMANDERS",
-      message: `Армия ${who}: должен быть ровно один командир.`,
+      message: `Армия ${who}: должен быть ровно один король.`,
     });
   }
   let weight = 0;
@@ -322,7 +322,7 @@ function turnError(code: TurnError["code"], message: string): ApplyTurnResult {
 }
 
 /**
- * Ядро хода: касты → перемещение → проверка командира → начало хода следующего.
+ * Ядро хода: касты → перемещение → проверка короля → начало хода следующего.
  * Без финального статуса (мат/ничьи) — используется при переборе.
  */
 function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTurnResult {
@@ -365,7 +365,7 @@ function applyTurnCore(state: GameState, turn: Turn, catalog: Catalog): ApplyTur
     captured = moved.captured;
   }
   if (isInCheck(working, working.turn, catalog)) {
-    return turnError("COMMANDER_IN_CHECK", "Ход оставляет командира под боем.");
+    return turnError("COMMANDER_IN_CHECK", "Ход оставляет короля под боем.");
   }
   working.halfmoveClock = turn.casts.length > 0 || (state.instantCasts?.length ?? 0) > 0 || captured ? 0 : working.halfmoveClock + 1;
   delete working.instantCasts;

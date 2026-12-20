@@ -102,3 +102,25 @@ describe('SVG-глифы фигур', () => {
     expect(phase3).toContain('glyph-dragon');
   });
 });
+
+describe('классические фигуры', () => {
+  it('король отображается с сокращением КОР', () => {
+    const html=renderToStaticMarkup(createElement(Glyph,{type:'commander'}));
+    expect(html).toContain('КОР');
+    expect(html).not.toContain('КОМ');
+  });
+  it('конь — цельный изогнутый силуэт без внутренних вырезов и камня', () => {
+    for(const color of ['white','black']) {
+      const html=renderToStaticMarkup(createElement(Glyph,{type:'knight',color,detail:'full'}));
+      const shape=html.match(/<g class="glyph-silhouette glyph-knight">(.*?)<\/g>/)?.[1] ?? '';
+      expect(shape).toContain('C');
+      expect((shape.match(/<path/g) ?? [])).toHaveLength(1);
+      expect(shape).not.toMatch(/evenodd|<circle/);
+      expect(html).not.toContain('glyph-engraving');
+      expect(html).not.toContain('glyph-core');
+    }
+  });
+  it.each(['rook','bishop','queen'])('%s имеет собственный силуэт',type=>{
+    expect(renderToStaticMarkup(createElement(Glyph,{type}))).toContain(`glyph-${type}`);
+  });
+});

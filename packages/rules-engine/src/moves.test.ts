@@ -233,3 +233,39 @@ describe("балансовые изменения (task 29)", () => {
     expect(movesOf("shieldbearer", "black", "e5")).toEqual(["d5", "e4", "e6", "f5"]);
   });
 });
+
+describe('классические фигуры каталога', () => {
+  it.each([
+    ['rook', 'a8', 'a4', 'b2'],
+    ['bishop', 'h8', 'd4', 'a4'],
+    ['queen', 'h8', 'a8', 'b3'],
+  ])('%s скользит до края, берёт и не перепрыгивает', (type, edge, enemy, invalid) => {
+    expect(movesOf(type, 'white', 'a1')).toContain(edge);
+    expect(movesOf(type, 'white', 'a1')).not.toContain(invalid);
+    const blocked = movesOf(type, 'white', 'a1', [{type:'pawn',color:'black',square:enemy}]);
+    expect(blocked).toContain(enemy);
+    if (type !== 'queen') expect(blocked).not.toContain(edge);
+    expect(movesOf(type, 'white', 'a1', [{type:'pawn',color:'white',square:enemy}])).not.toContain(enemy);
+  });
+  it('конь прыгает буквой Г через занятые клетки', () => {
+    expect(movesOf('knight','white','e4',[{type:'pawn',color:'white',square:'e5'}])).toEqual(['c3','c5','d2','d6','f2','f6','g3','g5']);
+  });
+});
+
+describe('взятие классическими фигурами в партии', () => {
+  it.each([['rook','a4'],['bishop','d4'],['queen','d4']])('%s действительно снимает фигуру', async (type, target) => {
+    const { applyTurn } = await import('./game');
+    const state = stateWith([
+      {id:'wk',type:'commander',color:'white',square:'h1'},
+      {id:'bk',type:'commander',color:'black',square:'h8'},
+      {id:'hero',type,color:'white',square:'a1'},
+      {id:'victim',type:'pawn',color:'black',square:target},
+    ]);
+    const result = applyTurn(state,{casts:[],move:{pieceId:'hero',to:target}});
+    expect(result.ok).toBe(true);
+    if(result.ok) {
+      expect(result.state.pieces.some(p=>p.id==='victim')).toBe(false);
+      expect(result.state.pieces.find(p=>p.id==='hero')?.square).toBe(target);
+    }
+  });
+});

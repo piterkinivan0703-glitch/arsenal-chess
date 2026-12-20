@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { defaultCatalog, loadCatalog, validateCatalog } from "./index";
 
 describe("каталог MVP", () => {
-  it("версия 2.0-mvp, 11 записей (10 MVP + яйцо дракона)", () => {
+  it("версия 2.0-mvp, 14 фигур", () => {
     expect(defaultCatalog.version).toBe("2.0-mvp");
-    expect(defaultCatalog.pieces).toHaveLength(11);
+    expect(defaultCatalog.pieces).toHaveLength(14);
   });
 
   it("типы фигур и веса", () => {
@@ -129,5 +129,18 @@ describe("балансовые изменения (task 29)", () => {
 
   it("жрец: щит стоит 4 маны", () => {
     expect(byType.get("priest")!.abilities[0]).toMatchObject({ id: "shield", cost: 4 });
+  });
+});
+
+describe('классические фигуры и совместимый король', () => {
+  it.each([
+    ['rook', 'Ладья', 4, 'orthogonalSlide'],
+    ['bishop', 'Слон', 3, 'diagonalSlide'],
+    ['queen', 'Ферзь', 7, 'queenSlide'],
+  ])('%s присутствует с корректным весом и движением', (type, name, weight, kind) => {
+    expect(defaultCatalog.pieces.find(p => p.type === type)).toMatchObject({type,name,weight,movement:{kind,maxDistance:7},abilities:[],rarity:'common'});
+  });
+  it('старый ID командира отображается как Король', () => {
+    expect(defaultCatalog.pieces.find(p => p.type === 'commander')).toMatchObject({name:'Король',weight:0,movement:{kind:'king'}});
   });
 });

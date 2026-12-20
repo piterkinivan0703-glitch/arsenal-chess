@@ -133,6 +133,8 @@ export function pseudoMoves(state: GameState, piece: Piece, catalog: Catalog): M
       return toMoves(slide(board, piece, DIAG_DIRS, 1, false, cap));
     case "knight":
       return toMoves(slide(board, piece, KNIGHT_JUMPS, 1, false, cap));
+    case "orthogonalSlide":
+      return toMoves(slide(board, piece, KING_DIRS.slice(0, 4), movement.maxDistance ?? 7, false, cap));
     case "diagonalSlide":
       return toMoves(slide(board, piece, DIAG_DIRS, movement.maxDistance ?? 3, false, cap));
     case "queenSlide":
@@ -171,6 +173,8 @@ export function attackSquares(state: GameState, piece: Piece, catalog: Catalog):
       return slide(board, piece, DIAG_DIRS, 1, true);
     case "knight":
       return slide(board, piece, KNIGHT_JUMPS, 1, true);
+    case "orthogonalSlide":
+      return slide(board, piece, KING_DIRS.slice(0, 4), movement.maxDistance ?? 7, true);
     case "diagonalSlide":
       return slide(board, piece, DIAG_DIRS, movement.maxDistance ?? 3, true);
     case "queenSlide":

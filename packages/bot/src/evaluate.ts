@@ -63,10 +63,11 @@ const KNIGHT_JUMPS: ReadonlyArray<readonly [number, number]> = [
 
 /** Стоимость фигуры в «весовых» единицах (вес каталога, встроенный ферзь = 9). */
 export function pieceWeight(type: string, catalog: Catalog = defaultCatalog): number {
+  // Ферзь превращения и ферзь из армии имеют общий тип: сохраняем прежнюю
+  // игровую оценку бота 9, отдельно от стоимости в конструкторе (7).
+  if (type === "queen") return 9;
   const def: PieceDef | undefined = catalog.pieces.find((p) => p.type === type);
-  if (def) return def.weight;
-  // Встроенный ферзь (превращение пешки) отсутствует в каталоге, но играет.
-  return type === "queen" ? 9 : 1;
+  return def?.weight ?? 1;
 }
 
 /** Материал стороны в очках оценки. */
@@ -147,6 +148,8 @@ function pieceMobility(piece: Piece, board: Occupancy, catalog: Catalog): number
       return slideCount(piece, board, KNIGHT_JUMPS, 1);
     case "diagonalStep":
       return slideCount(piece, board, DIRS_DIAG, 1);
+    case "orthogonalSlide":
+      return slideCount(piece, board, DIRS_8.slice(0, 4), movement.maxDistance ?? 7);
     case "diagonalSlide":
       return slideCount(piece, board, DIRS_DIAG, def.movement.maxDistance ?? 3);
     case "queenSlide":

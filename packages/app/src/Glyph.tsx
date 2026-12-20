@@ -161,7 +161,7 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
     case 'rook':
       return <g className="glyph-silhouette glyph-rook">{shape('M18 51 L22 41 L22 25 L17 20 L17 9 L24 9 L24 16 L29 16 L29 9 L35 9 L35 16 L40 16 L40 9 L47 9 L47 20 L42 25 L42 41 L46 51 Z')}</g>;
     case 'queen':
-      return <g className="glyph-silhouette glyph-queen">{shape('M18 50 L22 39 L17 15 L25 23 L32 8 L39 23 L47 15 L42 39 L46 50 Z')}<path d="M22 39 Q32 43 42 39" fill="none" stroke={OUTLINE} strokeWidth="2"/></g>;
+      return <g className="glyph-silhouette glyph-queen">{shape('M18 50 L22 39 L17 15 L25 23 L32 8 L39 23 L47 15 L42 39 L46 50 Z')}{[17,32,47].map((x,i)=><circle key={x} cx={x} cy={i===1?8:15} r="3" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.5"/>)}<path d="M22 39 Q32 43 42 39" fill="none" stroke={OUTLINE} strokeWidth="2"/></g>;
     case 'pawn':
       return (
         <g className="glyph-silhouette glyph-pawn">
@@ -171,14 +171,7 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
         </g>
       );
     case 'knight':
-      return (
-        <g className="glyph-silhouette glyph-knight">
-          {shape('M17 51 V43 L21 39 V33 L25 29 L20 24 L22 18 L29 21 L31 13 L36 16 L39 10 L44 15 L48 13 L45 21 L42 26 L49 29 L47 34 L40 35 L36 41 L39 51 Z')}
-          <path d="M38 24.5 C39 22.6 42 22.4 43 24.4 C42 26.5 39.5 27 38 24.5Z" fill={OUTLINE} />
-          <circle cx="41" cy="24.4" r=".8" fill="#fff2cf" />
-          <path d="M47 31 Q51 31 53 33 L47 34" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.4" strokeLinejoin="round" />
-        </g>
-      );
+      return <g className="glyph-silhouette glyph-knight">{shape('M16 51 L19 45 C21 39 25 36 28 32 C30 29 31 26 31 23 L25 26 L18 26 L14 22 L18 16 L25 13 L28 7 L32 12 C40 12 46 17 47 25 C49 33 45 39 44 45 L48 51 Z')}</g>;
     case 'shieldbearer':
       return (
         <g className="glyph-silhouette glyph-shieldbearer">
@@ -517,18 +510,18 @@ export default function Glyph({
         ) : (
           <>
             <PieceSilhouette piece={piece} bodyFill={bodyFill} phase={phase} />
-            <RimLight piece={piece} />
-            {showDetails && <Engraving piece={piece} />}
-            {showDetails && <Rivets piece={piece} />}
+            {piece !== 'knight' && <RimLight piece={piece} />}
+            {showDetails && piece !== 'knight' && <Engraving piece={piece} />}
+            {showDetails && piece !== 'knight' && <Rivets piece={piece} />}
           </>
         )}
-        <GemCore
+        {(piece !== 'knight' || geometry) && <GemCore
           x={core.x}
           y={core.y}
           radius={core.radius}
           gradientId={coreGradientId}
           glowFilterId={coreGlowFilterId}
-        />
+        />}
       </svg>
       <b aria-hidden="true">{displayTag}</b>
     </span>

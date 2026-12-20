@@ -128,7 +128,7 @@ describe('Справочник в онлайн-лобби (RoomLobby)', () => {
     );
     expect(armyHtml).toContain('army-timer danger');
     expect(armyHtml).toContain('Encyclopedia');
-    expect(armyHtml).toContain("Commander&#x27;s Handbook");
+    expect(armyHtml).toContain("King&#x27;s Handbook");
 
     const waitHtml = renderToStaticMarkup(
       createElement(RevealWaitBar, {
