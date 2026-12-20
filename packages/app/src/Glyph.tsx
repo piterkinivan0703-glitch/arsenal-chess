@@ -171,7 +171,12 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
         </g>
       );
     case 'knight':
-      return <g className="glyph-silhouette glyph-knight">{shape('M11 51 L18 45 C20 40 15 34 16 25 C17 17 22 12 30 11 L32 3 L36 9 L41 5 L42 14 L50 18 L55 24 L53 29 L46 31 L38 26 C38 32 41 38 47 43 L52 51 Z')}</g>;
+      return <g className="glyph-silhouette glyph-knight">
+        {shape('M17 46 C20 40 27 35 28 27 L22 30 L13 30 L8 27 L10 22 L17 17 L19 7 L23 11 L28 5 L31 12 C38 11 41 14 39 17 C45 16 47 20 44 23 C50 23 51 27 47 30 C52 31 51 35 47 37 C49 40 46 43 47 46 Z')}
+        <circle cx="24" cy="18" r="1.25" fill={OUTLINE} />
+        <circle cx="13" cy="24" r="0.75" fill={OUTLINE} />
+        <path d="M10 27 Q15 28 19 27" fill="none" stroke={OUTLINE} strokeWidth="1" strokeLinecap="round" />
+      </g>;
     case 'shieldbearer':
       return (
         <g className="glyph-silhouette glyph-shieldbearer">
@@ -500,7 +505,7 @@ export default function Glyph({
         </defs>
 
         <Pedestal
-          heavy={piece === 'commander' || piece === 'dragon' || piece === 'manaCrystal'}
+          heavy={piece === 'commander' || piece === 'dragon' || piece === 'manaCrystal' || (piece === 'knight' && !geometry)}
           bodyFill={bodyFill}
           glow={colors.glow}
           glowFilterId={baseGlowFilterId}

@@ -114,8 +114,9 @@ describe('классические фигуры', () => {
       const html=renderToStaticMarkup(createElement(Glyph,{type:'knight',color,detail:'full'}));
       const shape=html.match(/<g class="glyph-silhouette glyph-knight">(.*?)<\/g>/)?.[1] ?? '';
       expect(shape).toContain('C');
-      expect((shape.match(/<path/g) ?? [])).toHaveLength(1);
-      expect(shape).not.toMatch(/evenodd|<circle/);
+      expect((shape.match(/<path/g) ?? [])).toHaveLength(2);
+      expect(shape).not.toContain('evenodd');
+      expect((shape.match(/<circle/g) ?? [])).toHaveLength(2);
       expect(html).not.toContain('glyph-engraving');
       expect(html).not.toContain('glyph-core');
     }
