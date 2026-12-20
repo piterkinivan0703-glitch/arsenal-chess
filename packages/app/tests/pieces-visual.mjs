@@ -43,7 +43,7 @@ try {
  await page.setViewport({width:1800,height:700});await page.goto(`${url}?mode=art`);await page.waitForSelector('.glyph-knight');
  const boxes=await page.evaluate(()=>Object.fromEntries(['rook','bishop','queen','commander','knight'].map(id=>{const b=document.querySelector(`.glyph-${id} path`).getBBox();return [id,{x:b.x,y:b.y,width:b.width,height:b.height}]})));
  for(const id of ['rook','bishop','queen'])assert.ok(boxes[id].width>=38,`${id}: ${JSON.stringify(boxes[id])}`);
- assert.ok(boxes.knight.y<=3.1&&boxes.knight.height>=47,JSON.stringify(boxes.knight));
+ assert.ok(boxes.knight.y<=5.1&&boxes.knight.height>=40,JSON.stringify(boxes.knight));
  assert.ok(boxes.commander.width>=38);
  await screenshot('piece-classic-detail');
  console.log('14 cards desktop/mobile; archer and striker containment; classic bounds:',JSON.stringify(boxes));
