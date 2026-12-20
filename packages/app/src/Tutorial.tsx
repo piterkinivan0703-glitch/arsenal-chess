@@ -59,6 +59,9 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
   const builder = needsBuilder(step);
 
   const [phaseIndex, setPhaseIndex] = useState(0);
+  const [builderSelected, setBuilderSelected] = useState(false);
+  const [builderNudge, setBuilderNudge] = useState(false);
+  const onBuilderSelectionChange = useCallback((value: boolean) => { setBuilderSelected(value); if (!value) setPhaseIndex(0); }, []);
 
   useEffect(() => {
     trackEvent("tutorial_step", { step: index + 1, total: tutorialSteps.length });
@@ -106,6 +109,8 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
   const resetPosition = (nextIndex: number) => {
     const next = tutorialSteps[nextIndex];
     setPhaseIndex(0);
+    setBuilderSelected(false);
+    setBuilderNudge(false);
     setPhaseError(null);
     setGame(next?.state ?? null);
     setPending([]);
@@ -325,7 +330,7 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
       // Вспышка и шейк — как у неверного хода (retry для builder не подходит:
       // у шага нет state, восстанавливать позицию нечем).
       setArmy(expected);
-      setFlash("Не то действие — попробуй ещё раз");
+      setFlash("Поставь лучника на клетку A2");
       setShakeKey((key) => key + 1);
       setHintKey((key) => key + 1);
       if (timer.current) window.clearTimeout(timer.current);
@@ -343,17 +348,31 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
    */
   const handleCatalogPick = useCallback(
     (type: string) => {
-      const current = phaseAt(step, phaseIndex);
-      if (current.mode === "single" && current.target === `piece-card-${type}`) {
-        setPhaseError(null);
-        advancePhase({ type: "figure-selected", pieceType: type });
+      if (!step.builder) {
+        const current = phaseAt(step, phaseIndex);
+        if (current.mode === "single" && current.target === `piece-card-${type}`) {
+          setPhaseError(null);
+          advancePhase({ type: "figure-selected", pieceType: type });
+        } else if (current.target?.startsWith("piece-card-")) {
+          setPhaseError("tutorial.builderWrongPiece");
+          setShakeKey((key) => key + 1);
+        }
         return;
       }
-      if (current.target?.startsWith("piece-card-")) {
-        // Не та фигура: возвращаем подсветку на нужную карточку.
+      if (type !== "archer") {
         setPhaseError("tutorial.builderWrongPiece");
-        setShakeKey((key) => key + 1);
+        setBuilderNudge(true);
+        setFlash("Выбери лучника");
+        if (timer.current) window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setFlash(null), 1600);
+        document.querySelector<HTMLElement>('[data-tutorial-target="piece-card-archer"]')?.scrollIntoView?.({ block: "nearest" });
+        return;
       }
+      setBuilderNudge(false);
+      setPhaseError(null);
+      setFlash(null);
+      if (timer.current) window.clearTimeout(timer.current);
+      if (phaseAt(step, phaseIndex).mode === "single") advancePhase({ type: "figure-selected", pieceType: type });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [phaseIndex, step],
@@ -415,7 +434,10 @@ export default function Tutorial({ onComplete, onSkip, startAt = 0 }: Props) {
           setArmy={setTutorialArmy}
           start={() => undefined}
           onPickPiece={handleCatalogPick}
-          tutorialDropSquare={step.builder?.targetSquare ?? null}
+          tutorialDropSquare={builderSelected ? step.builder?.targetSquare ?? null : null}
+          tutorialOnlyPiece={step.builder ? "archer" : undefined}
+          tutorialRingPiece={step.builder ? (!builderSelected || builderNudge ? "archer" : null) : phaseTarget.startsWith("piece-card-") ? phaseTarget.slice("piece-card-".length) : null}
+          onTutorialSelectionChange={step.builder ? onBuilderSelectionChange : undefined}
         />
       ) : game ? (
         <Game

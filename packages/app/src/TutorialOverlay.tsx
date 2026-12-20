@@ -100,6 +100,8 @@ export default function TutorialOverlay({
     return step.target;
   })();
   const activeTarget = phaseTargetResolved;
+  // Каталожные шаги целиком используют CSS на DOM-целях, без геометрии.
+  const cssTargetMode = !!step.builder || step.target.startsWith("piece-card-") || step.phases.some(phase => phase.target?.startsWith("piece-card-"));
   // Главная клетка фазы: если spotlight ушёл на UI-кнопку, цель всё равно
   // обводится ярким кольцом (emphasis) — игрок видит, КУДА ставить фигуру.
   /*
@@ -136,6 +138,7 @@ export default function TutorialOverlay({
     markSquare: emphasisSquare,
   }), [step, activeTarget, marks, emphasisSquare]);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const scrolledStepRef = useRef<number | null>(null);
   const [measurement, setMeasurement] = useState<TutorialMeasurement | null>(null);
   const [reduced, setReduced] = useState(false);
   const missingRef = useRef<string | null>(null);
@@ -231,6 +234,7 @@ export default function TutorialOverlay({
   }, [index, step, measured]);
 
   useEffect(() => {
+    if (cssTargetMode) return;
     let frame = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -240,28 +244,13 @@ export default function TutorialOverlay({
     measure(true);
     schedule();
 
-    // В каталоге есть собственная прокрутка. Подписываемся на него напрямую
-    // наряду с window capture; DOM может заменить палитру при смене фазы.
-    const palettes = new Set<Element>();
-    const syncPalettes = () => {
-      const current = new Set(document.querySelectorAll('.tutorial-builder .palette'));
-      for (const element of palettes) if (!current.has(element)) {
-        element.removeEventListener('scroll', schedule);
-        palettes.delete(element);
-      }
-      for (const element of current) if (!palettes.has(element)) {
-        element.addEventListener('scroll', schedule, { passive: true });
-        palettes.add(element);
-      }
-    };
-    syncPalettes();
     const interval = window.setInterval(() => measure(false), 400);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     observer?.observe(document.documentElement);
     if (overlayRef.current?.parentElement) observer?.observe(overlayRef.current.parentElement);
     // Даже если рамка совпала с прошлой, следим за появлением target в DOM.
     const mutation = typeof MutationObserver === "function"
-      ? new MutationObserver(() => { syncPalettes(); schedule(); })
+      ? new MutationObserver(schedule)
       : null;
     mutation?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden", "disabled"] });
 
@@ -274,18 +263,25 @@ export default function TutorialOverlay({
       window.clearInterval(interval);
       observer?.disconnect();
       mutation?.disconnect();
-      for (const element of palettes) element.removeEventListener('scroll', schedule);
-      palettes.clear();
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
       window.visualViewport?.removeEventListener("resize", schedule);
       window.visualViewport?.removeEventListener("scroll", schedule);
     };
-  }, [measure]);
+  }, [measure, cssTargetMode]);
+
+  // Один вызов при входе на каталожный шаг, без подписки на scroll/resize.
+  useEffect(() => {
+    if (!cssTargetMode) { scrolledStepRef.current = null; return; }
+    if (scrolledStepRef.current === index) return;
+    scrolledStepRef.current = index;
+    const target = targetElements(document, step.target)[0] as HTMLElement | undefined;
+    target?.scrollIntoView?.({ block: "nearest" });
+  }, [cssTargetMode, index, step.target]);
 
   // Мягкий шейк цели при неверном действии.
   useEffect(() => {
-    if (shakeKey === 0) return;
+    if (cssTargetMode || shakeKey === 0) return;
     const element = targetElements(document, activeTarget)[0];
     if (!element) return;
     element.classList.remove("tutorial-shake");
@@ -294,7 +290,7 @@ export default function TutorialOverlay({
     element.classList.add("tutorial-shake");
     const timer = window.setTimeout(() => element.classList.remove("tutorial-shake"), 500);
     return () => window.clearTimeout(timer);
-  }, [shakeKey, activeTarget]);
+  }, [shakeKey, activeTarget, cssTargetMode]);
 
   const spotlight = measurement?.spotlight ?? null;
   const targetRect = measurement?.target ?? null;
@@ -303,7 +299,7 @@ export default function TutorialOverlay({
   return (
     <>
     <div className="tutorial-overlay" ref={overlayRef}>
-      {spotlight ? (
+      {!cssTargetMode && (spotlight ? (
         <div
           className="tutorial-spotlight"
           data-tutorial-spotlight={measurement?.targetId ?? undefined}
@@ -317,9 +313,9 @@ export default function TutorialOverlay({
         />
       ) : (
         <div className="tutorial-dim" />
-      )}
+      ))}
 
-      {targetRect && (
+      {!cssTargetMode && targetRect && (
         <span
           className="tutorial-target-box"
           data-tutorial-target-box={measurement?.targetId ?? undefined}
@@ -332,7 +328,7 @@ export default function TutorialOverlay({
         />
       )}
 
-      {(measurement?.marks ?? []).map((mark, i) => (
+      {!cssTargetMode && (measurement?.marks ?? []).map((mark, i) => (
         <span
           key={`${step.id}-${mark.id}-${i}`}
           className={`tutorial-mark${mark.emphasis ? " emphasis" : ""}`}
@@ -356,7 +352,7 @@ export default function TutorialOverlay({
         </button>
       </div>
 
-      {hand && <div className={`tutorial-hand${reduced ? " still" : ""}`} style={hand} aria-hidden="true">
+      {!cssTargetMode && hand && <div className={`tutorial-hand${reduced ? " still" : ""}`} style={hand} aria-hidden="true">
         <svg viewBox="0 0 40 52" width="40" height="52">
           <path
             d="M13 20V8a4 4 0 1 1 8 0v10h1V6a4 4 0 1 1 8 0v12h1V9a4 4 0 1 1 8 0v15c0 9-4 15-12 15h-3c-5 0-8-3-10-7l-5-9a4 4 0 0 1 6-5l3 3z"
