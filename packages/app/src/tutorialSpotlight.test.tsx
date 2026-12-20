@@ -948,6 +948,32 @@ describe("spotlight и реальное перекрытие контролам�
   });
 });
 
+describe("прокрутка каталога конструктора", () => {
+  it("подписывается на вложенный каталог и снимает обработчик при размонтировании", async () => {
+    const container=document.createElement('div');container.className='tutorial-builder';
+    const palette=document.createElement('div');palette.className='palette';
+    palette.style.overflowY='auto';palette.getBoundingClientRect=()=>new DOMRect(80,200,300,300);
+    const target=document.createElement('button');target.setAttribute('data-tutorial-target','nested-scroll-test');
+    let top=250;target.getBoundingClientRect=()=>new DOMRect(100,top,100,40);
+    palette.append(target);container.append(palette);document.body.append(container);
+    const add=vi.spyOn(palette,'addEventListener'),remove=vi.spyOn(palette,'removeEventListener');
+    const step={...tutorialSteps[0]!,target:'nested-scroll-test'};
+    const {root,host}=mount(createElement(TutorialOverlay,{step,index:0,total:6,shakeKey:0,hintKey:0,onSkip:noop}));
+    await act(async()=>{await new Promise(r=>setTimeout(r,80));});
+    expect(add.mock.calls.some(call=>call[0]==='scroll')).toBe(true);
+    expect(spotlightBox(host)?.top).toBe(244);
+    top=550;
+    await act(async()=>{palette.dispatchEvent(new Event('scroll'));await new Promise(r=>setTimeout(r,50));});
+    expect(spotlightBox(host)).toBeNull();
+    top=275;
+    await act(async()=>{palette.dispatchEvent(new Event('scroll'));await new Promise(r=>setTimeout(r,50));});
+    expect(spotlightBox(host)?.top).toBe(269);
+    unmount(root,host);
+    expect(remove.mock.calls.some(call=>call[0]==='scroll')).toBe(true);
+    add.mockRestore();remove.mockRestore();container.remove();
+  });
+});
+
 describe("spotlight при прокрутке", () => {
   it("после scroll рамка сразу следует за целью и исчезает вне viewport", async () => {
     const target=document.createElement('button');
