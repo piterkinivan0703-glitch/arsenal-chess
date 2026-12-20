@@ -240,13 +240,28 @@ export default function TutorialOverlay({
     measure(true);
     schedule();
 
+    // В каталоге есть собственная прокрутка. Подписываемся на него напрямую
+    // наряду с window capture; DOM может заменить палитру при смене фазы.
+    const palettes = new Set<Element>();
+    const syncPalettes = () => {
+      const current = new Set(document.querySelectorAll('.tutorial-builder .palette'));
+      for (const element of palettes) if (!current.has(element)) {
+        element.removeEventListener('scroll', schedule);
+        palettes.delete(element);
+      }
+      for (const element of current) if (!palettes.has(element)) {
+        element.addEventListener('scroll', schedule, { passive: true });
+        palettes.add(element);
+      }
+    };
+    syncPalettes();
     const interval = window.setInterval(() => measure(false), 400);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     observer?.observe(document.documentElement);
     if (overlayRef.current?.parentElement) observer?.observe(overlayRef.current.parentElement);
     // Даже если рамка совпала с прошлой, следим за появлением target в DOM.
     const mutation = typeof MutationObserver === "function"
-      ? new MutationObserver(schedule)
+      ? new MutationObserver(() => { syncPalettes(); schedule(); })
       : null;
     mutation?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden", "disabled"] });
 
@@ -259,6 +274,8 @@ export default function TutorialOverlay({
       window.clearInterval(interval);
       observer?.disconnect();
       mutation?.disconnect();
+      for (const element of palettes) element.removeEventListener('scroll', schedule);
+      palettes.clear();
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule, true);
       window.visualViewport?.removeEventListener("resize", schedule);
