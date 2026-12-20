@@ -825,9 +825,9 @@ describe("прогон обучения: на каждом шаге цель в 
     expect(document.querySelector("[data-tutorial-target='weight-meter']")).not.toBeNull();
     expect(document.querySelector("[data-tutorial-target='mirror']")).not.toBeNull();
     expectStepCovered(builderStep);
-    // Клетка задания подсвечена пунктиром на самой клетке (видна при drag&drop).
-    expect(document.querySelectorAll(".tutorial-drop-target")).toHaveLength(1);
-    expect(document.querySelector(".tutorial-drop-target")?.getAttribute("data-square")).toBe("a2");
+    // До выбора лучника подсвечена карточка, а не клетка.
+    expect(document.querySelectorAll(".tutorial-drop-target")).toHaveLength(0);
+    expect(document.querySelector("[data-tutorial-target='piece-card-archer']")?.className).toContain("tutorial-css-ring");
     // Не та фигура → подсказка об ошибке, шаг не проваливается.
     const knightCard = document.querySelector<HTMLElement>("[data-tutorial-target='piece-card-knight']");
     if (knightCard) {
@@ -949,14 +949,14 @@ describe("spotlight и реальное перекрытие контролам�
 });
 
 describe("прокрутка каталога конструктора", () => {
-  it("подписывается на вложенный каталог и снимает обработчик при размонтировании", async () => {
+  it("в других шагах захват scroll окна отслеживает вложенный каталог", async () => {
     const container=document.createElement('div');container.className='tutorial-builder';
     const palette=document.createElement('div');palette.className='palette';
     palette.style.overflowY='auto';palette.getBoundingClientRect=()=>new DOMRect(80,200,300,300);
     const target=document.createElement('button');target.setAttribute('data-tutorial-target','nested-scroll-test');
     let top=250;target.getBoundingClientRect=()=>new DOMRect(100,top,100,40);
     palette.append(target);container.append(palette);document.body.append(container);
-    const add=vi.spyOn(palette,'addEventListener'),remove=vi.spyOn(palette,'removeEventListener');
+    const add=vi.spyOn(window,'addEventListener'),remove=vi.spyOn(window,'removeEventListener');
     const step={...tutorialSteps[0]!,target:'nested-scroll-test'};
     const {root,host}=mount(createElement(TutorialOverlay,{step,index:0,total:6,shakeKey:0,hintKey:0,onSkip:noop}));
     await act(async()=>{await new Promise(r=>setTimeout(r,80));});

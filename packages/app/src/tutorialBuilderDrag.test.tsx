@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Tutorial from "./Tutorial";
 import { tutorialSteps } from "./tutorialSteps";
 import { setLanguage } from "./i18n";
@@ -165,8 +165,9 @@ describe("шаг «Конструктор»: drag&drop и подсказки", (
 
     expect(stepNumber()).toBe(5);
     expect(document.querySelector(".tutorial-flash.ok")).toBeNull();
-    // Задание продолжает светить на клетку пешки.
-    expect(document.querySelector(".tutorial-drop-target")?.getAttribute("data-square")).toBe(pawnSquare);
+    expect(document.querySelector(".tutorial-drop-target")).toBeNull();
+    expect(document.querySelector('[data-tutorial-target="piece-card-archer"]')?.className).toContain('tutorial-css-ring');
+    expect(flash()).toBe('Выбери лучника');
   });
 
   it("выбор не той карточки каталога даёт подсказку «поставь лучника на a2»", () => {
@@ -211,38 +212,49 @@ describe("счётчик шагов", () => {
   });
 });
 
-describe("шаг «Конструктор»: подсветка клетки a2", () => {
-  it("на старте шага a2 уже подсвечена (mark + spotlight), а не только пунктир", () => {
+describe("шаг «Конструктор»: CSS-ring и выбор лучника", () => {
+  it("до выбора подсвечена только карточка лучника, а не a2", () => {
     mountAtBuilder();
-    // Явная подсветка с самого начала: кольцо на клетке и спотлайт по ней.
-    const mark = document.querySelector('[data-tutorial-mark="square-a2"]');
-    expect(mark).not.toBeNull();
-    // Яркое emphas-кольцо включается в фазе «поставь на a2» (см. следующий тест);
-    // на старте клетка уже обведена обычным кольцом и подсвечена пунктиром.
-    expect(mark!.className).toContain("tutorial-mark");
-    // Фаза 1 — выбор фигуры: spotlight на карточке, а цель задания a2 уже
-    // обведена кольцом (mark), поэтому игрок видит место с самого начала.
-    expect(
-      document.querySelector(".tutorial-spotlight")?.getAttribute("data-tutorial-spotlight"),
-    ).toBe("piece-card-archer");
-    // Пунктир .tutorial-drop-target сохранён, но он не единственный индикатор.
-    expect(document.querySelector(".tutorial-drop-target")?.getAttribute("data-square")).toBe("a2");
+    expect(document.querySelector('[data-tutorial-target="piece-card-archer"]')?.className).toContain('tutorial-css-ring');
+    expect(document.querySelector('.tutorial-drop-target')).toBeNull();
+    expect(document.querySelector('.tutorial-spotlight, .tutorial-dim, .tutorial-mark')).toBeNull();
   });
-
-  it("клик по карточке лучника ведёт фазу на a2 (spotlight переезжает с карточки)", () => {
+  it("выбор лучника подсвечивает a2; неверный выбор не заменяет лучника", () => {
     mountAtBuilder();
-    // До клика spotlight на карточке каталога.
-    expect(
-      document.querySelector(".tutorial-spotlight")?.getAttribute("data-tutorial-spotlight"),
-    ).toBe("piece-card-archer");
-    act(() => document.querySelector<HTMLElement>("[data-tutorial-target='piece-card-archer']")!.click());
-    // После клика — на клетке a2 (а не застревает на карточке).
-    expect(
-      document.querySelector(".tutorial-spotlight")?.getAttribute("data-tutorial-spotlight"),
-    ).toBe("square-a2");
-    const mark = document.querySelector('[data-tutorial-mark="square-a2"]');
-    expect(mark?.className).toContain("emphasis");
-    expect(document.querySelector(".tutorial-hint p")?.textContent).toContain("a2");
+    const archer=document.querySelector<HTMLElement>('[data-tutorial-target="piece-card-archer"]')!;
+    const knight=document.querySelector<HTMLElement>('[data-tutorial-target="piece-card-knight"]')!;
+    act(()=>knight.click());
+    expect(knight.classList.contains('chosen')).toBe(false);
+    expect(document.querySelector('.tutorial-drop-target')).toBeNull();
+    expect(flash()).toBe('Выбери лучника');
+    act(()=>archer.click());
+    expect(archer.classList.contains('chosen')).toBe(true);
+    expect(cell('a2').classList.contains('tutorial-css-ring')).toBe(true);
+    act(()=>knight.click());
+    expect(archer.classList.contains('chosen')).toBe(true);
+    expect(knight.classList.contains('chosen')).toBe(false);
+    expect(cell('a2').classList.contains('tutorial-css-ring')).toBe(true);
+    expect(flash()).toBe('Выбери лучника');
+    act(()=>cell('a2').click());
+    expect(pieceAt('a2','archer')).toBe(true);
+    expect(flash()).toBe('Верно!');
+  });
+  it("шаг конструктора не подписывается на scroll или resize", () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    mountAtBuilder();
+    expect(add.mock.calls.filter(call => call[0] === 'scroll' || call[0] === 'resize')).toEqual([]);
+    add.mockRestore();
+  });
+  it("ring не исчезает при scroll, каталог остаётся прокручиваемым", () => {
+    mountAtBuilder();
+    const palette=document.querySelector<HTMLElement>('.palette')!;
+    const archer=document.querySelector<HTMLElement>('[data-tutorial-target="piece-card-archer"]')!;
+    const overflow=getComputedStyle(palette).overflowY;
+    act(()=>{palette.scrollTop=200;palette.dispatchEvent(new Event('scroll'));});
+    expect(archer.classList.contains('tutorial-css-ring')).toBe(true);
+    expect(getComputedStyle(palette).overflowY).toBe(overflow);
+    expect(overflow).not.toBe('hidden');
+    expect(document.querySelector('.tutorial-spotlight, .tutorial-dim')).toBeNull();
   });
 });
 
@@ -253,7 +265,7 @@ describe("шаг «Конструктор»: откат неверных дей�
     // Откат: армия ровно исходная (8 фигур, a2 — пешка, лучника нет).
     expect(armyOnBoard()).toEqual(START_ARMY());
     expect(pieceAt("d2", "archer")).toBe(false);
-    expect(flash()).toBe("Не то действие — попробуй ещё раз");
+    expect(flash()).toBe("Поставь лучника на клетку A2");
     expect(stepNumber()).toBe(5);
     // Статус-пилюля вернулась к исходному виду.
     expect(statusPill()).toContain("Вес 22/24");
@@ -265,22 +277,16 @@ describe("шаг «Конструктор»: откат неверных дей�
     // Перетаскиваем лучника на свободную клетку зоны — это добавление фигуры.
     drop(cell("h2"), "archer|");
     expect(armyOnBoard()).toEqual(START_ARMY());
-    expect(flash()).toBe("Не то действие — попробуй ещё раз");
+    expect(flash()).toBe("Поставь лучника на клетку A2");
     expect(statusPill()).toContain("Вес 22/24");
   });
 
-  it("удаление пешки → сброс к Pl + ошибка", () => {
+  it("нельзя выбрать или удалить другую фигуру с доски", () => {
     mountAtBuilder();
-    // Клик по занятой клетке выбирает фигуру, повторный клик по «× Удалить» её убирает.
     act(() => cell("b2").click());
-    const remove = Array.from(document.querySelectorAll<HTMLButtonElement>(".board-actions button")).find(
-      (button) => button.textContent?.includes("Удалить"),
-    );
-    expect(remove).toBeTruthy();
-    act(() => remove!.click());
     expect(armyOnBoard()).toEqual(START_ARMY());
-    expect(flash()).toBe("Не то действие — попробуй ещё раз");
-    expect(stepNumber()).toBe(5);
+    expect(flash()).toBe("Выбери лучника");
+    expect(document.querySelector('.tutorial-drop-target')).toBeNull();
   });
 
   it("лучник на a2 кликом (каталог → клетка) завершает этап", async () => {

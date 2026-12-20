@@ -1996,3 +1996,8 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 @media (max-width:480px) {
   .tutorial-builder .palette { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 }
+
+/* Каталожный шаг обучения: подсветка живёт на самой цели и не зависит от скролла. */
+.tutorial-builder .tutorial-css-ring { position: relative; z-index: 1; outline: 2px solid #e5ad55; outline-offset: -2px; box-shadow: 0 0 0 2px #e5ad55, 0 0 16px #e5ad5588; }
+.tutorial-builder .palette { padding: 3px; }
+@media (max-width:480px) { .tutorial-builder .unit-card { scroll-margin-bottom: 90px; } }
