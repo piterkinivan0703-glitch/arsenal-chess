@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import i18next from 'i18next';
+import { encyclopediaEntries } from '@arsenal/catalog';
 
 /**
  * Локализация RU/EN (этап 6).
@@ -14,6 +15,7 @@ export type Lang = 'ru' | 'en';
 export const LANG_KEY = 'arsenal.lang';
 
 const RU = {
+  pieceTagline: Object.fromEntries(encyclopediaEntries.map(entry => [entry.id, entry.epithet])) as Record<string, string>,
   app: { tagline: '/ CHESS REIMAGINED' },
   header: {
     menu: 'ГЛАВНОЕ МЕНЮ',
@@ -621,6 +623,7 @@ const RU = {
 type Resource = typeof RU;
 
 const EN: Resource = {
+  pieceTagline: Object.fromEntries(encyclopediaEntries.map(entry => [entry.id, entry.epithetEn ?? entry.epithet])) as Record<string, string>,
   app: { tagline: '/ CHESS REIMAGINED' },
   header: {
     menu: 'MAIN MENU',

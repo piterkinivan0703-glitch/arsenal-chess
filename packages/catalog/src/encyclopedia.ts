@@ -51,6 +51,8 @@ export interface EncyclopediaEntry {
   id: string;
   name: string;
   epithet: string;
+  /** Краткий подзаголовок на английском. */
+  epithetEn?: string;
   role: EncyclopediaRole;
   movement: string;
   movementPattern: PatternOffset[];

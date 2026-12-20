@@ -123,12 +123,12 @@ const RIVETS: Record<PieceId, Array<[number, number]>> = {
 
 const RIM_LINES: Record<PieceId, string[]> = {
   pawn: ['M22 19 C22 11 27 7 32 7'],
-  queen: ['M18 14 L24 23 L32 9 L40 23 L46 14'],
-  bishop: ['M25 24 L33 11'],
-  rook: ['M18 15 V9 H25 V15'],
+  queen: ['M14 18 L22 26 L32 11'],
+  bishop: ['M23 27 C20 22 25 15 29 12'],
+  rook: ['M15 19 V10 H21'],
   knight: ['M23 18 L29 21 L31 14 C33 12 36 11 39 12'],
   shieldbearer: ['M17 14 L32 7 L45 13', 'M17 15 V26'],
-  commander: ['M12 29 L10 15 L21 23 L31 7'],
+  commander: ['M18 26 C16 20 23 17 28 22'],
   striker: ['M32 8 L36 22', 'M12 20 L22 26'],
   archer: ['M32 7 L45 23 L38 22'],
   priest: ['M15 13 H30'],
@@ -157,11 +157,11 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
 
   switch (piece) {
     case 'bishop':
-      return <g className="glyph-silhouette glyph-bishop">{shape('M19 51 L23 40 L25 30 C21 25 23 17 32 7 C41 17 43 25 39 30 L41 40 L45 51 Z')}<path d="M26 26 L35 15" fill="none" stroke={OUTLINE} strokeWidth="2"/></g>;
+      return <g className="glyph-silhouette glyph-bishop">{shape('M12 51 L16 45 L21 42 L23 34 C17 30 18 22 23 16 Q27 11 32 7 Q37 11 41 16 C46 22 47 30 41 34 L43 42 L48 45 L52 51 Z')}<path d="M32 12 V25" fill="none" stroke={OUTLINE} strokeWidth="2" strokeLinecap="round"/></g>;
     case 'rook':
-      return <g className="glyph-silhouette glyph-rook">{shape('M18 51 L22 41 L22 25 L17 20 L17 9 L24 9 L24 16 L29 16 L29 9 L35 9 L35 16 L40 16 L40 9 L47 9 L47 20 L42 25 L42 41 L46 51 Z')}</g>;
+      return <g className="glyph-silhouette glyph-rook">{shape('M11 51 L14 44 L19 40 V26 L14 21 V9 H22 V16 H28 V9 H36 V16 H42 V9 H50 V21 L45 26 V40 L50 44 L53 51 Z')}</g>;
     case 'queen':
-      return <g className="glyph-silhouette glyph-queen">{shape('M18 50 L22 39 L17 15 L25 23 L32 8 L39 23 L47 15 L42 39 L46 50 Z')}{[17,32,47].map((x,i)=><circle key={x} cx={x} cy={i===1?8:15} r="3" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.5"/>)}<path d="M22 39 Q32 43 42 39" fill="none" stroke={OUTLINE} strokeWidth="2"/></g>;
+      return <g className="glyph-silhouette glyph-queen">{shape('M11 51 L15 44 L19 39 L12 16 L22 24 L32 9 L42 24 L52 16 L45 39 L49 44 L53 51 Z')}{[12,22,32,42,52].map((x,i)=><circle key={x} cx={x} cy={[16,24,9,24,16][i]} r="2.7" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.5"/>)}<path d="M19 39 Q32 43 45 39" fill="none" stroke={OUTLINE} strokeWidth="2"/></g>;
     case 'pawn':
       return (
         <g className="glyph-silhouette glyph-pawn">
@@ -171,7 +171,7 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
         </g>
       );
     case 'knight':
-      return <g className="glyph-silhouette glyph-knight">{shape('M16 51 L19 45 C21 39 25 36 28 32 C30 29 31 26 31 23 L25 26 L18 26 L14 22 L18 16 L25 13 L28 7 L32 12 C40 12 46 17 47 25 C49 33 45 39 44 45 L48 51 Z')}</g>;
+      return <g className="glyph-silhouette glyph-knight">{shape('M13 51 L17 45 C20 40 25 36 28 31 C30 28 30 25 30 22 L23 26 L16 25 L12 21 L16 14 L23 11 L26 3 L31 9 C40 9 47 14 49 23 C51 32 46 39 45 45 L51 51 Z')}</g>;
     case 'shieldbearer':
       return (
         <g className="glyph-silhouette glyph-shieldbearer">
@@ -183,10 +183,10 @@ function PieceSilhouette({ piece, bodyFill, phase }: { piece: PieceId; bodyFill:
     case 'commander':
       return (
         <g className="glyph-silhouette glyph-commander">
-          {shape('M14 38 L10 14 L22 23 L32 6 L42 23 L54 14 L50 38 L47 44 H17 Z')}
-          <path d="M10 14 L7.8 10 L12 11 L14 14 M32 6 L30 2.8 L34 2.8 L32 6 M54 14 L56.2 10 L52 11 L50 14" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round" />
-          <path d="M17 38 H47 L45 43 H19 Z" fill={bodyFill} stroke={OUTLINE} strokeWidth="1.2" />
-          <path d="M8.5 11.5 L10.5 14 L8.5 16.5 L6.5 14 Z M32 4 L34.3 6.5 L32 9 L29.7 6.5 Z M55.5 11.5 L57.5 14 L55.5 16.5 L53.5 14 Z" fill="#fff0bb" stroke={OUTLINE} strokeWidth=".9" />
+          {shape('M13 51 L16 44 L20 40 L18 30 C13 24 17 18 24 18 C27 18 30 20 32 23 C34 20 37 18 40 18 C47 18 51 24 46 30 L44 40 L48 44 L51 51 Z')}
+          <path d="M32 5 V19 M27 10 H37" fill="none" stroke={OUTLINE} strokeWidth="4.8" strokeLinecap="round" />
+          <path d="M32 5 V19 M27 10 H37" fill="none" stroke={bodyFill} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M20 40 Q32 44 44 40" fill="none" stroke={OUTLINE} strokeWidth="1.6" />
         </g>
       );
     case 'striker':

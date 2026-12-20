@@ -358,7 +358,7 @@ export function EncyclopediaView({
                     </span>
                   </span>
                   <strong className="codex-card-name">{['commander','rook','bishop','queen'].includes(entry.id) ? t(`piece.${entry.id}`) : entry.name}</strong>
-                  <span className="codex-card-epithet">{entry.epithet}</span>
+                  <span className="codex-card-epithet">{t(`pieceTagline.${entry.id}`)}</span>
                   <span className="codex-card-foot">
                     <span className={`codex-role-tag role-${entry.role}`}>{t(`codex.roles.${entry.role}`)}</span>
                     {entry.ability ? (
@@ -681,7 +681,7 @@ function EntryDetail({
           <div className="codex-detail-title">
             <span className={`codex-role-tag role-${entry.role}`}>{t(`codex.roles.${entry.role}`)}</span>
             <h2 id="codex-detail-title">{['commander','rook','bishop','queen'].includes(entry.id) ? t(`piece.${entry.id}`) : entry.name}</h2>
-            <p className="codex-card-epithet">{entry.epithet}</p>
+            <p className="codex-card-epithet">{t(`pieceTagline.${entry.id}`)}</p>
           </div>
           <div className="codex-detail-side">
             <span className="codex-weight big" title={`${t('codex.weight')} ${pieceWeight(entry.id)}`}>

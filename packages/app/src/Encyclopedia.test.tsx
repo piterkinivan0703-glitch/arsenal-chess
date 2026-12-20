@@ -151,7 +151,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     const archer = h.getByTestId('codex-card-archer');
     expect(archer.props.className).toContain('role-ranged');
     expect(archer.text).toContain('Лучник');
-    expect(archer.text).toContain('Дальнобойный страж флангов');
+    expect(archer.text).toContain('Выстрел на расстояние до трёх клеток');
     expect(archer.text).toContain('3');
     const svgs = collectAll(archer.children).filter((el) => el.tag === 'svg');
     // Глиф фигуры + мана + КД + молния угрозы.
@@ -195,7 +195,7 @@ describe('Справочник: рендер, фильтры и поиск', () 
     h.change('codex-search', 'manaCrystal');
     expect(cardCount(h)).toBe(1);
     expect(h.byTestId('codex-card-manaCrystal')).toHaveLength(1);
-    h.change('codex-search', 'живая стена');
+    h.change('codex-search', 'под щитом');
     expect(cardCount(h)).toBe(1);
     expect(h.byTestId('codex-card-shieldbearer')).toHaveLength(1);
 
@@ -239,7 +239,7 @@ describe('Справочник: карточка деталей, закрыти�
       createElement(Encyclopedia, { onClose: () => undefined, initialId: 'dragon' }),
     );
     expect(html).toContain('data-testid="codex-detail" data-piece="dragon"');
-    expect(html).toContain('Огненная гроза поля боя');
+    expect(html).toContain('Дышит огнём по трём клеткам');
     expect(html).toContain('data-testid="codex-threat"');
     expect(html).toContain('Создаёт угрозу');
   });
