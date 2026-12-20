@@ -17,6 +17,6 @@ describe('названия классических фигур', () => {
     expect(resources.ru.translation.piece[id]).toBe(ru);
     expect(resources.en.translation.piece[id]).toBe(en);
     expect(getEntry(id)?.name).toBe(ru);
-    expect(descriptions[id]).toContain('на любое расстояние');
+    expect(descriptions[id]).toBe(getEntry(id)?.epithet);
   });
 });

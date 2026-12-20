@@ -2001,3 +2001,14 @@ body{background:var(--bg-primary);color:var(--text-primary)}
 .tutorial-builder .tutorial-css-ring { position: relative; z-index: 1; outline: 2px solid #e5ad55; outline-offset: -2px; box-shadow: 0 0 0 2px #e5ad55, 0 0 16px #e5ad5588; }
 .tutorial-builder .palette { padding: 3px; }
 @media (max-width:480px) { .tutorial-builder .unit-card { scroll-margin-bottom: 90px; } }
+
+/* Карточки: квадратный SVG с безопасным отступом; крупные лучи не обрезаются. */
+.codex-card { overflow: visible; }
+.codex-card-stripe { border-radius: 9px 0 0 9px; }
+.codex-card-top .glyph, .unit-card > .glyph { overflow: visible; padding: 3px; }
+.codex-card-top .glyph svg.glyph-art, .unit-card > .glyph svg.glyph-art {
+  width: 100%; height: auto; max-height: calc(100% - 9px); aspect-ratio: 1; overflow: visible;
+  object-fit: contain;
+}
+/* .mana — также имя большой игровой плашки; в карточке статистика компактна. */
+.codex-mini-stat.mana { width: auto; min-width: 0; flex: 0 0 auto; }
